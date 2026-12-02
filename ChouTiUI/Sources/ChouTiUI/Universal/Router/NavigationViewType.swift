@@ -1,0 +1,52 @@
+//
+//  NavigationViewType.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/1/26.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+import ChouTi
+
+/// A view that shows a stack of pages, which a router pushes and pops.
+@MainActor
+public protocol NavigationViewType: View, RouterViewItemType {
+
+  /// Pushes a page onto the stack.
+  ///
+  /// - Parameters:
+  ///   - item: The page to push.
+  ///   - animated: Whether to animate the push.
+  ///   - completion: The block to call once the push finishes. It is always called exactly once.
+  func push(_ item: NavigationViewItemType, animated: Bool, completion: BlockVoid?)
+
+  /// Pops the top page off the stack. Popping the root page does nothing.
+  ///
+  /// - Parameters:
+  ///   - animated: Whether to animate the pop.
+  ///   - completion: The block to call once the pop finishes, or right away if there is nothing to pop. It is always
+  ///     called exactly once.
+  func pop(animated: Bool, completion: BlockVoid?)
+}
