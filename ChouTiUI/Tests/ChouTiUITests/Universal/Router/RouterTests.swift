@@ -1031,6 +1031,30 @@ class RouterTests: XCTestCase {
     }
   }
 
+  func test_appearanceSource_disappearsDuringDismiss_rootViewLetGoEarly() {
+    // given: a visible router that is dismissing a view, whose presenting view lets the root view go before it completes
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let source = MockAppearanceSource(.viewDidAppear)
+    let factory = EarlyReleaseFactory()
+    let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: source)
+    let root = TestView()
+    router.start(rootView: root)
+    clock.advancePastDebounce()
+    router.present(TestView(), animated: false)
+    clock.advancePastDebounce()
+    router.dismiss(animated: true)
+    expect(root.viewAppearance.value) == .viewDidAppear
+
+    // when: the source disappears, then the dismissal finishes
+    source.send(.viewWillDisappear)
+    source.send(.viewDidDisappear)
+    factory.presentingView?.finishDismiss()
+
+    // then: the root view has disappeared
+    expect(root.viewAppearance.value) == .viewDidDisappear
+  }
+
   func test_appearanceSource_presentBeforeAppearing() {
     // given: a router whose source hasn't appeared, which presented a view
     let clock = DebounceClock()
@@ -2045,5 +2069,53 @@ class RouterTests: XCTestCase {
     // then: it asserts and keeps the root view
     expect(assertionMessage?.hasPrefix("root state: root(")) == true
     expect(host.hostingView.subviews) == [root]
+  }
+}
+
+/// A factory that makes presenting views that let their root view go before a dismissal completes.
+private final class EarlyReleaseFactory: RouterViewFactory {
+
+  private(set) var presentingView: EarlyReleasePresentingView?
+
+  func makePresentingView(rootItem: RouterViewItemType) -> PresentingViewType {
+    let view = EarlyReleasePresentingView(rootItem: rootItem)
+    presentingView = view
+    return view
+  }
+
+  func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationViewType {
+    MockRouterViewFactory().makeNavigationView(rootItem: rootItem)
+  }
+}
+
+private final class EarlyReleasePresentingView: BaseView, PresentingViewType {
+
+  private let rootItem: RouterViewItemType
+  private var pendingCompletion: BlockVoid?
+
+  init(rootItem: RouterViewItemType) {
+    self.rootItem = rootItem
+    super.init(frame: .zero)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
+  }
+
+  func present(_ item: RouterViewItemType, animated: Bool, completion: BlockVoid?) {
+    rootItem.updateViewAppearance(to: .viewDidDisappear)
+    item.updateViewAppearance(to: .viewDidAppear)
+    completion?()
+  }
+
+  func dismiss(animated: Bool, completion: BlockVoid?) {
+    rootItem.updateViewAppearance(to: .viewDidAppear)
+    pendingCompletion = completion
+  }
+
+  func finishDismiss() {
+    pendingCompletion?()
+    pendingCompletion = nil
   }
 }
