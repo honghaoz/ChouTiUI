@@ -139,6 +139,9 @@ open class Router {
   /// - on iOS, the hosting view should be the view of the root controller
   private let hostingView: View
 
+  /// The hosting view of a child router, which its parent router presents. It is `nil` for a root router.
+  private let childHostingView: RouterHostingView?
+
   /// The provider that provides view appearance calls.
   private let viewAppearanceProvider: RouterViewItemAppearanceProvider
 
@@ -188,6 +191,7 @@ open class Router {
   {
     self.routerState = .uninitialized
     self.hostingView = hostingView
+    self.childHostingView = nil
     self.viewFactory = viewFactory
     self.viewAppearanceProvider = Self.makeViewAppearanceProvider(hostingView: hostingView, appearanceSource: appearanceSource)
     self.parentRouter = nil
@@ -201,8 +205,11 @@ open class Router {
   ///   - parentRouter: The parent router for this router, so the routing is handled by the parent router.
   public init(parentRouter: Router) {
     self.routerState = .uninitialized
-    self.hostingView = BaseView() // child router has a separated hosting view.
-    self.viewAppearanceProvider = RouterViewItemAppearanceProvider(item: hostingView)
+    // child router has a separated hosting view.
+    let childHostingView = RouterHostingView()
+    self.hostingView = childHostingView
+    self.childHostingView = childHostingView
+    self.viewAppearanceProvider = RouterViewItemAppearanceProvider(item: childHostingView)
     self.viewFactory = parentRouter.viewFactory
     self.parentRouter = parentRouter
 
@@ -363,14 +370,17 @@ open class Router {
 
   /// Pushes a page onto the navigation view.
   ///
-  /// The router must have started with a navigation view, and must not be presenting a view. A call that comes within
-  /// 0.15 seconds of the previous call to the router is ignored, and its completion isn't called.
+  /// The router must have started with a navigation view, and must not be presenting a view. It works during other
+  /// pushes and pops, and during a dismissal. A call that comes within 0.15 seconds of the previous call to the router
+  /// is ignored.
   ///
   /// - Parameters:
   ///   - navigationItemView: The page to push.
   ///   - animated: Whether to animate the push.
-  ///   - completion: The block to call once the push finishes.
-  public func push(_ navigationItemView: NavigationViewItemType, animated: Bool = true, completion: BlockVoid? = nil) {
+  ///   - completion: The block to call once the push finishes. It isn't called when the push is ignored.
+  /// - Returns: Whether the router pushes the page, instead of ignoring the call.
+  @discardableResult
+  public func push(_ navigationItemView: NavigationViewItemType, animated: Bool = true, completion: BlockVoid? = nil) -> Bool {
     logger?.debug()
     assertOnMainThread()
     #if DEBUG
@@ -378,24 +388,25 @@ open class Router {
     #endif
     guard actionDebouncer.debounce() else {
       logger?.debug("tapped too fast to push")
-      return
+      return false
     }
 
     switch routerState {
     case .uninitialized:
       ChouTi.assertFailure("uninitialized router, must call start(rootView:) or start(navigationView:) first.")
-      return
+      return false
     case .root,
          .present,
          .childRouter:
       ChouTi.assertFailure("can't push with state: \(routerState)")
-      return
+      return false
     case .push(let navigationView):
       pendingTransitionCount += 1
       navigationView.push(navigationItemView, animated: animated, completion: { [weak self] in
         self?.endTransition()
         completion?()
       })
+      return true
     }
   }
 
@@ -403,13 +414,16 @@ open class Router {
 
   /// Pops the top page off the navigation view. Popping the root page does nothing.
   ///
-  /// The router must have started with a navigation view, and must not be presenting a view. A call that comes within
-  /// 0.15 seconds of the previous call to the router is ignored, and its completion isn't called.
+  /// The router must have started with a navigation view, and must not be presenting a view. It works during other
+  /// pushes and pops, and during a dismissal. A call that comes within 0.15 seconds of the previous call to the router
+  /// is ignored.
   ///
   /// - Parameters:
   ///   - animated: Whether to animate the pop.
-  ///   - completion: The block to call once the pop finishes.
-  public func pop(animated: Bool = true, completion: BlockVoid? = nil) {
+  ///   - completion: The block to call once the pop finishes. It isn't called when the pop is ignored.
+  /// - Returns: Whether the router pops, instead of ignoring the call. It is `true` at the root page too.
+  @discardableResult
+  public func pop(animated: Bool = true, completion: BlockVoid? = nil) -> Bool {
     logger?.debug()
     assertOnMainThread()
     #if DEBUG
@@ -417,24 +431,25 @@ open class Router {
     #endif
     guard actionDebouncer.debounce() else {
       logger?.debug("tapped too fast to pop")
-      return
+      return false
     }
 
     switch routerState {
     case .uninitialized:
       ChouTi.assertFailure("uninitialized router, must call start(rootView:) or start(navigationView:) first.")
-      return
+      return false
     case .root,
          .present,
          .childRouter:
       ChouTi.assertFailure("can't pop with state: \(routerState)")
-      return
+      return false
     case .push(let navigationView):
       pendingTransitionCount += 1
       navigationView.pop(animated: animated, completion: { [weak self] in
         self?.endTransition()
         completion?()
       })
+      return true
     }
   }
 
@@ -447,7 +462,9 @@ open class Router {
   /// - Parameters:
   ///   - item: The view to present.
   ///   - animated: Whether to animate the presentation.
-  public func present(_ item: RouterViewItemType, animated: Bool = true) {
+  /// - Returns: Whether the router presents the view, instead of ignoring the call.
+  @discardableResult
+  public func present(_ item: RouterViewItemType, animated: Bool = true) -> Bool {
     logger?.debug()
     assertOnMainThread()
     #if DEBUG
@@ -457,7 +474,7 @@ open class Router {
     // animation at a time.
     guard !isInProgress, actionDebouncer.debounce() else {
       logger?.debug("tapped too fast to present")
-      return
+      return false
     }
 
     let presentingView: PresentingViewType? = {
@@ -487,7 +504,7 @@ open class Router {
     }()
 
     guard let presentingView else {
-      return
+      return false
     }
 
     previousRouterStates.append(routerState)
@@ -501,6 +518,7 @@ open class Router {
       assertOnMainThread()
       self?.endTransition()
     })
+    return true
   }
 
   // MARK: - Dismiss
@@ -512,7 +530,9 @@ open class Router {
   /// A call that comes during a transition, or within 0.15 seconds of the previous call to the router, is ignored.
   ///
   /// - Parameter animated: Whether to animate the dismissal.
-  public func dismiss(animated: Bool = true) {
+  /// - Returns: Whether the router dismisses something, instead of ignoring the call.
+  @discardableResult
+  public func dismiss(animated: Bool = true) -> Bool {
     logger?.debug()
     assertOnMainThread()
     #if DEBUG
@@ -520,32 +540,31 @@ open class Router {
     #endif
     guard !isInProgress, actionDebouncer.debounce() else {
       logger?.debug("tapped too fast to dismiss")
-      return
+      return false
     }
 
     // if child router shows root view, ask parent router to dismiss
     switch routerState {
     case .uninitialized:
       ChouTi.assertFailure("uninitialized router, must call start(rootView:) or start(navigationView:) first.")
-      return
+      return false
     case .root,
          .push:
       // no presented views
       guard let parentRouter else {
         ChouTi.assertFailure("root state: \(routerState) doesn't have presented view.")
-        return
+        return false
       }
       guard !parentRouter.isInProgress else {
         logger?.debug("the parent router is in a transition, can't dismiss")
-        return
+        return false
       }
       guard parentRouter.presentedChildRouter === self else {
         // the parent router shows something else, which this child router must not dismiss
         ChouTi.assertFailure("the parent router doesn't present this child router")
-        return
+        return false
       }
-      parentRouter.dismiss(animated: animated)
-      return
+      return parentRouter.dismiss(animated: animated)
     case .present,
          .childRouter:
       // good to do self dismiss
@@ -572,12 +591,12 @@ open class Router {
     }()
 
     guard let presentingView else {
-      return
+      return false
     }
 
     guard let lastRouterState = previousRouterStates.popLast() else {
       ChouTi.assertFailure("must have previous router state to dismiss (aka, can't dismiss root view)")
-      return
+      return false
     }
     let dismissedChildRouter = presentedChildRouter
     routerState = lastRouterState
@@ -619,6 +638,7 @@ open class Router {
         ChouTi.assertFailure("unexpected state, .childRouter state couldn't present a view.")
       }
     }
+    return true
   }
 
   // MARK: - Child Router
@@ -637,7 +657,9 @@ open class Router {
   /// - Parameters:
   ///   - childRouter: The child router to present. It must have started, and this router must be its parent.
   ///   - animated: Whether to animate the presentation.
-  public func present(_ childRouter: Router, animated: Bool = true) {
+  /// - Returns: Whether the router presents the child router, instead of ignoring the call.
+  @discardableResult
+  public func present(_ childRouter: Router, animated: Bool = true) -> Bool {
     logger?.debug()
     assertOnMainThread()
     #if DEBUG
@@ -645,23 +667,23 @@ open class Router {
     #endif
     guard !isInProgress, actionDebouncer.debounce() else {
       logger?.debug("tapped too fast to present")
-      return
+      return false
     }
 
     guard childRouter.parentRouter === self else {
       ChouTi.assertFailure("child router must have correct parent router")
-      return
+      return false
     }
 
     // check child router is good to be presented
-    let childHostingView: View? = {
+    let childHostingView: RouterHostingView? = {
       switch childRouter.routerState {
       case .uninitialized:
         ChouTi.assertFailure("child router must be started.")
         return nil
       case .root,
            .push:
-        return childRouter.hostingView
+        return childRouter.childHostingView
       case .present:
         ChouTi.assertFailure("child router already in present state?")
         return nil
@@ -673,7 +695,7 @@ open class Router {
 
     // stop before the root view is wrapped, so a child router that can't be presented changes nothing
     guard let childHostingView else {
-      return
+      return false
     }
 
     let presentingView: PresentingViewType? = {
@@ -703,7 +725,7 @@ open class Router {
     }()
 
     guard let presentingView else {
-      return
+      return false
     }
 
     previousRouterStates.append(routerState)
@@ -713,6 +735,7 @@ open class Router {
     presentingView.present(childHostingView, animated: animated, completion: { [weak self] in
       self?.endTransition()
     })
+    return true
   }
 
   // MARK: - Private
@@ -775,3 +798,6 @@ open class Router {
     view.makeFullSizeInSuperView()
   }
 }
+
+/// The hosting view of a child router, which is the page that the parent router presents.
+private final class RouterHostingView: BaseView, RouterViewItemType {}

@@ -40,10 +40,10 @@ class RouterViewItemAppearanceTransitionsTests: XCTestCase {
   func test_transition() {
     // given: an appeared item and a disappeared item
     let transitions = RouterViewItemAppearanceTransitions()
-    let leaving = BaseView()
+    let leaving = TestView()
     leaving.updateViewAppearance(to: .viewDidAppear)
     let leavingRecorder = AppearanceRecorder(leaving)
-    let arriving = BaseView()
+    let arriving = TestView()
     let arrivingRecorder = AppearanceRecorder(arriving)
 
     // when: begin a transition between them
@@ -68,7 +68,7 @@ class RouterViewItemAppearanceTransitionsTests: XCTestCase {
   func test_reversedTransition() {
     // given: an item that started appearing
     let transitions = RouterViewItemAppearanceTransitions()
-    let item = BaseView()
+    let item = TestView()
     let recorder = AppearanceRecorder(item)
     transitions.beginAppearing(item)
 
@@ -89,7 +89,7 @@ class RouterViewItemAppearanceTransitionsTests: XCTestCase {
   func test_repeatedTransition() {
     // given: an item that started appearing
     let transitions = RouterViewItemAppearanceTransitions()
-    let item = BaseView()
+    let item = TestView()
     let recorder = AppearanceRecorder(item)
     transitions.beginAppearing(item)
 
@@ -110,7 +110,7 @@ class RouterViewItemAppearanceTransitionsTests: XCTestCase {
   func test_end_withoutBegin() {
     // given: an item with no transition
     let transitions = RouterViewItemAppearanceTransitions()
-    let item = BaseView()
+    let item = TestView()
     let recorder = AppearanceRecorder(item)
 
     var assertionMessage: String?

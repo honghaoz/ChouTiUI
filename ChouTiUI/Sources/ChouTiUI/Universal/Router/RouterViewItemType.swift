@@ -32,9 +32,14 @@ import Combine
 
 import ChouTi
 
-/// A view item type can be used in `Router`.
+/// A page that a router can show.
 ///
-/// This type represents a single page of UI, it can be modal page or navigation view page.
+/// A view becomes a page by conforming to this protocol, with no other code:
+/// ```swift
+/// final class SettingsPage: BaseView, RouterViewItemType {}
+/// ```
+///
+/// An object that owns a view can be a page too, by returning the view.
 public protocol RouterViewItemType: AnyObject {
 
   /// The view for router page.

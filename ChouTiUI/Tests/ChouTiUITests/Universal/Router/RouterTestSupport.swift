@@ -42,6 +42,9 @@ import ChouTiTest
 
 @testable import ChouTiUI
 
+/// A view that can be shown as a page.
+final class TestView: BaseView, RouterViewItemType {}
+
 /// A page that can be pushed onto a navigation view.
 final class PlainPage: BaseView, NavigationViewItemType {}
 

@@ -67,7 +67,7 @@ class RouterViewItemTypeTests: XCTestCase {
 
     for (current, expectedEvents) in expectedEvents {
       for (event, expectedEvents) in expectedEvents {
-        let item = BaseView()
+        let item = TestView()
         if current == .viewWillDisappear {
           item.updateViewAppearance(to: .viewDidAppear)
         }

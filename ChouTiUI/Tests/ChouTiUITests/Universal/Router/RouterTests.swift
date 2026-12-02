@@ -46,7 +46,7 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let host = RouterTestHost()
     let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
-    let root = BaseView()
+    let root = TestView()
     let rootRecorder = AppearanceRecorder(root)
 
     // when: start with a root view
@@ -89,14 +89,14 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let host = RouterTestHost()
     let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
-    let root = BaseView()
+    let root = TestView()
     let rootRecorder = AppearanceRecorder(root)
     router.start(rootView: root)
     host.appear(rootItem: root)
     rootRecorder.reset()
 
     // when: present a view
-    let presented = BaseView()
+    let presented = TestView()
     let presentedRecorder = AppearanceRecorder(presented)
     clock.advancePastDebounce()
     router.present(presented, animated: false)
@@ -127,10 +127,10 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let host = RouterTestHost()
     let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
-    let root = BaseView()
+    let root = TestView()
     router.start(rootView: root)
     host.appear(rootItem: root)
-    let first = BaseView()
+    let first = TestView()
     let firstRecorder = AppearanceRecorder(first)
     clock.advancePastDebounce()
     router.present(first, animated: false)
@@ -138,7 +138,7 @@ class RouterTests: XCTestCase {
     firstRecorder.reset()
 
     // when: present another view
-    let second = BaseView()
+    let second = TestView()
     let secondRecorder = AppearanceRecorder(second)
     clock.advancePastDebounce()
     router.present(second, animated: false)
@@ -182,7 +182,7 @@ class RouterTests: XCTestCase {
     pageRecorder.reset()
 
     // when: present a view
-    let presented = BaseView()
+    let presented = TestView()
     let presentedRecorder = AppearanceRecorder(presented)
     clock.advancePastDebounce()
     router.present(presented, animated: false)
@@ -210,10 +210,10 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let host = RouterTestHost()
     let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
-    let root = BaseView()
+    let root = TestView()
     router.start(rootView: root)
     host.appear(rootItem: root)
-    let presented = BaseView()
+    let presented = TestView()
     let presentedRecorder = AppearanceRecorder(presented)
     clock.advancePastDebounce()
     router.present(presented, animated: false)
@@ -233,14 +233,14 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let host = RouterTestHost()
     let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
-    let root = BaseView()
+    let root = TestView()
     router.start(rootView: root)
     host.appear(rootItem: root)
     clock.advancePastDebounce()
-    router.present(BaseView(), animated: false)
+    router.present(TestView(), animated: false)
 
     // when: present another view within the debounce interval
-    let second = BaseView()
+    let second = TestView()
     let secondRecorder = AppearanceRecorder(second)
     clock.advance(by: 0.1)
     router.present(second, animated: false)
@@ -334,7 +334,7 @@ class RouterTests: XCTestCase {
     expect(thirdRecorder.events).toEventually(beEqual(to: [.viewWillAppear, .viewDidAppear]))
 
     // when: present a view
-    let presented = BaseView()
+    let presented = TestView()
     let presentedRecorder = AppearanceRecorder(presented)
     clock.advancePastDebounce()
     router.present(presented, animated: false)
@@ -365,7 +365,7 @@ class RouterTests: XCTestCase {
     expect(pageRecorder.events) == []
 
     // when: present a view
-    let presented = BaseView()
+    let presented = TestView()
     let presentedRecorder = AppearanceRecorder(presented)
     clock.advancePastDebounce()
     router.present(presented, animated: false)
@@ -397,7 +397,7 @@ class RouterTests: XCTestCase {
     clock.advancePastDebounce()
     router.pop(animated: true)
     clock.advancePastDebounce()
-    router.present(BaseView(), animated: false)
+    router.present(TestView(), animated: false)
 
     // then: the present is ignored, since the first pop hasn't finished
     expect(router.presentationView) === navigationView
@@ -413,14 +413,14 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let host = RouterTestHost()
     let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
-    let root = BaseView()
+    let root = TestView()
     let rootRecorder = AppearanceRecorder(root)
     router.start(rootView: root)
     host.appear(rootItem: root)
     rootRecorder.reset()
 
     let childRouter = Router(parentRouter: router)
-    let childRoot = BaseView()
+    let childRoot = TestView()
     let childRootRecorder = AppearanceRecorder(childRoot)
     childRouter.start(rootView: childRoot)
 
@@ -453,11 +453,11 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let host = RouterTestHost()
     let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
-    let root = BaseView()
+    let root = TestView()
     router.start(rootView: root)
     host.appear(rootItem: root)
     let childRouter = Router(parentRouter: router)
-    let childRoot = BaseView()
+    let childRoot = TestView()
     let childRootRecorder = AppearanceRecorder(childRoot)
     childRouter.start(rootView: childRoot)
     clock.advancePastDebounce()
@@ -465,7 +465,7 @@ class RouterTests: XCTestCase {
     childRootRecorder.reset()
 
     // when: the child router presents a view
-    let presented = BaseView()
+    let presented = TestView()
     let presentedRecorder = AppearanceRecorder(presented)
     clock.advancePastDebounce()
     childRouter.present(presented, animated: false)
@@ -496,7 +496,7 @@ class RouterTests: XCTestCase {
     let viewController = MockRootViewController()
     viewController.loadViewIfNeeded()
     let router = Router(hostingView: viewController.view)
-    let root = BaseView()
+    let root = TestView()
     let rootRecorder = AppearanceRecorder(root)
     router.start(rootView: root)
 
@@ -508,7 +508,7 @@ class RouterTests: XCTestCase {
     expect(rootRecorder.events) == [.viewWillAppear, .viewDidAppear]
 
     // when: present a view, then the view controller disappears
-    let presented = BaseView()
+    let presented = TestView()
     let presentedRecorder = AppearanceRecorder(presented)
     clock.advancePastDebounce()
     router.present(presented, animated: false)
@@ -553,7 +553,7 @@ class RouterTests: XCTestCase {
     expect(navigationView.items.map(\.view)) == [page, pushed]
 
     // when: present a view
-    let presented = BaseView()
+    let presented = TestView()
     clock.advancePastDebounce()
     router.present(presented, animated: false)
 
@@ -579,7 +579,7 @@ class RouterTests: XCTestCase {
     let host = RouterTestHost()
     let factory = MockRouterViewFactory()
     let router = Router(hostingView: host.hostingView, viewFactory: factory, appearanceSource: host.appearanceSource)
-    router.start(rootView: BaseView())
+    router.start(rootView: TestView())
     let childRouter = Router(parentRouter: router)
 
     // when: start the child router with a navigation page and present it
@@ -602,11 +602,11 @@ class RouterTests: XCTestCase {
     let host = RouterTestHost()
     let factory = MockRouterViewFactory()
     let router = Router(hostingView: host.hostingView, viewFactory: factory, appearanceSource: host.appearanceSource)
-    let root = BaseView()
+    let root = TestView()
     router.start(rootView: root)
 
     // when: present a view
-    let presented = BaseView()
+    let presented = TestView()
     clock.advancePastDebounce()
     router.present(presented, animated: false)
 
@@ -632,12 +632,12 @@ class RouterTests: XCTestCase {
     let factory = MockRouterViewFactory()
     factory.presentingViewAddsRootViewWhenMade = true
     let router = Router(hostingView: host.hostingView, viewFactory: factory, appearanceSource: host.appearanceSource)
-    let root = BaseView()
+    let root = TestView()
     router.start(rootView: root)
 
     // when: present a view
     clock.advancePastDebounce()
-    router.present(BaseView(), animated: false)
+    router.present(TestView(), animated: false)
 
     // then: the presenting view is the root view of the hosting view and keeps the old root view
     let presentingView = try factory.presentingViews.first.unwrap()
@@ -660,15 +660,15 @@ class RouterTests: XCTestCase {
     let factory = MockRouterViewFactory()
     factory.completesImmediately = false
     let router = Router(hostingView: host.hostingView, viewFactory: factory, appearanceSource: host.appearanceSource)
-    router.start(rootView: BaseView())
-    let first = BaseView()
+    router.start(rootView: TestView())
+    let first = TestView()
     clock.advancePastDebounce()
     router.present(first, animated: false)
     let presentingView = try factory.presentingViews.first.unwrap()
 
     // when: present and dismiss before the presentation finishes
     clock.advancePastDebounce()
-    router.present(BaseView(), animated: false)
+    router.present(TestView(), animated: false)
     expect(presentingView.presentedItems.map(\.view)) == [first]
     clock.advancePastDebounce()
     router.dismiss(animated: false)
@@ -678,7 +678,7 @@ class RouterTests: XCTestCase {
 
     // when: the presentation finishes, then present another view
     factory.completePendingTransitions()
-    let second = BaseView()
+    let second = TestView()
     clock.advancePastDebounce()
     router.present(second, animated: false)
 
@@ -710,7 +710,7 @@ class RouterTests: XCTestCase {
     expect(navigationView.items.map(\.view)) == [root, first, second]
 
     // when: present a view before the pushes finish
-    let presented = BaseView()
+    let presented = TestView()
     clock.advancePastDebounce()
     router.present(presented, animated: false)
 
@@ -739,10 +739,10 @@ class RouterTests: XCTestCase {
     factory.presentingViewAddsRootViewWhenMade = true
     factory.presentingViewNestsRootView = true
     let router = Router(hostingView: host.hostingView, viewFactory: factory, appearanceSource: host.appearanceSource)
-    let root = BaseView()
+    let root = TestView()
     router.start(rootView: root)
     clock.advancePastDebounce()
-    router.present(BaseView(), animated: false)
+    router.present(TestView(), animated: false)
     let presentingView = try factory.presentingViews.first.unwrap()
     expect(root.superview?.superview) === presentingView
 
@@ -762,7 +762,7 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let source = MockAppearanceSource()
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    let root = BaseView()
+    let root = TestView()
     let rootRecorder = AppearanceRecorder(root)
     router.start(rootView: root)
 
@@ -782,12 +782,12 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let source = MockAppearanceSource()
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    let root = BaseView()
+    let root = TestView()
     router.start(rootView: root)
     source.send(.viewWillAppear)
     source.send(.viewDidAppear)
     let childRouter = Router(parentRouter: router)
-    let childRoot = BaseView()
+    let childRoot = TestView()
     let childRootRecorder = AppearanceRecorder(childRoot)
     childRouter.start(rootView: childRoot)
     clock.advancePastDebounce()
@@ -809,7 +809,7 @@ class RouterTests: XCTestCase {
 
     // when: make a router with it and start it
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    let root = BaseView()
+    let root = TestView()
     let rootRecorder = AppearanceRecorder(root)
     router.start(rootView: root)
 
@@ -837,7 +837,7 @@ class RouterTests: XCTestCase {
 
     // when: make a router with it and start it
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    let root = BaseView()
+    let root = TestView()
     let rootRecorder = AppearanceRecorder(root)
     router.start(rootView: root)
 
@@ -858,7 +858,7 @@ class RouterTests: XCTestCase {
 
       // when: make a router with it and start it
       let router = Router(hostingView: BaseView(), appearanceSource: source)
-      let root = BaseView()
+      let root = TestView()
       let rootRecorder = AppearanceRecorder(root)
       router.start(rootView: root)
 
@@ -877,7 +877,7 @@ class RouterTests: XCTestCase {
 
     // when: make a router for its view and start it
     let router = Router(hostingView: viewController.view)
-    let root = BaseView()
+    let root = TestView()
     let rootRecorder = AppearanceRecorder(root)
     router.start(rootView: root)
 
@@ -943,8 +943,8 @@ class RouterTests: XCTestCase {
     defer { Assert.resetTestAssertionFailureHandler() }
     let factory = MockRouterViewFactory()
     let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
-    let root = BaseView()
-    let presented = BaseView()
+    let root = TestView()
+    let presented = TestView()
     let observation = root.viewAppearance.observe { [unowned router] in // swiftlint:disable:this unowned_variable_capture
       if $0 == .viewDidAppear {
         router.present(presented, animated: false)
@@ -968,8 +968,8 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let source = MockAppearanceSource()
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    router.start(rootView: BaseView())
-    let presented = BaseView()
+    router.start(rootView: TestView())
+    let presented = TestView()
     let presentedRecorder = AppearanceRecorder(presented)
     clock.advancePastDebounce()
     router.present(presented, animated: false)
@@ -990,11 +990,11 @@ class RouterTests: XCTestCase {
     do {
       let source = MockAppearanceSource()
       let router = Router(hostingView: BaseView(), appearanceSource: source)
-      let root = BaseView()
+      let root = TestView()
       let rootRecorder = AppearanceRecorder(root)
       router.start(rootView: root)
       source.send(.viewWillAppear)
-      let presented = BaseView()
+      let presented = TestView()
       let presentedRecorder = AppearanceRecorder(presented)
       clock.advancePastDebounce()
       router.present(presented, animated: false)
@@ -1011,11 +1011,11 @@ class RouterTests: XCTestCase {
     do {
       let source = MockAppearanceSource(.viewDidAppear)
       let router = Router(hostingView: BaseView(), appearanceSource: source)
-      let root = BaseView()
+      let root = TestView()
       router.start(rootView: root)
       let rootRecorder = AppearanceRecorder(root)
       source.send(.viewWillDisappear)
-      let presented = BaseView()
+      let presented = TestView()
       let presentedRecorder = AppearanceRecorder(presented)
       clock.advancePastDebounce()
       router.present(presented, animated: false)
@@ -1035,9 +1035,9 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let source = MockAppearanceSource()
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    router.start(rootView: BaseView())
+    router.start(rootView: TestView())
     let childRouter = Router(parentRouter: router)
-    let childRoot = BaseView()
+    let childRoot = TestView()
     let childRootRecorder = AppearanceRecorder(childRoot)
     childRouter.start(rootView: childRoot)
     clock.advancePastDebounce()
@@ -1077,10 +1077,10 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let source = MockAppearanceSource()
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    router.start(rootView: BaseView())
+    router.start(rootView: TestView())
     source.send(.viewWillAppear)
     source.send(.viewDidAppear)
-    let presented = BaseView()
+    let presented = TestView()
     let presentedRecorder = AppearanceRecorder(presented)
     clock.advancePastDebounce()
     router.present(presented, animated: false)
@@ -1103,13 +1103,13 @@ class RouterTests: XCTestCase {
     let window = RouterTestWindow(view: hostingView)
     defer { window.close() }
     let router = Router(hostingView: hostingView)
-    let root = BaseView()
+    let root = TestView()
     router.start(rootView: root)
     expect(root.viewAppearance.value) == .viewDidAppear
 
     // when: make, start and present a child router in the same turn
     let childRouter = Router(parentRouter: router)
-    let childRoot = BaseView()
+    let childRoot = TestView()
     let childRootRecorder = AppearanceRecorder(childRoot)
     childRouter.start(rootView: childRoot)
     clock.advancePastDebounce()
@@ -1125,7 +1125,7 @@ class RouterTests: XCTestCase {
     // given: a started router without an appearance source, whose hosting view isn't in a window
     let hostingView = BaseView()
     let router = Router(hostingView: hostingView)
-    let root = BaseView()
+    let root = TestView()
     let rootRecorder = AppearanceRecorder(root)
     var isInWindow: [Bool] = []
     let observation = root.viewAppearance.observe { [unowned root] _ in // swiftlint:disable:this unowned_variable_capture
@@ -1173,7 +1173,7 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let hostingView = NSView()
     let router = Router(hostingView: hostingView)
-    let root = BaseView()
+    let root = TestView()
     let rootRecorder = AppearanceRecorder(root)
     router.start(rootView: root)
     expect(rootRecorder.events) == []
@@ -1186,7 +1186,7 @@ class RouterTests: XCTestCase {
     expect(rootRecorder.events) == [.viewWillAppear, .viewDidAppear]
 
     // when: the router presents a view
-    let presented = BaseView()
+    let presented = TestView()
     let presentedRecorder = AppearanceRecorder(presented)
     clock.advancePastDebounce()
     router.present(presented, animated: false)
@@ -1209,7 +1209,7 @@ class RouterTests: XCTestCase {
     let hostingView = BaseView()
     container.addSubview(hostingView)
     let router = Router(hostingView: hostingView)
-    let root = BaseView()
+    let root = TestView()
     let rootRecorder = AppearanceRecorder(root)
     router.start(rootView: root)
     expect(rootRecorder.events) == [.viewWillAppear, .viewDidAppear]
@@ -1249,7 +1249,7 @@ class RouterTests: XCTestCase {
     autoreleasepool {
       let router = Router(hostingView: hostingView)
       weakRouter = router
-      router.start(rootView: BaseView())
+      router.start(rootView: TestView())
     }
 
     // then: the router is released
@@ -1272,7 +1272,7 @@ class RouterTests: XCTestCase {
 
     // when: make a router for it and start it
     let router = Router(hostingView: hostingView)
-    let root = BaseView()
+    let root = TestView()
     router.start(rootView: root)
 
     // then: it asserts, and treats the hosting view as always visible instead of crashing
@@ -1287,9 +1287,9 @@ class RouterTests: XCTestCase {
     // given: a visible router, and a started child router that isn't presented
     let source = MockAppearanceSource(.viewDidAppear)
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    router.start(rootView: BaseView())
+    router.start(rootView: TestView())
     let childRouter = Router(parentRouter: router)
-    let childRoot = BaseView()
+    let childRoot = TestView()
     let childRootRecorder = AppearanceRecorder(childRoot)
     childRouter.start(rootView: childRoot)
 
@@ -1309,9 +1309,9 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let source = MockAppearanceSource()
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    router.start(rootView: BaseView())
+    router.start(rootView: TestView())
     let childRouter = Router(parentRouter: router)
-    let childRoot = BaseView()
+    let childRoot = TestView()
     let childRootRecorder = AppearanceRecorder(childRoot)
     childRouter.start(rootView: childRoot)
 
@@ -1336,9 +1336,9 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let source = MockAppearanceSource(.viewDidAppear)
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    router.start(rootView: BaseView())
+    router.start(rootView: TestView())
     let childRouter = Router(parentRouter: router)
-    let childRoot = BaseView()
+    let childRoot = TestView()
     let childRootRecorder = AppearanceRecorder(childRoot)
     childRouter.start(rootView: childRoot)
     clock.advancePastDebounce()
@@ -1361,9 +1361,9 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let source = MockAppearanceSource(.viewDidAppear)
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    router.start(rootView: BaseView())
+    router.start(rootView: TestView())
     let childRouter = Router(parentRouter: router)
-    let childRoot = BaseView()
+    let childRoot = TestView()
     let childRootRecorder = AppearanceRecorder(childRoot)
     childRouter.start(rootView: childRoot)
     clock.advancePastDebounce()
@@ -1389,9 +1389,9 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let source = MockAppearanceSource(.viewDidAppear)
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    router.start(rootView: BaseView())
+    router.start(rootView: TestView())
     let childRouter = Router(parentRouter: router)
-    let childRoot = BaseView()
+    let childRoot = TestView()
     let childRootRecorder = AppearanceRecorder(childRoot)
     childRouter.start(rootView: childRoot)
     clock.advancePastDebounce()
@@ -1422,7 +1422,7 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let source = MockAppearanceSource(.viewDidAppear)
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    router.start(rootView: BaseView())
+    router.start(rootView: TestView())
     let childRouter = Router(parentRouter: router)
     let page = PlainPage()
     let pageRecorder = AppearanceRecorder(page)
@@ -1446,13 +1446,13 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let source = MockAppearanceSource(.viewDidAppear)
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    router.start(rootView: BaseView())
+    router.start(rootView: TestView())
     let childRouter = Router(parentRouter: router)
-    let childRoot = BaseView()
+    let childRoot = TestView()
     childRouter.start(rootView: childRoot)
     clock.advancePastDebounce()
     router.present(childRouter, animated: false)
-    let presented = BaseView()
+    let presented = TestView()
     clock.advancePastDebounce()
     childRouter.present(presented, animated: false)
     let childRootRecorder = AppearanceRecorder(childRoot)
@@ -1484,14 +1484,14 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let source = MockAppearanceSource(.viewDidAppear)
     let router = Router(hostingView: BaseView(), appearanceSource: source)
-    router.start(rootView: BaseView())
+    router.start(rootView: TestView())
     let childRouter = Router(parentRouter: router)
-    let childRoot = BaseView()
+    let childRoot = TestView()
     childRouter.start(rootView: childRoot)
     clock.advancePastDebounce()
     router.present(childRouter, animated: false)
     let grandchildRouter = Router(parentRouter: childRouter)
-    let grandchildRoot = BaseView()
+    let grandchildRoot = TestView()
     grandchildRouter.start(rootView: grandchildRoot)
     clock.advancePastDebounce()
     childRouter.present(grandchildRouter, animated: false)
@@ -1513,8 +1513,8 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let factory = MockRouterViewFactory()
     let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
-    router.start(rootView: BaseView())
-    let childRoot = BaseView()
+    router.start(rootView: TestView())
+    let childRoot = TestView()
     let childRootRecorder = AppearanceRecorder(childRoot)
     weak var weakChildRouter: Router?
     autoreleasepool {
@@ -1556,10 +1556,10 @@ class RouterTests: XCTestCase {
     autoreleasepool {
       let factory = MockRouterViewFactory()
       let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
-      router.start(rootView: BaseView())
+      router.start(rootView: TestView())
       for _ in 0 ..< 2 {
         clock.advancePastDebounce()
-        router.present(BaseView(), animated: false)
+        router.present(TestView(), animated: false)
       }
       weakPresentingView = factory.presentingViews.first
       expect(weakPresentingView) != nil
@@ -1582,9 +1582,9 @@ class RouterTests: XCTestCase {
     let factory = MockRouterViewFactory()
     autoreleasepool {
       let router = Router(hostingView: hostingView, viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
-      router.start(rootView: BaseView())
+      router.start(rootView: TestView())
       clock.advancePastDebounce()
-      router.present(BaseView(), animated: false)
+      router.present(TestView(), animated: false)
       factory.completesImmediately = false
       clock.advancePastDebounce()
       router.dismiss(animated: false)
@@ -1611,9 +1611,9 @@ class RouterTests: XCTestCase {
     autoreleasepool {
       let factory = MockRouterViewFactory()
       let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
-      router.start(rootView: BaseView())
+      router.start(rootView: TestView())
       clock.advancePastDebounce()
-      router.present(BaseView(), animated: false)
+      router.present(TestView(), animated: false)
       weakRouter = router
       weakPresentingView = factory.presentingViews.first
       expect(weakPresentingView) != nil
@@ -1629,6 +1629,117 @@ class RouterTests: XCTestCase {
     expect(weakPresentingView) == nil
   }
 
+  // MARK: - Accepted and Ignored Calls
+
+  func test_results() {
+    // given: a router showing a navigation view
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let router = Router(hostingView: BaseView(), appearanceSource: MockAppearanceSource(.viewDidAppear))
+    router.start(navigationView: PlainPage())
+
+    // then: calls that come one after another are accepted
+    clock.advancePastDebounce()
+    expect(router.push(PlainPage(), animated: false)) == true
+    clock.advancePastDebounce()
+    expect(router.pop(animated: false)) == true
+    clock.advancePastDebounce()
+    expect(router.pop(animated: false)) == true // at the root page
+    clock.advancePastDebounce()
+    expect(router.present(TestView(), animated: false)) == true
+    clock.advancePastDebounce()
+    expect(router.dismiss(animated: false)) == true
+    let childRouter = Router(parentRouter: router)
+    childRouter.start(rootView: TestView())
+    clock.advancePastDebounce()
+    expect(router.present(childRouter, animated: false)) == true
+    clock.advancePastDebounce()
+    expect(childRouter.dismiss(animated: false)) == true
+  }
+
+  func test_results_withinDebounceInterval() {
+    // given: a router that just pushed a page
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let router = Router(hostingView: BaseView(), appearanceSource: MockAppearanceSource(.viewDidAppear))
+    router.start(navigationView: PlainPage())
+    let childRouter = Router(parentRouter: router)
+    childRouter.start(rootView: TestView())
+    clock.advancePastDebounce()
+    expect(router.push(PlainPage(), animated: false)) == true
+
+    // then: calls that come right after it are ignored
+    var isCompleted = false
+    expect(router.push(PlainPage(), animated: false, completion: { isCompleted = true })) == false
+    expect(router.pop(animated: false, completion: { isCompleted = true })) == false
+    expect(router.present(TestView(), animated: false)) == false
+    expect(router.present(childRouter, animated: false)) == false
+    expect(router.dismiss(animated: false)) == false
+    expect(isCompleted) == false
+  }
+
+  func test_results_duringPresent() {
+    // given: a router that is presenting a view
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let factory = MockRouterViewFactory()
+    let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    router.start(rootView: TestView())
+    let childRouter = Router(parentRouter: router)
+    childRouter.start(rootView: TestView())
+    factory.completesImmediately = false
+    clock.advancePastDebounce()
+    expect(router.present(TestView(), animated: true)) == true
+
+    // then: other presentations and dismissals are ignored
+    clock.advancePastDebounce()
+    expect(router.present(TestView(), animated: true)) == false
+    clock.advancePastDebounce()
+    expect(router.present(childRouter, animated: true)) == false
+    clock.advancePastDebounce()
+    expect(router.dismiss(animated: true)) == false
+  }
+
+  func test_pushAndPop_duringDismiss() throws {
+    // given: a router that is dismissing a view over a navigation view
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let hostingView = BaseView()
+    let factory = MockRouterViewFactory()
+    let router = Router(hostingView: hostingView, viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    let root = PlainPage()
+    router.start(navigationView: root)
+    let navigationView = try factory.navigationViews.first.unwrap()
+    clock.advancePastDebounce()
+    router.present(TestView(), animated: false)
+    factory.completesImmediately = false
+    clock.advancePastDebounce()
+    router.dismiss(animated: true)
+
+    // when: push two pages and pop one
+    let first = PlainPage()
+    let second = PlainPage()
+    var completedCount = 0
+    clock.advancePastDebounce()
+    expect(router.push(first, animated: true, completion: { completedCount += 1 })) == true
+    clock.advancePastDebounce()
+    expect(router.push(second, animated: true, completion: { completedCount += 1 })) == true
+    clock.advancePastDebounce()
+    expect(router.pop(animated: true, completion: { completedCount += 1 })) == true
+
+    // then: the navigation view has the first page
+    expect(navigationView.items.map(\.view)) == [root, first]
+
+    // when: all transitions finish
+    factory.completePendingTransitions()
+
+    // then: the navigation view is back in the hosting view, every call completed, and the router can present
+    expect(hostingView.subviews) == [navigationView]
+    expect(completedCount) == 3
+    clock.advancePastDebounce()
+    expect(router.present(TestView(), animated: false)) == true
+  }
+
   // MARK: - Misuse
 
   func test_push_withoutNavigationView() {
@@ -1637,7 +1748,7 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let host = RouterTestHost()
     let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
-    let root = BaseView()
+    let root = TestView()
     router.start(rootView: root)
     host.appear(rootItem: root)
 
@@ -1662,12 +1773,12 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let host = RouterTestHost()
     let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
-    router.start(rootView: BaseView())
+    router.start(rootView: TestView())
     let childRouter = Router(parentRouter: router)
-    let childRoot = BaseView()
+    let childRoot = TestView()
     childRouter.start(rootView: childRoot)
     let otherChildRouter = Router(parentRouter: router)
-    otherChildRouter.start(rootView: BaseView())
+    otherChildRouter.start(rootView: TestView())
     clock.advancePastDebounce()
     router.present(childRouter, animated: false)
     var assertionMessages: [String] = []
@@ -1691,9 +1802,9 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let factory = MockRouterViewFactory()
     let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
-    router.start(rootView: BaseView())
+    router.start(rootView: TestView())
     let childRouter = Router(parentRouter: router)
-    childRouter.start(rootView: BaseView())
+    childRouter.start(rootView: TestView())
     clock.advancePastDebounce()
     router.present(childRouter, animated: false)
     factory.completesImmediately = false
@@ -1721,11 +1832,11 @@ class RouterTests: XCTestCase {
     let host = RouterTestHost()
     let factory = MockRouterViewFactory()
     let router = Router(hostingView: host.hostingView, viewFactory: factory, appearanceSource: host.appearanceSource)
-    let root = BaseView()
+    let root = TestView()
     router.start(rootView: root)
     let otherRouter = Router(hostingView: BaseView(), appearanceSource: MockAppearanceSource())
     let childRouter = Router(parentRouter: otherRouter)
-    childRouter.start(rootView: BaseView())
+    childRouter.start(rootView: TestView())
     var assertionMessages: [String] = []
     Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
       assertionMessages.append(message)
@@ -1749,7 +1860,7 @@ class RouterTests: XCTestCase {
     let host = RouterTestHost()
     let factory = MockRouterViewFactory()
     let router = Router(hostingView: host.hostingView, viewFactory: factory, appearanceSource: host.appearanceSource)
-    let root = BaseView()
+    let root = TestView()
     router.start(rootView: root)
     let childRouter = Router(parentRouter: router)
     var assertionMessages: [String] = []
@@ -1775,7 +1886,7 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let host = RouterTestHost()
     let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
-    let root = BaseView()
+    let root = TestView()
     router.start(rootView: root)
     host.appear(rootItem: root)
 

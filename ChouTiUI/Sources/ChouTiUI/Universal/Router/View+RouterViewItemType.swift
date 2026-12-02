@@ -30,9 +30,8 @@
 
 import Foundation
 
-extension View: RouterViewItemType {}
-
 public extension RouterViewItemType where Self: View {
 
+  /// A view that is a page is its own view.
   var view: View { self }
 }
