@@ -38,6 +38,22 @@ import ChouTi
 /// only this way, since the top item is the child router's hosting view.
 public protocol PresentingViewType: View, RouterViewItemType {
 
-  func present(_ view: RouterViewItemType, animated: Bool, completion: BlockVoid?)
+  /// Presents an item over the current top item, and sends both items their appearance events.
+  ///
+  /// The root item's view must stay inside the presenting view, or have no superview.
+  ///
+  /// - Parameters:
+  ///   - item: The item to present.
+  ///   - animated: Whether to animate the presentation.
+  ///   - completion: The block to call once the presentation finishes. It must always be called exactly once, since a
+  ///     router ignores other presentations and dismissals until then.
+  func present(_ item: RouterViewItemType, animated: Bool, completion: BlockVoid?)
+
+  /// Dismisses the top presented item, removes its view, and sends it and the new top item their appearance events.
+  ///
+  /// - Parameters:
+  ///   - animated: Whether to animate the dismissal.
+  ///   - completion: The block to call once the dismissal finishes, or right away if nothing is presented. It must
+  ///     always be called exactly once, since a router ignores other presentations and dismissals until then.
   func dismiss(animated: Bool, completion: BlockVoid?)
 }

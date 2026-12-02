@@ -33,6 +33,8 @@
 import AppKit
 import Combine
 
+import ChouTi
+
 /// An appearance source that follows whether a view is in a window.
 ///
 /// The view appears when it enters a window and disappears when it leaves. Hiding or closing the window doesn't change
@@ -55,7 +57,16 @@ final class WindowAppearanceSource: RouterAppearanceSource {
     }
   }
 
+  deinit {
+    // the last reference can go away on any thread
+    let observation = windowObservation
+    onMainAsync {
+      observation?.invalidate()
+    }
+  }
+
   private func update(_ view: NSView) {
+    assertOnMainThread() // AppKit changes a view's window on the main thread
     let isInWindow = view.window != nil
     guard isInWindow != subject.value.isAppearingOrAppeared else {
       return

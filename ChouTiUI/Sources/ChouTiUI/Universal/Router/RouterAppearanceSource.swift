@@ -35,6 +35,8 @@ public protocol RouterAppearanceSource: AnyObject {
 
   /// The appearance events of the router's hosting view.
   ///
+  /// It must send on the main thread.
+  ///
   /// It must send the current state to each new subscriber, then every change, as a `CurrentValueSubject` does. So a
   /// router knows whether the view is visible no matter when the router is made.
   var viewAppearancePublisher: AnyPublisher<RouterViewItemAppearance, Never> { get }

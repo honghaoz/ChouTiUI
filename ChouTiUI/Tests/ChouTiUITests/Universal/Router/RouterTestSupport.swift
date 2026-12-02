@@ -258,14 +258,6 @@ final class MockRouterViewFactory: RouterViewFactory {
       view.completePendingTransitions()
     }
   }
-
-  fileprivate func finish(_ completion: @escaping BlockVoid, pending: inout [BlockVoid]) {
-    if completesImmediately {
-      completion()
-    } else {
-      pending.append(completion)
-    }
-  }
 }
 
 /// A presenting view that records the items a router presents, shows the top presented item, and sends the items their
@@ -326,11 +318,16 @@ final class MockPresentingView: BaseView, PresentingViewType {
   private func transition(from disappearingItem: RouterViewItemType, to appearingItem: RouterViewItemType, completion: BlockVoid?) {
     appearanceTransitions.beginDisappearing(disappearingItem)
     appearanceTransitions.beginAppearing(appearingItem)
-    factory.finish({ [appearanceTransitions] in
+    let finish: BlockVoid = { [appearanceTransitions] in
       appearanceTransitions.end(disappearingItem)
       appearanceTransitions.end(appearingItem)
       completion?()
-    }, pending: &pendingCompletions)
+    }
+    if factory.completesImmediately {
+      finish()
+    } else {
+      pendingCompletions.append(finish)
+    }
   }
 
   fileprivate func completePendingTransitions() {
@@ -380,6 +377,11 @@ final class MockNavigationView: BaseView, NavigationViewType {
     transition(from: oldTopItem, to: item, completion: completion)
   }
 
+  /// Finishes the transition that has waited the longest.
+  func completeFirstPendingTransition() {
+    pendingCompletions.removeFirst()()
+  }
+
   func pop(animated: Bool, completion: BlockVoid?) {
     guard items.count > 1 else {
       completion?()
@@ -392,11 +394,16 @@ final class MockNavigationView: BaseView, NavigationViewType {
   private func transition(from disappearingItem: RouterViewItemType, to appearingItem: RouterViewItemType, completion: BlockVoid?) {
     appearanceTransitions.beginDisappearing(disappearingItem)
     appearanceTransitions.beginAppearing(appearingItem)
-    factory.finish({ [appearanceTransitions] in
+    let finish: BlockVoid = { [appearanceTransitions] in
       appearanceTransitions.end(disappearingItem)
       appearanceTransitions.end(appearingItem)
       completion?()
-    }, pending: &pendingCompletions)
+    }
+    if factory.completesImmediately {
+      finish()
+    } else {
+      pendingCompletions.append(finish)
+    }
   }
 
   fileprivate func completePendingTransitions() {
