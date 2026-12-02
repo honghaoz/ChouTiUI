@@ -36,6 +36,7 @@ import ChouTi
 ///
 /// It must pass the appearance events it gets to its top item. A presented child router gets its parent router's events
 /// only this way, since the top item is the child router's hosting view.
+@MainActor
 public protocol PresentingViewType: View, RouterViewItemType {
 
   /// Presents an item over the current top item, and sends both items their appearance events.

@@ -31,6 +31,7 @@
 import ChouTi
 
 /// A view that shows a stack of pages, which a router pushes and pops.
+@MainActor
 public protocol NavigationViewType: View, RouterViewItemType {
 
   /// Pushes a page onto the stack.

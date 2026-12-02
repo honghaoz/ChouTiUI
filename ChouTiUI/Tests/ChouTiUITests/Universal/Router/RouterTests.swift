@@ -1685,6 +1685,63 @@ class RouterTests: XCTestCase {
     expect(childRoot.isDescendant(of: host.hostingView)) == true
   }
 
+  func test_dismiss_childRouterThatIsBeingDismissed() {
+    // given: a router that is dismissing a child router
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let factory = MockRouterViewFactory()
+    let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    router.start(rootView: BaseView())
+    let childRouter = Router(parentRouter: router)
+    childRouter.start(rootView: BaseView())
+    clock.advancePastDebounce()
+    router.present(childRouter, animated: false)
+    factory.completesImmediately = false
+    clock.advancePastDebounce()
+    childRouter.dismiss(animated: true)
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: the child router dismisses again before the dismissal finishes
+    clock.advancePastDebounce()
+    childRouter.dismiss(animated: true)
+
+    // then: it is ignored
+    expect(assertionMessages) == []
+    factory.completePendingTransitions()
+  }
+
+  func test_present_childRouterOfAnotherRouter() {
+    // given: a router, and a started child router of another router
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let host = RouterTestHost()
+    let factory = MockRouterViewFactory()
+    let router = Router(hostingView: host.hostingView, viewFactory: factory, appearanceSource: host.appearanceSource)
+    let root = BaseView()
+    router.start(rootView: root)
+    let otherRouter = Router(hostingView: BaseView(), appearanceSource: MockAppearanceSource())
+    let childRouter = Router(parentRouter: otherRouter)
+    childRouter.start(rootView: BaseView())
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: present the child router
+    clock.advancePastDebounce()
+    router.present(childRouter, animated: false)
+
+    // then: it asserts, and the root view stays
+    expect(assertionMessages) == ["child router must have correct parent router"]
+    expect(factory.presentingViews.isEmpty) == true
+    expect(host.hostingView.subviews) == [root]
+  }
+
   func test_present_unstartedChildRouter() {
     // given: a router, and a child router that hasn't started
     let clock = DebounceClock()

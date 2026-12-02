@@ -535,6 +535,10 @@ open class Router {
         ChouTi.assertFailure("root state: \(routerState) doesn't have presented view.")
         return
       }
+      guard !parentRouter.isInProgress else {
+        logger?.debug("the parent router is in a transition, can't dismiss")
+        return
+      }
       guard parentRouter.presentedChildRouter === self else {
         // the parent router shows something else, which this child router must not dismiss
         ChouTi.assertFailure("the parent router doesn't present this child router")
@@ -644,7 +648,10 @@ open class Router {
       return
     }
 
-    ChouTi.assert(childRouter.parentRouter === self, "child router must have correct parent router")
+    guard childRouter.parentRouter === self else {
+      ChouTi.assertFailure("child router must have correct parent router")
+      return
+    }
 
     // check child router is good to be presented
     let childHostingView: View? = {

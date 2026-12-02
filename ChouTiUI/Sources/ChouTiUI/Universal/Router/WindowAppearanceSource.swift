@@ -57,14 +57,6 @@ final class WindowAppearanceSource: RouterAppearanceSource {
     }
   }
 
-  deinit {
-    // the last reference can go away on any thread
-    let observation = windowObservation
-    onMainAsync {
-      observation?.invalidate()
-    }
-  }
-
   private func update(_ view: NSView) {
     assertOnMainThread() // AppKit changes a view's window on the main thread
     let isInWindow = view.window != nil
