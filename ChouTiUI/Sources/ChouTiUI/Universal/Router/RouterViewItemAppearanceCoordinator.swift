@@ -87,7 +87,7 @@ public final class RouterViewItemAppearanceCoordinator {
   /// be visible in another container view that this one replaces.
   ///
   /// - Parameters:
-  ///   - container: The container view. The coordinator doesn't retain it.
+  ///   - container: The container view. The coordinator doesn't retain it. Its `view` must stay the same.
   ///   - item: The item that the container view shows first.
   public init(container: RouterViewItemType, item: RouterViewItemType) {
     containerAppearance = container.viewAppearance

@@ -42,9 +42,7 @@ import ChouTi
 /// An object that owns a view can be a page too, by returning the view.
 public protocol RouterViewItemType: AnyObject {
 
-  /// The view for router page.
-  ///
-  /// This is the view for presented view, pushed view, etc...
+  /// The page's view. It must stay the same, since the view holds the page's appearance.
   var view: View { get }
 }
 
