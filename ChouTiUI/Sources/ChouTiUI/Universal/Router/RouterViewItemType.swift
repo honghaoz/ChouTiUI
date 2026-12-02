@@ -42,14 +42,76 @@ import ChouTi
 /// An object that owns a view can be a page too, by returning the view.
 public protocol RouterViewItemType: AnyObject {
 
-  /// The view for router page.
-  ///
-  /// This is the view for presented view, pushed view, etc...
+  /// The page's view. It must stay the same, since the view holds the page's appearance.
   var view: View { get }
 }
 
 private enum AssociateKey {
-  static var viewAppearanceBinding: UInt8 = 0
+  static var viewAppearance: UInt8 = 0
+}
+
+/// An item's appearance, and the appearance that the item is being brought to.
+private final class ItemAppearance {
+
+  private enum Constants {
+
+    /// The number of events after which a chain of observers that change the item's appearance is taken for a loop.
+    static let maxEventCount = 100
+  }
+
+  let binding = Binding<RouterViewItemAppearance>(.viewDidDisappear)
+
+  private var targetAppearance: RouterViewItemAppearance = .viewDidDisappear
+  private var isSending = false
+
+  /// Brings the item to an appearance, one event at a time.
+  ///
+  /// An observer can call this for the same item, such as when a page presents a view as it appears. Then the event
+  /// that is being sent reaches all observers first, and the next events lead to the new appearance.
+  ///
+  /// - Parameter appearance: The appearance to bring the item to.
+  func update(to appearance: RouterViewItemAppearance) {
+    targetAppearance = appearance
+    guard !isSending else {
+      return
+    }
+
+    isSending = true
+    defer {
+      isSending = false
+    }
+
+    var eventCount = 0
+    while let next = nextAppearance {
+      guard eventCount < Constants.maxEventCount else {
+        ChouTi.assertFailure("an item's observers keep changing its appearance")
+        return
+      }
+      eventCount += 1
+      binding.value = next
+    }
+  }
+
+  /// The next event on the way to the target appearance, or `nil` when the item is there.
+  private var nextAppearance: RouterViewItemAppearance? {
+    let current = binding.value
+    switch targetAppearance {
+    case .viewWillAppear:
+      return current.isDisappearingOrDisappeared ? .viewWillAppear : nil
+    case .viewDidAppear:
+      if current.isDisappearingOrDisappeared {
+        return .viewWillAppear
+      }
+      return current.isAppearing ? .viewDidAppear : nil
+    case .viewWillDisappear:
+      return current.isAppearingOrAppeared ? .viewWillDisappear : nil
+    case .viewDidDisappear:
+      if current.isAppearingOrAppeared {
+        return .viewWillDisappear
+      }
+      return current.isDisappearing ? .viewDidDisappear : nil
+    }
+  }
 }
 
 public extension RouterViewItemType {
@@ -58,56 +120,44 @@ public extension RouterViewItemType {
   ///
   /// It's not a protocol requirement, so an item can't have an appearance that container views don't change.
   var viewAppearance: any BindingType<RouterViewItemAppearance> {
-    viewAppearanceBinding
-  }
-
-  /// helper subject to send view appearance event
-  private var viewAppearanceBinding: Binding<RouterViewItemAppearance> {
-    if let existing = (view.getAssociatedObject(for: &AssociateKey.viewAppearanceBinding) as? Binding<RouterViewItemAppearance>) {
-      return existing
-    } else {
-      let newValue = Binding<RouterViewItemAppearance>(.viewDidDisappear)
-      view.setAssociatedObject(newValue, for: &AssociateKey.viewAppearanceBinding)
-      return newValue
-    }
+    itemAppearance.binding
   }
 
   /// Brings the item to the given appearance, with each event in order and only once.
   ///
-  /// A container view, such as a presenting view or a navigation view, calls it for the items it shows.
+  /// A container view, such as a presenting view or a navigation view, calls it for the items it shows, usually through
+  /// a `RouterViewItemAppearanceCoordinator`.
   ///
   /// An item that is appearing or appeared doesn't get `viewWillAppear` again, and an item that skips from disappeared
   /// to `viewDidAppear` gets `viewWillAppear` first. The disappear events work the same way.
+  ///
+  /// When it is called from an observer of the same item, the event that is being sent reaches all observers first, and
+  /// the next events lead to the new appearance. Other items don't wait for it. For example, when a page presents a view
+  /// as it appears, the view gets its events before the page starts disappearing.
+  ///
+  /// - Parameter newAppearance: The appearance to bring the item to.
   func updateViewAppearance(to newAppearance: RouterViewItemAppearance) {
-    let binding = viewAppearanceBinding
-    switch newAppearance {
-    case .viewWillAppear:
-      if binding.value.isDisappearingOrDisappeared {
-        binding.value = .viewWillAppear
-      }
-    case .viewDidAppear:
-      updateViewAppearance(to: .viewWillAppear)
-      if binding.value.isAppearing {
-        binding.value = .viewDidAppear
-      }
-    case .viewWillDisappear:
-      if binding.value.isAppearingOrAppeared {
-        binding.value = .viewWillDisappear
-      }
-    case .viewDidDisappear:
-      updateViewAppearance(to: .viewWillDisappear)
-      if binding.value.isDisappearing {
-        binding.value = .viewDidDisappear
-      }
-    }
+    itemAppearance.update(to: newAppearance)
   }
 
   /// Sets the item's appearance without the events that lead to it.
   ///
   /// It is for an item that takes the place of another one, which already got those events.
+  ///
+  /// - Parameter appearance: The appearance to set.
   internal func setViewAppearance(_ appearance: RouterViewItemAppearance) {
-    if viewAppearanceBinding.value != appearance {
-      viewAppearanceBinding.value = appearance
+    if itemAppearance.binding.value != appearance {
+      itemAppearance.binding.value = appearance
+    }
+  }
+
+  private var itemAppearance: ItemAppearance {
+    if let existing = view.getAssociatedObject(for: &AssociateKey.viewAppearance) as? ItemAppearance {
+      return existing
+    } else {
+      let newValue = ItemAppearance()
+      view.setAssociatedObject(newValue, for: &AssociateKey.viewAppearance)
+      return newValue
     }
   }
 }

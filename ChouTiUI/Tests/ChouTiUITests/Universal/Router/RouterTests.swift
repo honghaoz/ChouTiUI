@@ -944,7 +944,9 @@ class RouterTests: XCTestCase {
     let factory = MockRouterViewFactory()
     let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
     let root = TestView()
+    let rootRecorder = AppearanceRecorder(root)
     let presented = TestView()
+    let presentedRecorder = AppearanceRecorder(presented)
     let observation = root.viewAppearance.observe { [unowned router] in // swiftlint:disable:this unowned_variable_capture
       if $0 == .viewDidAppear {
         router.present(presented, animated: false)
@@ -955,11 +957,78 @@ class RouterTests: XCTestCase {
     // when: the router starts
     router.start(rootView: root)
 
-    // then: the view is presented, without an assertion about starting
+    // then: the view is presented and the root view is covered, without an assertion
     expect(factory.presentingViews.first?.presentedItems.first?.view) === presented
-    // the bindings assert that presenting from an appearance observer is a loop
-    expect(assertionMessages.filter { $0 != "Binding loop detected." }) == []
+    expect(assertionMessages) == []
+    expect(rootRecorder.events) == [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
+    expect(presentedRecorder.events) == [.viewWillAppear, .viewDidAppear]
     _ = observation
+  }
+
+  func test_appearanceSource_presentFromFirstViewWillAppear() {
+    // given: a router with a visible source, and a root view that presents a view when it is about to appear
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let router = Router(hostingView: BaseView(), appearanceSource: MockAppearanceSource(.viewDidAppear))
+    let root = TestView()
+    let rootRecorder = AppearanceRecorder(root)
+    let presented = TestView()
+    let presentedRecorder = AppearanceRecorder(presented)
+    let observation = root.viewAppearance.observe { [unowned router] in // swiftlint:disable:this unowned_variable_capture
+      if $0 == .viewWillAppear {
+        router.present(presented, animated: false)
+      }
+    }
+    clock.advancePastDebounce()
+
+    // when: the router starts
+    router.start(rootView: root)
+
+    // then: the presented view appears, and the covered root view doesn't finish appearing
+    expect(presentedRecorder.events) == [.viewWillAppear, .viewDidAppear]
+    expect(rootRecorder.events) == [.viewWillAppear, .viewWillDisappear, .viewDidDisappear]
+    _ = observation
+  }
+
+  func test_appearanceSource_disappearsDuringDismiss() throws {
+    for isNavigation in [false, true] {
+      // given: a visible router that is dismissing its only presented view
+      let clock = DebounceClock()
+      defer { clock.reset() }
+      let source = MockAppearanceSource(.viewDidAppear)
+      let factory = MockRouterViewFactory()
+      let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: source)
+      let root = PlainPage()
+      if isNavigation {
+        router.start(navigationView: root)
+      } else {
+        router.start(rootView: root)
+      }
+      let presented = TestView()
+      clock.advancePastDebounce()
+      router.present(presented, animated: false)
+      factory.completesImmediately = false
+      clock.advancePastDebounce()
+      router.dismiss(animated: true)
+      let rootRecorder = AppearanceRecorder(root)
+
+      // when: the source disappears, then the dismissal finishes
+      source.send(.viewWillDisappear)
+      source.send(.viewDidDisappear)
+      factory.completePendingTransitions()
+
+      // then: both views are hidden, and the root view doesn't appear
+      expect(rootRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
+      expect(presented.viewAppearance.value) == .viewDidDisappear
+
+      // when: the source appears again
+      rootRecorder.reset()
+      source.send(.viewWillAppear)
+      source.send(.viewDidAppear)
+
+      // then: the root view appears
+      expect(rootRecorder.events) == [.viewWillAppear, .viewDidAppear]
+    }
   }
 
   func test_appearanceSource_presentBeforeAppearing() {
@@ -973,6 +1042,8 @@ class RouterTests: XCTestCase {
     let presentedRecorder = AppearanceRecorder(presented)
     clock.advancePastDebounce()
     router.present(presented, animated: false)
+
+    expect(presentedRecorder.events) == []
 
     // when: the source appears
     source.send(.viewWillAppear)
@@ -1023,8 +1094,8 @@ class RouterTests: XCTestCase {
       // when: the source disappears
       source.send(.viewDidDisappear)
 
-      // then: the presented view disappears, and the covered root view has disappeared once
-      expect(presentedRecorder.events) == [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
+      // then: the presented view never appeared, and the covered root view has disappeared once
+      expect(presentedRecorder.events) == []
       expect(rootRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
     }
   }
@@ -1042,6 +1113,8 @@ class RouterTests: XCTestCase {
     childRouter.start(rootView: childRoot)
     clock.advancePastDebounce()
     router.present(childRouter, animated: false)
+
+    expect(childRootRecorder.events) == []
 
     // when: the source appears
     source.send(.viewWillAppear)
@@ -1062,6 +1135,8 @@ class RouterTests: XCTestCase {
     let pageRecorder = AppearanceRecorder(page)
     clock.advancePastDebounce()
     router.push(page, animated: false)
+
+    expect(pageRecorder.events) == []
 
     // when: the source appears
     source.send(.viewWillAppear)
@@ -1888,6 +1963,36 @@ class RouterTests: XCTestCase {
     expect(assertionMessages) == ["child router must have correct parent router"]
     expect(factory.presentingViews.isEmpty) == true
     expect(host.hostingView.subviews) == [root]
+  }
+
+  func test_push_completesOffTheMainThread() throws {
+    // given: a router that is pushing a page
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let factory = MockRouterViewFactory()
+    let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource())
+    router.start(navigationView: PlainPage())
+    factory.completesImmediately = false
+    clock.advancePastDebounce()
+    router.push(PlainPage(), animated: false)
+    let navigationView = try factory.navigationViews.first.unwrap()
+    var assertionFiles: [String] = []
+    Assert.setTestAssertionFailureHandler { _, _, file, _, _ in
+      assertionFiles.append("\(file)")
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: the navigation view calls the completion on another thread
+    let completion = navigationView.takeFirstPendingTransition()
+    let expectation = expectation(description: "completed")
+    DispatchQueue.global().async {
+      completion()
+      expectation.fulfill()
+    }
+    wait(for: [expectation], timeout: 5)
+
+    // then: the router asserts
+    expect(assertionFiles.contains { $0.hasSuffix("Router.swift") }) == true
   }
 
   func test_present_unstartedChildRouter() {
