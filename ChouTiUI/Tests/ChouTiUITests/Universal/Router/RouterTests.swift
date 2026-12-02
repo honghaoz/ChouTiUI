@@ -1674,8 +1674,45 @@ class RouterTests: XCTestCase {
     expect(router.pop(animated: false, completion: { isCompleted = true })) == false
     expect(router.present(TestView(), animated: false)) == false
     expect(router.present(childRouter, animated: false)) == false
-    expect(router.dismiss(animated: false)) == false
     expect(isCompleted) == false
+
+    // when: present a view
+    clock.advancePastDebounce()
+    expect(router.present(TestView(), animated: false)) == true
+
+    // then: a dismissal that comes right after it is ignored, and a later one is accepted
+    expect(router.dismiss(animated: false)) == false
+    clock.advancePastDebounce()
+    expect(router.dismiss(animated: false)) == true
+  }
+
+  func test_results_childRouterDismiss() {
+    // given: a router that just presented a child router
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let hostingView = BaseView()
+    let factory = MockRouterViewFactory()
+    let router = Router(hostingView: hostingView, viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    router.start(rootView: TestView())
+    let childRouter = Router(parentRouter: router)
+    let childRoot = TestView()
+    childRouter.start(rootView: childRoot)
+    clock.advancePastDebounce()
+    expect(router.present(childRouter, animated: false)) == true
+
+    // when: the child router dismisses right after it
+    let isAccepted = childRouter.dismiss(animated: false)
+
+    // then: the parent router ignores it, and the child router stays
+    expect(isAccepted) == false
+    expect(childRoot.isDescendant(of: hostingView)) == true
+
+    // when: the child router dismisses later
+    clock.advancePastDebounce()
+
+    // then: the parent router dismisses it
+    expect(childRouter.dismiss(animated: false)) == true
+    expect(childRoot.isDescendant(of: hostingView)) == false
   }
 
   func test_results_duringPresent() {

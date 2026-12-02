@@ -140,7 +140,7 @@ open class Router {
   private let hostingView: View
 
   /// The hosting view of a child router, which its parent router presents. It is `nil` for a root router.
-  private let childHostingView: RouterHostingView?
+  private var childHostingView: RouterHostingView? { hostingView as? RouterHostingView }
 
   /// The provider that provides view appearance calls.
   private let viewAppearanceProvider: RouterViewItemAppearanceProvider
@@ -191,7 +191,6 @@ open class Router {
   {
     self.routerState = .uninitialized
     self.hostingView = hostingView
-    self.childHostingView = nil
     self.viewFactory = viewFactory
     self.viewAppearanceProvider = Self.makeViewAppearanceProvider(hostingView: hostingView, appearanceSource: appearanceSource)
     self.parentRouter = nil
@@ -208,7 +207,6 @@ open class Router {
     // child router has a separated hosting view.
     let childHostingView = RouterHostingView()
     self.hostingView = childHostingView
-    self.childHostingView = childHostingView
     self.viewAppearanceProvider = RouterViewItemAppearanceProvider(item: childHostingView)
     self.viewFactory = parentRouter.viewFactory
     self.parentRouter = parentRouter
