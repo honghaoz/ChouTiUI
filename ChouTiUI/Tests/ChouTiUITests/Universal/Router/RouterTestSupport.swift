@@ -272,8 +272,7 @@ final class MockPresentingView: BaseView, PresentingViewType {
 
   private unowned let factory: MockRouterViewFactory
   private var pendingCompletions: [BlockVoid] = []
-  private let appearanceTransitions = RouterViewItemAppearanceTransitions()
-  private var appearanceObservation: BindingObservation?
+  private var appearanceCoordinator: RouterViewItemAppearanceCoordinator! // swiftlint:disable:this implicitly_unwrapped_optional
 
   fileprivate init(rootItem: RouterViewItemType, factory: MockRouterViewFactory) {
     self.rootItem = rootItem
@@ -288,9 +287,7 @@ final class MockPresentingView: BaseView, PresentingViewType {
         addSubview(rootItem.view)
       }
     }
-    appearanceObservation = viewAppearance.observe { [weak self] in
-      self?.topItem.updateViewAppearance(to: $0)
-    }
+    appearanceCoordinator = RouterViewItemAppearanceCoordinator(container: self, item: rootItem)
   }
 
   @available(*, unavailable)
@@ -319,11 +316,9 @@ final class MockPresentingView: BaseView, PresentingViewType {
   }
 
   private func transition(from disappearingItem: RouterViewItemType, to appearingItem: RouterViewItemType, completion: BlockVoid?) {
-    appearanceTransitions.beginDisappearing(disappearingItem)
-    appearanceTransitions.beginAppearing(appearingItem)
-    let finish: BlockVoid = { [appearanceTransitions] in
-      appearanceTransitions.end(disappearingItem)
-      appearanceTransitions.end(appearingItem)
+    appearanceCoordinator.begin(from: disappearingItem, to: appearingItem)
+    let finish: BlockVoid = { [appearanceCoordinator] in
+      appearanceCoordinator?.end(from: disappearingItem, to: appearingItem)
       completion?()
     }
     if factory.completesImmediately {
@@ -348,16 +343,13 @@ final class MockNavigationView: BaseView, NavigationViewType {
 
   private unowned let factory: MockRouterViewFactory
   private var pendingCompletions: [BlockVoid] = []
-  private let appearanceTransitions = RouterViewItemAppearanceTransitions()
-  private var appearanceObservation: BindingObservation?
+  private var appearanceCoordinator: RouterViewItemAppearanceCoordinator! // swiftlint:disable:this implicitly_unwrapped_optional
 
   fileprivate init(rootItem: NavigationViewItemType, factory: MockRouterViewFactory) {
     self.items = [rootItem]
     self.factory = factory
     super.init(frame: .zero)
-    appearanceObservation = viewAppearance.observe { [weak self] in
-      self?.topItem.updateViewAppearance(to: $0)
-    }
+    appearanceCoordinator = RouterViewItemAppearanceCoordinator(container: self, item: rootItem)
   }
 
   @available(*, unavailable)
@@ -382,7 +374,14 @@ final class MockNavigationView: BaseView, NavigationViewType {
 
   /// Finishes the transition that has waited the longest.
   func completeFirstPendingTransition() {
-    pendingCompletions.removeFirst()()
+    takeFirstPendingTransition()()
+  }
+
+  /// Takes the block that finishes the transition that has waited the longest, without calling it.
+  ///
+  /// - Returns: The block, which must be called to finish the transition.
+  func takeFirstPendingTransition() -> BlockVoid {
+    pendingCompletions.removeFirst()
   }
 
   func pop(animated: Bool, completion: BlockVoid?) {
@@ -395,11 +394,9 @@ final class MockNavigationView: BaseView, NavigationViewType {
   }
 
   private func transition(from disappearingItem: RouterViewItemType, to appearingItem: RouterViewItemType, completion: BlockVoid?) {
-    appearanceTransitions.beginDisappearing(disappearingItem)
-    appearanceTransitions.beginAppearing(appearingItem)
-    let finish: BlockVoid = { [appearanceTransitions] in
-      appearanceTransitions.end(disappearingItem)
-      appearanceTransitions.end(appearingItem)
+    appearanceCoordinator.begin(from: disappearingItem, to: appearingItem)
+    let finish: BlockVoid = { [appearanceCoordinator] in
+      appearanceCoordinator?.end(from: disappearingItem, to: appearingItem)
       completion?()
     }
     if factory.completesImmediately {

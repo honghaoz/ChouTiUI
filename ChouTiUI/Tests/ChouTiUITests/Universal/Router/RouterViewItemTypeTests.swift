@@ -28,6 +28,8 @@
 //  IN THE SOFTWARE.
 //
 
+@testable import ChouTi
+
 import ChouTiTest
 import XCTest
 
@@ -82,5 +84,69 @@ class RouterViewItemTypeTests: XCTestCase {
         expect(recorder.events) == expectedEvents
       }
     }
+  }
+
+  func test_updateViewAppearance_fromObserverOfViewWillAppear() {
+    // given: an item whose observer makes it disappear when it is about to appear
+    let item = TestView()
+    let observation = item.viewAppearance.observe { [unowned item] in // swiftlint:disable:this unowned_variable_capture
+      if $0 == .viewWillAppear {
+        item.updateViewAppearance(to: .viewDidDisappear)
+      }
+    }
+    let recorder = AppearanceRecorder(item)
+
+    // when: the item appears
+    item.updateViewAppearance(to: .viewDidAppear)
+
+    // then: it doesn't finish appearing
+    expect(recorder.events) == [.viewWillAppear, .viewWillDisappear, .viewDidDisappear]
+    _ = observation
+  }
+
+  func test_updateViewAppearance_loop() {
+    // given: an item whose observers keep showing and hiding it
+    let item = TestView()
+    let observation = item.viewAppearance.observe { [unowned item] in // swiftlint:disable:this unowned_variable_capture
+      switch $0 {
+      case .viewDidAppear:
+        item.updateViewAppearance(to: .viewDidDisappear)
+      case .viewDidDisappear:
+        item.updateViewAppearance(to: .viewDidAppear)
+      case .viewWillAppear,
+           .viewWillDisappear:
+        break
+      }
+    }
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: the item appears
+    item.updateViewAppearance(to: .viewDidAppear)
+
+    // then: it asserts and stops
+    expect(assertionMessages) == ["an item's observers keep changing its appearance"]
+    _ = observation
+  }
+
+  func test_updateViewAppearance_fromObserver() {
+    // given: an item whose first observer makes it disappear as soon as it appears
+    let item = TestView()
+    let observation = item.viewAppearance.observe { [unowned item] in // swiftlint:disable:this unowned_variable_capture
+      if $0 == .viewDidAppear {
+        item.updateViewAppearance(to: .viewDidDisappear)
+      }
+    }
+    let recorder = AppearanceRecorder(item)
+
+    // when: the item appears
+    item.updateViewAppearance(to: .viewDidAppear)
+
+    // then: every observer gets all events, in order
+    expect(recorder.events) == [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
+    _ = observation
   }
 }

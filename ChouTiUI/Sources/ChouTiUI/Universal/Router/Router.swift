@@ -130,6 +130,9 @@ open class Router {
 
   private var routerState: RouterState
 
+  /// The presenting view that is dismissing an item, which gets the hosting view's events until the dismissal ends.
+  private weak var dismissingPresentingView: PresentingViewType?
+
   /// Used for present method so that when dismiss, it can find previous state.
   private lazy var previousRouterStates: [RouterState] = []
 
@@ -214,6 +217,12 @@ open class Router {
     setupAppearanceObservation()
   }
 
+  /// Makes the provider of a root router's appearance events.
+  ///
+  /// - Parameters:
+  ///   - hostingView: The router's hosting view.
+  ///   - appearanceSource: The appearance source, or `nil` to find one for the hosting view.
+  /// - Returns: The provider.
   private static func makeViewAppearanceProvider(hostingView: View,
                                                  appearanceSource: RouterAppearanceSource?) -> RouterViewItemAppearanceProvider
   {
@@ -234,6 +243,9 @@ open class Router {
 
   #if canImport(UIKit)
   /// Finds the view controller that manages the view, or the nearest one that manages one of its superviews.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The view controller, or `nil` if there is none.
   private static func viewController(of view: UIView) -> UIViewController? {
     var responder = view.next
     while let current = responder {
@@ -263,6 +275,8 @@ open class Router {
   ///
   /// When the hosting view is in a window, it lays out the hosting view first. A container view adds its first page in
   /// layout, so the page is in the window when it appears.
+  ///
+  /// - Parameter newAppearance: The hosting view's new appearance.
   private func updateRootAppearance(to newAppearance: RouterViewItemAppearance) {
     if case .uninitialized = routerState {
       // a source can send its current state before the router starts, `start` applies it
@@ -271,6 +285,12 @@ open class Router {
 
     if newAppearance.isAppearingOrAppeared, hostingView.window != nil {
       hostingView.layoutIfNeeded()
+    }
+
+    if let dismissingPresentingView {
+      // the state is already the root's, but the presenting view still decides what the root view gets
+      dismissingPresentingView.updateViewAppearance(to: newAppearance)
+      return
     }
 
     switch routerState {
@@ -599,6 +619,7 @@ open class Router {
     let dismissedChildRouter = presentedChildRouter
     routerState = lastRouterState
 
+    dismissingPresentingView = presentingView
     pendingTransitionCount += 1
     presentingView.dismiss(animated: animated) { [weak presentingView, weak self] in
       // keep a dismissed child router until here, so it passes the disappear events to its root
@@ -608,6 +629,7 @@ open class Router {
         // the router went away while its views stay, so there is no state to restore
         return
       }
+      self.dismissingPresentingView = nil
       defer {
         self.endTransition()
       }
@@ -747,6 +769,7 @@ open class Router {
   }
 
   private func endTransition() {
+    assertOnMainThread() // container views must call their completions on the main thread
     pendingTransitionCount -= 1
     if pendingTransitionCount < 0 {
       ChouTi.assertFailure("unbalanced transition count")
@@ -757,6 +780,9 @@ open class Router {
   /// Wraps the root view in a presenting view that the factory makes, and makes the presenting view the root view.
   ///
   /// The root view leaves the hosting view before the factory runs, so the presenting view can take it in right away.
+  ///
+  /// - Parameter rootItem: The root item.
+  /// - Returns: The presenting view.
   private func wrapRootViewInPresentingView(_ rootItem: RouterViewItemType) -> PresentingViewType {
     assertOnMainThread()
     ChouTi.assert(rootItem.view.superview === hostingView)
@@ -775,6 +801,10 @@ open class Router {
   /// Takes the root view back from the presenting view that wrapped it, and makes it the root view again.
   ///
   /// The presenting view may keep the root view anywhere inside it, or may have let it go already.
+  ///
+  /// - Parameters:
+  ///   - rootView: The root view.
+  ///   - presentingView: The presenting view that wrapped the root view.
   private func unwrapRootView(_ rootView: View, from presentingView: PresentingViewType) {
     assertOnMainThread()
     ChouTi.assert(presentingView.superview === hostingView)
@@ -786,6 +816,8 @@ open class Router {
   }
 
   /// Make `view` as a rootView of `hostingView`.
+  ///
+  /// - Parameter view: The view.
   private func setupRootView(_ view: View) {
     assertOnMainThread()
     #if canImport(UIKit)

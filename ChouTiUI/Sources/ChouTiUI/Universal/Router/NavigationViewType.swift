@@ -31,6 +31,9 @@
 import ChouTi
 
 /// A view that shows a stack of pages, which a router pushes and pops.
+///
+/// It must pass the appearance events it gets to its top page, and send the pages that it pushes and pops their events.
+/// A `RouterViewItemAppearanceCoordinator` does both.
 @MainActor
 public protocol NavigationViewType: View, RouterViewItemType {
 
@@ -39,14 +42,15 @@ public protocol NavigationViewType: View, RouterViewItemType {
   /// - Parameters:
   ///   - item: The page to push.
   ///   - animated: Whether to animate the push.
-  ///   - completion: The block to call once the push finishes. It is always called exactly once.
+  ///   - completion: The block to call once the push finishes. It must always be called exactly once, on the
+  ///     main thread.
   func push(_ item: NavigationViewItemType, animated: Bool, completion: BlockVoid?)
 
   /// Pops the top page off the stack. Popping the root page does nothing.
   ///
   /// - Parameters:
   ///   - animated: Whether to animate the pop.
-  ///   - completion: The block to call once the pop finishes, or right away if there is nothing to pop. It is always
-  ///     called exactly once.
+  ///   - completion: The block to call once the pop finishes, or right away if there is nothing to pop. It must always
+  ///     be called exactly once, on the main thread.
   func pop(animated: Bool, completion: BlockVoid?)
 }

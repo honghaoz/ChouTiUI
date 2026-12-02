@@ -35,7 +35,8 @@ import ChouTi
 /// A view type that can be used as a presenting view.
 ///
 /// It must pass the appearance events it gets to its top item. A presented child router gets its parent router's events
-/// only this way, since the top item is the child router's hosting view.
+/// only this way, since the top item is the child router's hosting view. A
+/// `RouterViewItemAppearanceCoordinator` does this.
 @MainActor
 public protocol PresentingViewType: View, RouterViewItemType {
 
@@ -46,8 +47,8 @@ public protocol PresentingViewType: View, RouterViewItemType {
   /// - Parameters:
   ///   - item: The item to present.
   ///   - animated: Whether to animate the presentation.
-  ///   - completion: The block to call once the presentation finishes. It must always be called exactly once, since a
-  ///     router ignores other presentations and dismissals until then.
+  ///   - completion: The block to call once the presentation finishes. It must always be called exactly once, on the
+  ///     main thread, since a router ignores other presentations and dismissals until then.
   func present(_ item: RouterViewItemType, animated: Bool, completion: BlockVoid?)
 
   /// Dismisses the top presented item, removes its view, and sends it and the new top item their appearance events.
@@ -55,6 +56,7 @@ public protocol PresentingViewType: View, RouterViewItemType {
   /// - Parameters:
   ///   - animated: Whether to animate the dismissal.
   ///   - completion: The block to call once the dismissal finishes, or right away if nothing is presented. It must
-  ///     always be called exactly once, since a router ignores other presentations and dismissals until then.
+  ///     always be called exactly once, on the main thread, since a router ignores other presentations and dismissals until
+  ///     then.
   func dismiss(animated: Bool, completion: BlockVoid?)
 }
