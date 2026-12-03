@@ -481,9 +481,10 @@ open class Router {
 
   /// Presents a view over what the router shows.
   ///
-  /// It works during a dismissal. A call is ignored when it comes during another presentation, a push or a pop, or within
-  /// 0.15 seconds of the previous call to the router. A presentation lasts until after the view's "did appear" event, so a
-  /// view can't present another one right from its own event.
+  /// It works during a dismissal. A call is ignored when the latest presentation or dismissal is a presentation, and not
+  /// all of them have finished. It is also ignored during a push or a pop, or within 0.15 seconds of the previous call to
+  /// the router. A presentation lasts until after the view's "did appear" event, so a view can't present another one right
+  /// from its own event.
   ///
   /// - Parameters:
   ///   - item: The view to present.
@@ -510,9 +511,10 @@ open class Router {
   ///
   /// When a child router presents nothing, it asks its parent router to dismiss it.
   ///
-  /// It works during a presentation. A call is ignored when it comes during another dismissal, a push or a pop, or within
-  /// 0.15 seconds of the previous call to the router. A dismissal lasts until after the "did appear" event of the view
-  /// under the dismissed one, so that view can't be dismissed right from this event.
+  /// It works during a presentation. A call is ignored when the latest presentation or dismissal is a dismissal, and not
+  /// all of them have finished. It is also ignored during a push or a pop, or within 0.15 seconds of the previous call to
+  /// the router. A dismissal lasts until after the "did appear" event of the view under the dismissed one, so that view
+  /// can't be dismissed right from this event.
   ///
   /// - Parameter animated: Whether to animate the dismissal.
   /// - Returns: Whether the router dismisses something, instead of ignoring the call.
