@@ -78,7 +78,7 @@ open class Router {
       return item.view
     case .push(let navigationView):
       return navigationView
-    case .present(let presentingView),
+    case .present(_, let presentingView),
          .childRouter(let presentingView, _):
       return presentingView
     }
@@ -116,7 +116,7 @@ open class Router {
     /// is presenting a view
     /// - can't push/pop (if presented a navigation view, push/pop should be in another router)
     /// - can present more views
-    case present(PresentingViewType)
+    case present(RouterViewItemType, PresentingViewType)
 
     /// is using navigation view
     /// - can present, can't dismiss
@@ -130,8 +130,9 @@ open class Router {
 
   private var routerState: RouterState
 
-  /// The presenting view that is dismissing an item, which gets the hosting view's events until the dismissal ends.
-  private weak var dismissingPresentingView: PresentingViewType?
+  /// The presenting view that wraps the root view. It stays in the hosting view, and gets the hosting view's events,
+  /// until nothing is presented and no presentation or dismissal is in progress.
+  private var wrappingPresentingView: PresentingViewType?
 
   /// Used for present method so that when dismiss, it can find previous state.
   private lazy var previousRouterStates: [RouterState] = []
@@ -158,14 +159,14 @@ open class Router {
   private lazy var hasStarted: Bool = false
   #endif
 
-  /// The number of transitions that have started and not finished.
-  ///
-  /// Pushes and pops can overlap, so a count (instead of a flag) keeps one transition's completion from ending the
-  /// wait for another.
-  private var pendingTransitionCount: Int = 0
+  /// The number of pushes and pops that have started and not finished. They can overlap.
+  private var pendingNavigationCount: Int = 0
 
-  /// Whether a transition is in progress.
-  private var isInProgress: Bool { pendingTransitionCount > 0 }
+  /// The number of presentations and dismissals that have started and not finished. They can overlap.
+  private var pendingPresentationCount: Int = 0
+
+  /// The latest presentation or dismissal, until it finishes.
+  private var latestPresentationTransition: PresentationTransition?
 
   /// to avoid fast taps.
   private let actionDebouncer = LeadingDebouncer(interval: 0.15)
@@ -287,9 +288,9 @@ open class Router {
       hostingView.layoutIfNeeded()
     }
 
-    if let dismissingPresentingView {
-      // the state is already the root's, but the presenting view still decides what the root view gets
-      dismissingPresentingView.updateViewAppearance(to: newAppearance)
+    if let wrappingPresentingView {
+      // the state can be the root's already, but the presenting view still decides what the root view gets
+      wrappingPresentingView.updateViewAppearance(to: newAppearance)
       return
     }
 
@@ -300,7 +301,7 @@ open class Router {
       item.updateViewAppearance(to: newAppearance)
     case .push(let navigationView):
       navigationView.updateViewAppearance(to: newAppearance)
-    case .present(let presentingView),
+    case .present(_, let presentingView),
          .childRouter(let presentingView, _):
       // the presenting view passes it to its top item, such as a child router's hosting view
       presentingView.updateViewAppearance(to: newAppearance)
@@ -419,9 +420,9 @@ open class Router {
       ChouTi.assertFailure("can't push with state: \(routerState)")
       return false
     case .push(let navigationView):
-      pendingTransitionCount += 1
+      pendingNavigationCount += 1
       navigationView.push(navigationItemView, animated: animated, completion: { [weak self] in
-        self?.endTransition()
+        self?.endNavigationTransition()
         completion?()
       })
       return true
@@ -462,9 +463,9 @@ open class Router {
       ChouTi.assertFailure("can't pop with state: \(routerState)")
       return false
     case .push(let navigationView):
-      pendingTransitionCount += 1
+      pendingNavigationCount += 1
       navigationView.pop(animated: animated, completion: { [weak self] in
-        self?.endTransition()
+        self?.endNavigationTransition()
         completion?()
       })
       return true
@@ -475,7 +476,8 @@ open class Router {
 
   /// Presents a view over what the router shows.
   ///
-  /// A call that comes during a transition, or within 0.15 seconds of the previous call to the router, is ignored.
+  /// It works during a dismissal, and from the moment that the previous presented view appeared. A call is ignored when
+  /// it comes during another presentation, a push or a pop, or within 0.15 seconds of the previous call to the router.
   ///
   /// - Parameters:
   ///   - item: The view to present.
@@ -488,9 +490,7 @@ open class Router {
     #if DEBUG
     ChouTi.assert(hasStarted)
     #endif
-    // don't present if in progress because present/dismiss can manipulate root view. only keep single present/dismiss
-    // animation at a time.
-    guard !isInProgress, actionDebouncer.debounce() else {
+    guard !isInProgress(.present), actionDebouncer.debounce() else {
       logger?.debug("tapped too fast to present")
       return false
     }
@@ -506,14 +506,14 @@ open class Router {
         if let presentingView = view as? PresentingViewType {
           return presentingView
         } else {
-          return wrapRootViewInPresentingView(item)
+          return wrappingPresentingView ?? wrapRootViewInPresentingView(item)
         }
 
-      case .present(let presentingView):
+      case .present(_, let presentingView):
         return presentingView
 
       case .push(let navigationView):
-        return wrapRootViewInPresentingView(navigationView)
+        return wrappingPresentingView ?? wrapRootViewInPresentingView(navigationView)
 
       case .childRouter:
         ChouTi.assertFailure("router has presented a child router, can't present a new view.")
@@ -526,15 +526,11 @@ open class Router {
     }
 
     previousRouterStates.append(routerState)
-    routerState = .present(presentingView)
+    routerState = .present(item, presentingView)
 
-    // TODO: dismiss while presenting can trigger bug.
-    // can lock operations while during transition.
-    // then support interruptible transition in the future.
-    pendingTransitionCount += 1
+    let transition = beginPresentationTransition(.present, to: item)
     presentingView.present(item, animated: animated, completion: { [weak self] in
-      assertOnMainThread()
-      self?.endTransition()
+      self?.endPresentationTransition(transition)
     })
     return true
   }
@@ -545,7 +541,9 @@ open class Router {
   ///
   /// When a child router presents nothing, it asks its parent router to dismiss it.
   ///
-  /// A call that comes during a transition, or within 0.15 seconds of the previous call to the router, is ignored.
+  /// It works during a presentation, and from the moment that the view under the previous dismissed one appeared. A call
+  /// is ignored when it comes during another dismissal, a push or a pop, or within 0.15 seconds of the previous call to
+  /// the router.
   ///
   /// - Parameter animated: Whether to animate the dismissal.
   /// - Returns: Whether the router dismisses something, instead of ignoring the call.
@@ -556,7 +554,7 @@ open class Router {
     #if DEBUG
     ChouTi.assert(hasStarted)
     #endif
-    guard !isInProgress, actionDebouncer.debounce() else {
+    guard !isInProgress(.dismiss), actionDebouncer.debounce() else {
       logger?.debug("tapped too fast to dismiss")
       return false
     }
@@ -573,7 +571,7 @@ open class Router {
         ChouTi.assertFailure("root state: \(routerState) doesn't have presented view.")
         return false
       }
-      guard !parentRouter.isInProgress else {
+      guard !parentRouter.isInProgress(.dismiss) else {
         logger?.debug("the parent router is in a transition, can't dismiss")
         return false
       }
@@ -598,7 +596,7 @@ open class Router {
       case .root:
         ChouTi.assertFailure("root state doesn't have presented view.")
         return nil
-      case .present(let presentingView):
+      case .present(_, let presentingView):
         return presentingView
       case .push:
         ChouTi.assertFailure("push state doesn't have presented view to dismiss.")
@@ -619,47 +617,11 @@ open class Router {
     let dismissedChildRouter = presentedChildRouter
     routerState = lastRouterState
 
-    dismissingPresentingView = presentingView
-    pendingTransitionCount += 1
-    presentingView.dismiss(animated: animated) { [weak presentingView, weak self] in
+    let transition = beginPresentationTransition(.dismiss, to: topItem)
+    presentingView.dismiss(animated: animated) { [weak self] in
       // keep a dismissed child router until here, so it passes the disappear events to its root
       _ = dismissedChildRouter
-
-      guard let self else {
-        // the router went away while its views stay, so there is no state to restore
-        return
-      }
-      self.dismissingPresentingView = nil
-      defer {
-        self.endTransition()
-      }
-      guard let presentingView else {
-        ChouTi.assertFailure("must have presentingView")
-        return
-      }
-
-      // the state is the one to go back to, since nothing else presents or dismisses during a dismissal
-      switch self.routerState {
-      case .uninitialized:
-        ChouTi.assertFailure("unexpected state")
-      case .root(let item):
-        if !(item.view is PresentingViewType) {
-          // the root view is previously wrapped
-          // restore the root view back
-          self.unwrapRootView(item.view, from: presentingView)
-        }
-      case .present:
-        // this is still presented state, no need to re-config root view
-        break
-      case .push(let navigationView):
-        // restore navigation view back
-        self.unwrapRootView(navigationView, from: presentingView)
-      case .childRouter:
-        ChouTi.assertFailure("unexpected state, .childRouter state couldn't present a view.")
-      }
-
-      // the presenting view may have let the root view go before it got the hosting view's latest event
-      self.applyLatestAppearance()
+      self?.endPresentationTransition(transition)
     }
     return true
   }
@@ -668,7 +630,7 @@ open class Router {
 
   /// Presents a child router, which shows its own root view or navigation view.
   ///
-  /// A call that comes during a transition, or within 0.15 seconds of the previous call to the router, is ignored.
+  /// It ignores the same calls as presenting a view does.
   ///
   /// Example:
   /// ```swift
@@ -688,7 +650,7 @@ open class Router {
     #if DEBUG
     ChouTi.assert(hasStarted)
     #endif
-    guard !isInProgress, actionDebouncer.debounce() else {
+    guard !isInProgress(.present), actionDebouncer.debounce() else {
       logger?.debug("tapped too fast to present")
       return false
     }
@@ -732,14 +694,14 @@ open class Router {
         if let presentingView = view as? PresentingViewType {
           return presentingView
         } else {
-          return wrapRootViewInPresentingView(item)
+          return wrappingPresentingView ?? wrapRootViewInPresentingView(item)
         }
 
-      case .present(let presentingView):
+      case .present(_, let presentingView):
         return presentingView
 
       case .push(let navigationView):
-        return wrapRootViewInPresentingView(navigationView)
+        return wrappingPresentingView ?? wrapRootViewInPresentingView(navigationView)
 
       case .childRouter:
         ChouTi.assertFailure("router: \(self) already has child router: \(childRouter). Can't present a new child router.")
@@ -754,9 +716,9 @@ open class Router {
     previousRouterStates.append(routerState)
     routerState = .childRouter(presentingView, childRouter)
 
-    pendingTransitionCount += 1
+    let transition = beginPresentationTransition(.present, to: childHostingView)
     presentingView.present(childHostingView, animated: animated, completion: { [weak self] in
-      self?.endTransition()
+      self?.endPresentationTransition(transition)
     })
     return true
   }
@@ -771,14 +733,97 @@ open class Router {
     return nil
   }
 
-  private func endTransition() {
-    assertOnMainThread() // container views must call their completions on the main thread
-    pendingTransitionCount -= 1
-    if pendingTransitionCount < 0 {
-      ChouTi.assertFailure("unbalanced transition count")
-      pendingTransitionCount = 0
+  /// The item that the presenting view shows on top, after a dismissal.
+  private var topItem: RouterViewItemType? {
+    switch routerState {
+    case .uninitialized:
+      return nil
+    case .root(let item):
+      return item
+    case .push(let navigationView):
+      return navigationView
+    case .present(let item, _):
+      return item
+    case .childRouter(_, let childRouter):
+      return childRouter.childHostingView
     }
   }
+
+  // MARK: - Transitions
+
+  /// Whether a call to present or dismiss comes too early.
+  ///
+  /// A presentation and a dismissal can overlap, but two presentations, or two dismissals, can't. So a repeated call
+  /// doesn't present or dismiss more than one view.
+  ///
+  /// - Parameter kind: What the call does.
+  /// - Returns: Whether to ignore the call.
+  private func isInProgress(_ kind: PresentationTransition.Kind) -> Bool {
+    if pendingNavigationCount > 0 {
+      return true
+    }
+    guard let latestPresentationTransition, latestPresentationTransition.kind == kind else {
+      return false
+    }
+    return !latestPresentationTransition.hasAppeared
+  }
+
+  /// Begins a presentation or dismissal.
+  ///
+  /// - Parameters:
+  ///   - kind: The kind of the transition.
+  ///   - arrivingItem: The item that the transition shows.
+  /// - Returns: The transition.
+  private func beginPresentationTransition(_ kind: PresentationTransition.Kind, to arrivingItem: RouterViewItemType?) -> PresentationTransition {
+    let transition = PresentationTransition(kind: kind, arrivingItem: arrivingItem)
+    latestPresentationTransition = transition
+    pendingPresentationCount += 1
+    return transition
+  }
+
+  /// Ends a presentation or dismissal, and restores the root view if nothing is presented any more.
+  ///
+  /// - Parameter transition: The transition.
+  private func endPresentationTransition(_ transition: PresentationTransition) {
+    assertOnMainThread() // container views must call their completions on the main thread
+    if latestPresentationTransition === transition {
+      latestPresentationTransition = nil
+    }
+    pendingPresentationCount -= 1
+    if pendingPresentationCount < 0 {
+      ChouTi.assertFailure("unbalanced transition count")
+      pendingPresentationCount = 0
+    }
+
+    guard pendingPresentationCount == 0, let wrappingPresentingView else {
+      return
+    }
+    switch routerState {
+    case .root(let item):
+      unwrapRootView(item.view, from: wrappingPresentingView)
+    case .push(let navigationView):
+      unwrapRootView(navigationView, from: wrappingPresentingView)
+    case .uninitialized,
+         .present,
+         .childRouter:
+      // a view is still presented
+      return
+    }
+
+    // the presenting view may have let the root view go before it got the hosting view's latest event
+    applyLatestAppearance()
+  }
+
+  private func endNavigationTransition() {
+    assertOnMainThread() // container views must call their completions on the main thread
+    pendingNavigationCount -= 1
+    if pendingNavigationCount < 0 {
+      ChouTi.assertFailure("unbalanced transition count")
+      pendingNavigationCount = 0
+    }
+  }
+
+  // MARK: - Root View
 
   /// Wraps the root view in a presenting view that the factory makes, and makes the presenting view the root view.
   ///
@@ -792,6 +837,7 @@ open class Router {
     rootItem.view.removeFromSuperview()
 
     let presentingView = viewFactory.makePresentingView(rootItem: rootItem)
+    wrappingPresentingView = presentingView
     setupRootView(presentingView)
     // the presenting view takes the root view's place, so it starts with the hosting view's appearance. its root view
     // already has that appearance, so it gets no event.
@@ -810,6 +856,7 @@ open class Router {
   ///   - presentingView: The presenting view that wrapped the root view.
   private func unwrapRootView(_ rootView: View, from presentingView: PresentingViewType) {
     assertOnMainThread()
+    wrappingPresentingView = nil
     ChouTi.assert(presentingView.superview === hostingView)
     presentingView.removeFromSuperview()
 
@@ -834,3 +881,25 @@ open class Router {
 
 /// The hosting view of a child router, which is the page that the parent router presents.
 private final class RouterHostingView: BaseView, RouterViewItemType {}
+
+/// A presentation or dismissal that a router began.
+@MainActor
+private final class PresentationTransition {
+
+  enum Kind {
+    case present
+    case dismiss
+  }
+
+  let kind: Kind
+
+  private let arrivingItem: RouterViewItemType?
+
+  init(kind: Kind, arrivingItem: RouterViewItemType?) {
+    self.kind = kind
+    self.arrivingItem = arrivingItem
+  }
+
+  /// Whether the item that the transition shows appeared. The presenting view completes the transition after that.
+  var hasAppeared: Bool { arrivingItem?.viewAppearance.value == .viewDidAppear }
+}

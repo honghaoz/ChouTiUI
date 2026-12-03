@@ -42,21 +42,24 @@ public protocol PresentingViewType: View, RouterViewItemType {
 
   /// Presents an item over the current top item, and sends both items their appearance events.
   ///
+  /// It can be called during a dismissal, also with the item that is being dismissed, and from an item's appearance event.
   /// The root item's view must stay inside the presenting view, or have no superview.
   ///
   /// - Parameters:
   ///   - item: The item to present.
   ///   - animated: Whether to animate the presentation.
-  ///   - completion: The block to call once the presentation finishes. It must always be called exactly once, on the
-  ///     main thread, since a router ignores other presentations and dismissals until then.
+  ///   - completion: The block to call once the presentation finishes, after both items got their last events. It must
+  ///     always be called exactly once, on the main thread, since a router takes its root view back only after that.
   func present(_ item: RouterViewItemType, animated: Bool, completion: BlockVoid?)
 
   /// Dismisses the top presented item, removes its view, and sends it and the new top item their appearance events.
   ///
+  /// It can be called during a presentation, and from an item's appearance event.
+  ///
   /// - Parameters:
   ///   - animated: Whether to animate the dismissal.
-  ///   - completion: The block to call once the dismissal finishes, or right away if nothing is presented. It must
-  ///     always be called exactly once, on the main thread, since a router ignores other presentations and dismissals until
-  ///     then.
+  ///   - completion: The block to call once the dismissal finishes, after both items got their last events, or right
+  ///     away if nothing is presented. It must always be called exactly once, on the main thread, since a router takes
+  ///     its root view back only after that.
   func dismiss(animated: Bool, completion: BlockVoid?)
 }

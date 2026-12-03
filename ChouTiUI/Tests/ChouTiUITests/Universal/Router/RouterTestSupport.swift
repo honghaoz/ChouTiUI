@@ -309,8 +309,11 @@ final class MockPresentingView: BaseView, PresentingViewType {
       completion?()
       return
     }
-    transition(from: item, to: topItem, completion: {
-      item.view.removeFromSuperview()
+    transition(from: item, to: topItem, completion: { [weak self] in
+      // it can be presented again during the dismissal
+      if self?.presentedItems.contains(where: { $0.view === item.view }) != true {
+        item.view.removeFromSuperview()
+      }
       completion?()
     })
   }
