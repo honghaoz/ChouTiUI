@@ -57,7 +57,7 @@ struct NavigationBarLayout: Equatable {
   /// Initialize a layout.
   ///
   /// The title goes to the center if it fits there. If it doesn't, the back button gets shorter. If that isn't enough,
-  /// the title moves to the side with more buttons, and it is truncated at last.
+  /// the title moves next to the buttons of the wider side, and it is truncated at last.
   ///
   /// - Parameters:
   ///   - barWidth: The bar's width.
