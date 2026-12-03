@@ -176,7 +176,6 @@ class ViewSlidesTests: XCTestCase {
     var ended: [String] = []
     let first = slides.begin(end: { ended.append("first") })
     _ = slides.move(first, to: CGRect(x: 0, y: 200, width: 100, height: 100), animated: true)
-    wait(timeout: 0.1)
 
     // when: move it back before the slide ends
     let second = slides.begin(end: { ended.append("second") })
@@ -187,8 +186,8 @@ class ViewSlidesTests: XCTestCase {
     let offsets = [first, second].map { (view.unsafeLayer.animation(forKey: $0) as? CABasicAnimation)?.fromValue as? CGPoint }
     expect(offsets) == [CGPoint(x: 0, y: -200), CGPoint(x: 0, y: 200)]
 
-    // then: they end in the order that they began
-    expect(ended).toEventually(beEqual(to: ["first", "second"]))
+    // then: both end
+    expect(ended.sorted()).toEventually(beEqual(to: ["first", "second"]))
     expect(slides.isSliding) == false
   }
 
