@@ -666,8 +666,11 @@ open class Router {
     previousRouterStates.append(routerState)
     routerState = newState(presentingView)
 
+    let presentedChildRouter = presentedChildRouter
     beginPresentationTransition(.present)
     presentingView.present(item, animated: animated, completion: { [weak self] in
+      // keep a presented child router until here, so it passes its events to its root even if it's dismissed meanwhile
+      _ = presentedChildRouter
       self?.endPresentationTransition()
     })
     return true

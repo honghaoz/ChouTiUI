@@ -231,6 +231,9 @@ final class MockRouterViewFactory: RouterViewFactory {
   /// Whether the views finish a transition right away. Otherwise, they wait for `completePendingTransitions()`.
   var completesImmediately = true
 
+  /// Whether the views call their completions twice, which they must not do.
+  var completesTwice = false
+
   /// Whether a presenting view adds its root item's view as soon as it is made, instead of leaving it for later.
   var presentingViewAddsRootViewWhenMade = false
 
@@ -320,9 +323,13 @@ final class MockPresentingView: BaseView, PresentingViewType {
 
   private func transition(from disappearingItem: RouterViewItemType, to appearingItem: RouterViewItemType, completion: BlockVoid?) {
     appearanceCoordinator.begin(from: disappearingItem, to: appearingItem)
+    let completesTwice = factory.completesTwice
     let finish: BlockVoid = { [appearanceCoordinator] in
       appearanceCoordinator?.end(from: disappearingItem, to: appearingItem)
       completion?()
+      if completesTwice {
+        completion?()
+      }
     }
     if factory.completesImmediately {
       finish()
@@ -398,9 +405,13 @@ final class MockNavigationView: BaseView, NavigationViewType {
 
   private func transition(from disappearingItem: RouterViewItemType, to appearingItem: RouterViewItemType, completion: BlockVoid?) {
     appearanceCoordinator.begin(from: disappearingItem, to: appearingItem)
+    let completesTwice = factory.completesTwice
     let finish: BlockVoid = { [appearanceCoordinator] in
       appearanceCoordinator?.end(from: disappearingItem, to: appearingItem)
       completion?()
+      if completesTwice {
+        completion?()
+      }
     }
     if factory.completesImmediately {
       finish()

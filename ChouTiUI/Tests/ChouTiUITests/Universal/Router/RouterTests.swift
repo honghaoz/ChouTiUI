@@ -1725,6 +1725,40 @@ class RouterTests: XCTestCase {
     expect(weakPresentingView) == nil
   }
 
+  // MARK: - Logger
+
+  func test_logger() {
+    // given: a router
+    let host = RouterTestHost()
+    let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
+    expect(router.logger == nil) == true
+
+    // when: attach a logger
+    let logger = Logger(tag: "test", isEnabled: false)
+    router.logger(logger)
+
+    // then: the router uses it
+    expect(router.logger) === logger
+
+    // when: attach a logger by its tag
+    router.logger(tag: "router")
+
+    // then: the router uses a logger with the tag
+    expect(router.logger?.tag) == "router"
+
+    // when: attach a logger without a tag
+    router.logger()
+
+    // then: the tag tells the router apart
+    expect(router.logger?.tag) == "\(ChouTi.rawPointer(router))"
+
+    // when: remove the logger
+    router.logger(nil)
+
+    // then: the router has none
+    expect(router.logger == nil) == true
+  }
+
   // MARK: - Accepted and Ignored Calls
 
   func test_results() {
@@ -2395,6 +2429,192 @@ class RouterTests: XCTestCase {
   }
 
   // MARK: - Misuse
+
+  func test_notStarted() {
+    // given: a router that hasn't started
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let host = RouterTestHost()
+    let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
+    expect(router.presentationView) == nil
+    expect(router.navigationView == nil) == true
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+    let message = "uninitialized router, must call start(rootView:) or start(navigationView:) first."
+
+    // when: call the router
+    let calls: [() -> Bool] = [
+      { router.push(PlainPage()) },
+      { router.pop() },
+      { router.present(TestView()) },
+      { router.dismiss() },
+    ]
+    for call in calls {
+      assertionMessages = []
+      clock.advancePastDebounce()
+      let isAccepted = call()
+
+      // then: it asserts and ignores the call
+      expect(isAccepted) == false
+      expect(assertionMessages.last) == message
+    }
+    expect(host.hostingView.subviews) == []
+  }
+
+  func test_start_twice() {
+    for isNavigation in [false, true] {
+      // given: a router that started
+      let host = RouterTestHost()
+      let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
+      router.start(rootView: TestView())
+      var assertionMessages: [String] = []
+      Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+        assertionMessages.append(message)
+      }
+      defer { Assert.resetTestAssertionFailureHandler() }
+
+      // when: start it again
+      host.hostingView.subviews.forEach { $0.removeFromSuperview() }
+      if isNavigation {
+        router.start(navigationView: PlainPage())
+      } else {
+        router.start(rootView: TestView())
+      }
+
+      // then: it asserts
+      expect(assertionMessages.first) == "router can only start once"
+    }
+  }
+
+  func test_pop_withoutNavigationView() {
+    // given: a router showing a root view
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let host = RouterTestHost()
+    let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
+    let root = TestView()
+    router.start(rootView: root)
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: pop
+    clock.advancePastDebounce()
+    let isAccepted = router.pop(animated: false)
+
+    // then: it asserts and keeps the root view
+    expect(isAccepted) == false
+    expect(assertionMessages.last?.hasPrefix("can't pop with state: root(")) == true
+    expect(host.hostingView.subviews) == [root]
+  }
+
+  func test_present_overChildRouter() {
+    // given: a router that presented a child router
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let host = RouterTestHost()
+    let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
+    router.start(rootView: TestView())
+    let childRouter = Router(parentRouter: router)
+    let childRoot = TestView()
+    childRouter.start(rootView: childRoot)
+    clock.advancePastDebounce()
+    router.present(childRouter, animated: false)
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: present a view over it
+    clock.advancePastDebounce()
+    let isAccepted = router.present(TestView(), animated: false)
+
+    // then: it asserts, and the child router stays
+    expect(isAccepted) == false
+    expect(assertionMessages.last?.hasSuffix("can't present over it.")) == true
+    expect(childRoot.isDescendant(of: host.hostingView)) == true
+  }
+
+  func test_present_childRouterThatPresents() {
+    // given: a router, and a child router that presents a view or another child router
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let host = RouterTestHost()
+    let router = Router(hostingView: host.hostingView, appearanceSource: host.appearanceSource)
+    let root = TestView()
+    router.start(rootView: root)
+    let presentingChildRouter = Router(parentRouter: router)
+    presentingChildRouter.start(rootView: TestView())
+    clock.advancePastDebounce()
+    presentingChildRouter.present(TestView(), animated: false)
+    let nestingChildRouter = Router(parentRouter: router)
+    nestingChildRouter.start(rootView: TestView())
+    let nestedRouter = Router(parentRouter: nestingChildRouter)
+    nestedRouter.start(rootView: TestView())
+    clock.advancePastDebounce()
+    nestingChildRouter.present(nestedRouter, animated: false)
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: present the child routers
+    clock.advancePastDebounce()
+    router.present(presentingChildRouter, animated: false)
+    clock.advancePastDebounce()
+    router.present(nestingChildRouter, animated: false)
+
+    // then: it asserts, and the root view stays
+    expect(assertionMessages) == [
+      "child router already in present state?",
+      "can't present a child router with a child router",
+    ]
+    expect(host.hostingView.subviews) == [root]
+  }
+
+  func test_completion_calledTwice() {
+    // given: a router with container views that call their completions twice
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let factory = MockRouterViewFactory()
+    factory.completesTwice = true
+    let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    router.start(navigationView: PlainPage())
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: push a page
+    clock.advancePastDebounce()
+    router.push(PlainPage(), animated: false)
+
+    // then: it asserts
+    expect(assertionMessages) == ["unbalanced transition count"]
+
+    // when: present a view
+    assertionMessages = []
+    clock.advancePastDebounce()
+    router.present(TestView(), animated: false)
+
+    // then: it asserts
+    expect(assertionMessages) == ["unbalanced transition count"]
+
+    // then: the router still accepts calls
+    factory.completesTwice = false
+    clock.advancePastDebounce()
+    expect(router.dismiss(animated: false)) == true
+    clock.advancePastDebounce()
+    expect(router.pop(animated: false)) == true
+  }
 
   func test_push_withoutNavigationView() {
     // given: a router showing a root view
