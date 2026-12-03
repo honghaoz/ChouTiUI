@@ -1955,6 +1955,35 @@ class RouterTests: XCTestCase {
     }
   }
 
+  func test_results_childRouterDismiss_rootViewStaysVisible() {
+    // given: a visible child router that presented a view, over a root view that stays visible
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let hostingView = BaseView()
+    let factory = OverlayFactory()
+    let router = Router(hostingView: hostingView, viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    router.start(rootView: TestView())
+    let childRouter = Router(parentRouter: router)
+    let childRoot = TestView()
+    childRouter.start(rootView: childRoot)
+    clock.advancePastDebounce()
+    router.present(childRouter, animated: false)
+    clock.advancePastDebounce()
+    childRouter.present(TestView(), animated: false)
+    expect(childRoot.viewAppearance.value) == .viewDidAppear
+
+    // when: dismiss it, then dismiss again before the dismissal finishes
+    clock.advancePastDebounce()
+    expect(childRouter.dismiss(animated: true)) == true
+    clock.advancePastDebounce()
+    let isAccepted = childRouter.dismiss(animated: true)
+
+    // then: it is ignored, and the child router stays
+    expect(isAccepted) == false
+    factory.finishDismissals()
+    expect(childRoot.isDescendant(of: hostingView)) == true
+  }
+
   func test_results_childRouterDismiss_presentingViewAsRoot() {
     // given: a visible router with a child router, whose root view is a presenting view that is dismissing its only view
     let clock = DebounceClock()
@@ -2790,5 +2819,69 @@ private final class EarlyReleasePresentingView: BaseView, PresentingViewType {
   func finishDismiss() {
     pendingCompletion?()
     pendingCompletion = nil
+  }
+}
+
+/// A factory that makes presenting views that show views over their root views, which stay visible.
+private final class OverlayFactory: RouterViewFactory {
+
+  private var presentingViews: [OverlayPresentingView] = []
+
+  func makePresentingView(rootItem: RouterViewItemType) -> PresentingViewType {
+    let view = OverlayPresentingView(rootItem: rootItem)
+    presentingViews.append(view)
+    return view
+  }
+
+  func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationViewType {
+    MockRouterViewFactory().makeNavigationView(rootItem: rootItem)
+  }
+
+  /// Finishes the dismissals that are waiting.
+  func finishDismissals() {
+    for view in presentingViews {
+      view.finishDismissals()
+    }
+  }
+}
+
+private final class OverlayPresentingView: BaseView, PresentingViewType {
+
+  private var presentedItems: [RouterViewItemType] = []
+  private var pendingDismissals: [BlockVoid] = []
+
+  init(rootItem: RouterViewItemType) {
+    super.init(frame: .zero)
+    addSubview(rootItem.view)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
+  }
+
+  func present(_ item: RouterViewItemType, animated: Bool, completion: BlockVoid?) {
+    presentedItems.append(item)
+    addSubview(item.view)
+    item.updateViewAppearance(to: .viewDidAppear)
+    completion?()
+  }
+
+  func dismiss(animated: Bool, completion: BlockVoid?) {
+    guard let item = presentedItems.popLast() else {
+      completion?()
+      return
+    }
+    pendingDismissals.append {
+      item.view.removeFromSuperview()
+      item.updateViewAppearance(to: .viewDidDisappear)
+      completion?()
+    }
+  }
+
+  fileprivate func finishDismissals() {
+    let dismissals = pendingDismissals
+    pendingDismissals = []
+    dismissals.forEach { $0() }
   }
 }

@@ -779,9 +779,10 @@ open class Router {
                                            to arrivingItem: RouterViewItemType?,
                                            in presentingView: PresentingViewType) -> PresentationTransition
   {
-    // a root view that is the presenting view itself appears with the hosting view, not with the transition
-    let arrivingItem = arrivingItem?.view === presentingView ? nil : arrivingItem
-    let transition = PresentationTransition(kind: kind, arrivingItem: arrivingItem)
+    // only an item that the transition makes appear tells when it ends. a root view that is the presenting view itself
+    // appears with the hosting view, and an item under a view that doesn't cover it can stay visible
+    let isShownByTransition = arrivingItem?.view !== presentingView && arrivingItem?.viewAppearance.value != .viewDidAppear
+    let transition = PresentationTransition(kind: kind, arrivingItem: isShownByTransition ? arrivingItem : nil)
     latestPresentationTransition = transition
     pendingPresentationCount += 1
     return transition
