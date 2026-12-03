@@ -42,7 +42,7 @@ import ComposeUI
 final class NavigationBarItemsView: BaseView {
 
   private var content: NavigationBarContent
-  private let backTitle: String?
+  private var backTitle: String?
   private let onBack: () -> Void
 
   private let leadingView = ComposeView()
@@ -93,6 +93,23 @@ final class NavigationBarItemsView: BaseView {
     self.content = content
 
     showContent()
+    updateLeadingItems()
+  }
+
+  /// Shows another title of the previous page in the back button.
+  ///
+  /// - Parameter backTitle: The title of the previous page.
+  func update(backTitle: String) {
+    guard self.backTitle != backTitle else {
+      return
+    }
+    self.backTitle = backTitle
+
+    updateLeadingItems()
+  }
+
+  /// Lays out with new buttons on the left side.
+  private func updateLeadingItems() {
     usesShortBackTitle = nil
     setNeedsLayout()
     layoutIfNeeded()

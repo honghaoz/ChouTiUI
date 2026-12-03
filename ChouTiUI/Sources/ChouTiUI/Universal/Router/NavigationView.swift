@@ -56,8 +56,8 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// The navigation bar, over the top of the pages.
   private let bar: NavigationBar?
 
-  /// Observes the top page's bar content.
-  private var barContentObservation: BindingObservation?
+  /// Observe the bar content of the top page, and of the previous page for the back button's title.
+  private var barContentObservations: [BindingObservation] = []
 
   /// Drops taps on the back button that come too fast, since they don't go through a router.
   private let backDebouncer = LeadingDebouncer(interval: 0.25)
@@ -188,16 +188,23 @@ public final class NavigationView: BaseView, NavigationViewType {
       return
     }
 
-    let stackPages = stackPages
-    var backTitle: String?
-    if stackPages.count > 1 {
-      backTitle = (stackPages[stackPages.count - 2].item as? NavigationBarItemType)?.navigationBarContent.value.title ?? ""
-    }
-    let content = (topPage.item as? NavigationBarItemType)?.navigationBarContent
+    let content = barContent(of: topPage)
+    let previousPage = stackPages.dropLast().last
+    let previousContent = previousPage.flatMap { barContent(of: $0) }
+    let backTitle = previousPage.map { _ in previousContent?.value.title ?? "" }
     bar.show(content?.value ?? NavigationBarContent(), backTitle: backTitle)
-    barContentObservation = content?.observe { [weak bar] content in
-      bar?.update(content)
-    }
+    barContentObservations = [
+      content?.observe { [weak bar] in bar?.update($0) },
+      previousContent?.observe { [weak bar] in bar?.update(backTitle: $0.title) },
+    ].compactMap { $0 }
+  }
+
+  /// The bar content of a page.
+  ///
+  /// - Parameter page: The page.
+  /// - Returns: The bar content, or `nil` if the page has none.
+  private func barContent(of page: ContainerPage) -> Binding<NavigationBarContent>? {
+    (page.item as? NavigationBarItemType)?.navigationBarContent
   }
 
   // MARK: - Hierarchy

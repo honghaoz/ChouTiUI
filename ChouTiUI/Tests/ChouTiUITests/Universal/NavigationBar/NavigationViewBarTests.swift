@@ -77,16 +77,62 @@ class NavigationViewBarTests: XCTestCase {
 
     // then: the bar doesn't
     expect(trailing.frame.size) == NavigationBarButtonItem.title("Done", action: {}).size
+  }
+
+  func test_back_tappedTwice() throws {
+    // given: a navigation view with a bar and two pushed pages
+    let bar = NavigationBar(cornerRadius: 0)
+    let root = BarPage(title: "Home")
+    let navigationView = NavigationView(rootItem: root, bar: bar)
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    let page = BarPage(title: "Settings")
+    let topPage = BarPage(title: "Sounds")
+    navigationView.push(page, animated: false, completion: nil)
+    navigationView.push(topPage, animated: false, completion: nil)
 
     // when: the back button is tapped twice at once
     bar.onBack?()
     bar.onBack?()
 
-    // then: the page is popped once
-    expect(navigationView.subviews.last) === bar
+    // then: only the top page is popped
+    expect(topPage.superview).toEventually(beNil())
     expect(page.isDescendant(of: navigationView)) == true
-    expect(page.superview).toEventually(beNil())
-    expect(root.isDescendant(of: navigationView)) == true
+    expect(root.isDescendant(of: navigationView)) == false
+  }
+
+  func test_previousPageTitleChanges() throws {
+    // given: a navigation view with a bar and a pushed page
+    let bar = NavigationBar(cornerRadius: 0)
+    let root = BarPage(title: "Home")
+    let navigationView = NavigationView(rootItem: root, bar: bar)
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let page = BarPage(title: "Settings")
+    navigationView.push(page, animated: false, completion: nil)
+    navigationView.layoutIfNeeded()
+    let leading = try itemsViews(in: bar).first.unwrap().subviews[1]
+    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size
+
+    // when: the previous page's title changes
+    root.navigationBarContent.value.title = "Inbox"
+
+    // then: the back button shows it
+    expect(leading.frame.size) == NavigationBarButtonItem.back("Inbox", action: {}).size
+
+    // when: the page's own content changes
+    page.navigationBarContent.value.title = "Sounds"
+
+    // then: the back button stays
+    expect(leading.frame.size) == NavigationBarButtonItem.back("Inbox", action: {}).size
+
+    // when: the page has its own button, and the previous page's title changes
+    let ownItem = NavigationBarButtonItem.title("Cancel", action: {})
+    page.navigationBarContent.value.leadingItems = [ownItem]
+    root.navigationBarContent.value.title = "Home"
+
+    // then: its own button stays
+    expect(leading.frame.size) == ownItem.size
   }
 
   func test_contentChangesInViewWillAppear() throws {
@@ -137,12 +183,19 @@ class NavigationViewBarTests: XCTestCase {
     let navigationView = NavigationView(rootItem: PlainPage(), bar: bar)
     navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
 
+    // then: the first page has no back button
+    navigationView.layoutIfNeeded()
+    expect(try itemsViews(in: bar).first.unwrap().subviews[1].isHidden) == true
+
     // when: push a page
     navigationView.push(PlainPage(), animated: false, completion: nil)
     navigationView.layoutIfNeeded()
 
     // then: the bar has one view for it, with a back button
     expect(itemsViews(in: bar).count) == 1
+    let leading = try itemsViews(in: bar).first.unwrap().subviews[1]
+    expect(leading.isHidden) == false
+    expect(leading.frame.size) == NavigationBarButtonItem.back("Back", action: {}).size
   }
 
   // MARK: - Helpers
