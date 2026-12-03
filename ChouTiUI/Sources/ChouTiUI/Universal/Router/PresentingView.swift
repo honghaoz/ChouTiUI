@@ -183,6 +183,9 @@ public final class PresentingView: BaseView, PresentingViewType {
       )
     }
 
+    // the pages have their sizes before their observers run
+    layoutIfNeeded()
+
     // the page is where it belongs by now, since an observer can begin another transition
     slides.batch {
       appearanceCoordinator.begin(from: leavingItem, to: arrivingItem)

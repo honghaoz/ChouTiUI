@@ -407,6 +407,35 @@ class PresentingViewTests: XCTestCase {
     expect(page.superview) == nil
   }
 
+  func test_present_animated_dismissedByObserver() {
+    // given: a visible presenting view in a window, and a page that is dismissed as it appears
+    let root = TestView()
+    let presentingView = makePresentingView(rootItem: root)
+    let window = RouterTestWindow(view: presentingView)
+    defer { window.close() }
+    presentingView.updateViewAppearance(to: .viewDidAppear)
+    let page = TestView()
+    var completions: [String] = []
+    let observation = page.viewAppearance.observe { appearance in
+      if appearance == .viewWillAppear {
+        presentingView.dismiss(animated: true, completion: { completions.append("dismiss") })
+      }
+    }
+    defer { observation.cancel() }
+
+    // when: present the page with animation
+    presentingView.present(page, animated: true, completion: { completions.append("present") })
+
+    // then: the slide down runs with the slide up
+    let hostView = presentingView.subviews.last ?? presentingView
+    expect(slideOffsets(of: hostView)) == [CGPoint(x: 0, y: 480), CGPoint(x: 0, y: -496)]
+
+    // then: both complete, and the root view is shown
+    expect(completions.sorted()).toEventually(beEqual(to: ["dismiss", "present"]))
+    expect(presentingView.subviews) == [root]
+    expect(page.superview) == nil
+  }
+
   func test_dismiss_animated_presentedByObserver() {
     // given: a visible presenting view in a window, and a page that is presented again as it disappears
     let root = TestView()
@@ -676,6 +705,49 @@ class PresentingViewTests: XCTestCase {
 
     // then: the page goes below the new size
     expect(hostView.frame) == CGRect(x: 0, y: 516, width: 400, height: 300)
+  }
+
+  func test_layout_beforeAppearance() {
+    // given: a visible presenting view in a window
+    let root = TestView()
+    let presentingView = makePresentingView(rootItem: root)
+    let window = RouterTestWindow(view: presentingView)
+    defer { window.close() }
+    presentingView.updateViewAppearance(to: .viewDidAppear)
+    presentingView.layoutIfNeeded()
+
+    for animated in [false, true] {
+      // given: a page that records its size when it is about to appear
+      let page = TestView()
+      var pageSizes: [CGSize] = []
+      let pageObservation = page.viewAppearance.observe { [weak page] appearance in
+        if let page, appearance == .viewWillAppear {
+          pageSizes.append(page.bounds.size)
+        }
+      }
+      defer { pageObservation.cancel() }
+
+      // when: present the page
+      presentingView.present(page, animated: animated, completion: nil)
+
+      // then: the page has its size by then
+      expect(pageSizes) == [presentingView.bounds.size]
+
+      // given: another page over it
+      presentingView.present(TestView(), animated: false, completion: nil)
+      expect(page.isDescendant(of: presentingView)) == false
+
+      // when: the size changes while the page is covered, and the other page is dismissed
+      presentingView.frame.size.height += 100
+      presentingView.layoutIfNeeded()
+      presentingView.dismiss(animated: animated, completion: nil)
+
+      // then: the page that comes back has the new size by then
+      expect(pageSizes.count) == 2
+      expect(pageSizes.last) == presentingView.bounds.size
+
+      presentingView.dismiss(animated: false, completion: nil)
+    }
   }
 
   func test_layout_whilePresenting() throws {
