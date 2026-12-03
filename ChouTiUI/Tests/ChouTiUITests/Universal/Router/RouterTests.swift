@@ -1883,6 +1883,81 @@ class RouterTests: XCTestCase {
     factory.completePendingTransitions()
   }
 
+  func test_results_dismissFromViewDidAppear_ofRootView() {
+    // given: a visible router that is dismissing its only view, whose root view dismisses once it appears again
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let factory = MockRouterViewFactory()
+    let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    let root = TestView()
+    router.start(rootView: root)
+    clock.advancePastDebounce()
+    router.present(TestView(), animated: false)
+    var results: [Bool] = []
+    let observation = root.viewAppearance.observe { appearance in
+      if appearance == .viewDidAppear {
+        clock.advancePastDebounce()
+        results.append(router.dismiss(animated: true))
+      }
+    }
+    defer { observation.cancel() }
+    factory.completesImmediately = false
+    clock.advancePastDebounce()
+    router.dismiss(animated: true)
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: the dismissal finishes
+    factory.completePendingTransitions()
+
+    // then: the root view's call is ignored without an assertion
+    expect(results) == [false]
+    expect(assertionMessages) == []
+  }
+
+  func test_results_duringDismiss_afterOverlap() {
+    // given: a visible router that is dismissing a view, and that presented and dismissed another one meanwhile
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let hostingView = BaseView()
+    let factory = MockRouterViewFactory()
+    let router = Router(hostingView: hostingView, viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    let root = TestView()
+    router.start(rootView: root)
+    clock.advancePastDebounce()
+    router.present(TestView(), animated: false)
+    factory.completesImmediately = false
+    clock.advancePastDebounce()
+    router.dismiss(animated: true)
+    factory.completesImmediately = true
+    clock.advancePastDebounce()
+    expect(router.present(TestView(), animated: false)) == true
+    clock.advancePastDebounce()
+    expect(router.dismiss(animated: false)) == true
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: dismiss again before the first dismissal finishes
+    clock.advancePastDebounce()
+    let isAccepted = router.dismiss(animated: false)
+
+    // then: it is ignored without an assertion
+    expect(isAccepted) == false
+    expect(assertionMessages) == []
+
+    // when: the first dismissal finishes
+    factory.completePendingTransitions()
+
+    // then: the root view is back
+    expect(hostingView.subviews) == [root]
+  }
+
   func test_results_duringDismiss_presentingViewAsRoot() {
     // given: a visible router whose root view is a presenting view, which is dismissing its only presented view
     let clock = DebounceClock()

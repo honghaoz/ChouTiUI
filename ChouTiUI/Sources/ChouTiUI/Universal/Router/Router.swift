@@ -541,9 +541,9 @@ open class Router {
   ///
   /// When a child router presents nothing, it asks its parent router to dismiss it.
   ///
-  /// It works during a presentation, and from the moment that the view under the previous dismissed one appeared. A call
-  /// is ignored when it comes during another dismissal, a push or a pop, or within 0.15 seconds of the previous call to
-  /// the router.
+  /// It works during a presentation, and from the moment that the view under the previous dismissed one appeared, or that
+  /// the previous dismissal finished if that view stayed visible. A call is ignored when it comes during another
+  /// dismissal, a push or a pop, or within 0.15 seconds of the previous call to the router.
   ///
   /// - Parameter animated: Whether to animate the dismissal.
   /// - Returns: Whether the router dismisses something, instead of ignoring the call.
@@ -568,6 +568,10 @@ open class Router {
          .push:
       // no presented views
       guard let parentRouter else {
+        guard pendingPresentationCount == 0 else {
+          logger?.debug("the last presented view is still being dismissed")
+          return false
+        }
         ChouTi.assertFailure("root state: \(routerState) doesn't have presented view.")
         return false
       }
