@@ -227,6 +227,31 @@ class NavigationBarItemsViewTests: XCTestCase {
     }
   }
 
+  func test_animateOut_duringFadeIn() throws {
+    // given: items in a window that are partly faded in
+    let (view, window) = makeViewInWindow()
+    defer { window.close() }
+    let (title, leading, trailing) = try parts(of: view)
+    for part in [title, leading, trailing] {
+      let fade = CABasicAnimation(keyPath: "opacity")
+      fade.fromValue = Float(0.25)
+      fade.toValue = Float(0.25)
+      fade.duration = 60
+      part.unsafeLayer.add(fade, forKey: "opacity")
+    }
+    CATransaction.flush()
+
+    // when: animate them out
+    view.animateOut(.pop)
+
+    // then: they fade out from there
+    for part in [title, leading, trailing] {
+      let fade = try (part.unsafeLayer.animation(forKey: "opacity") as? CABasicAnimation).unwrap()
+      expect(fade.fromValue as? Float) == 0.25
+      expect(fade.toValue as? Float) == 0
+    }
+  }
+
   func test_animateOut() throws {
     for (transition, isPush) in [(NavigationBar.Transition.push, true), (.pop, false)] {
       // given: items in a window

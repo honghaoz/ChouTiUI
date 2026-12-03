@@ -367,7 +367,7 @@ final class NavigationBarItemsView: BaseView {
     view.unsafeLayer.animate(
       keyPath: "opacity",
       timing: AnimationTiming(timing: .timingFunction(duration, CAMediaTimingFunction(name: .easeOut))),
-      from: { $0.opacity },
+      from: { ($0.presentation() ?? $0).opacity }, // it may still be fading in
       to: { _ in Float(0) },
       updateAnimation: { $0.beginTime = Constants.beginTime }
     )
