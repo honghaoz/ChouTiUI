@@ -74,11 +74,8 @@ enum NavigationBarStyle {
   static func titleShadow(opacity: CGFloat) -> NSShadow {
     let shadow = NSShadow()
     shadow.shadowColor = Color.white.withAlphaComponent(opacity)
-    #if canImport(AppKit)
-    shadow.shadowOffset = CGSize(width: 0, height: -1)
-    #else
+    // a label offsets a shadow downwards for a positive height on all platforms
     shadow.shadowOffset = CGSize(width: 0, height: 1)
-    #endif
     shadow.shadowBlurRadius = 0
     return shadow
   }
