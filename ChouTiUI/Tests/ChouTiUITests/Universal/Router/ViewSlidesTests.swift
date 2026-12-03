@@ -227,6 +227,60 @@ class ViewSlidesTests: XCTestCase {
     expect(weakSlides).toEventually(beNil())
   }
 
+  // MARK: - Move Along
+
+  func test_moveAlong_animated() throws {
+    // given: a view in a window
+    let (view, window) = makeView()
+    defer { window.close() }
+    let slides = ViewSlides(view: view)
+
+    // when: move it along with animation
+    slides.moveAlong(to: CGRect(x: 30, y: 0, width: 100, height: 100), animated: true)
+
+    // then: it is animated, but doesn't count as a slide
+    expect(view.frame) == CGRect(x: 30, y: 0, width: 100, height: 100)
+    let key = try view.unsafeLayer.animationKeys().unwrap().first.unwrap()
+    let animation = try (view.unsafeLayer.animation(forKey: key) as? CABasicAnimation).unwrap()
+    expect(animation.fromValue as? CGPoint) == CGPoint(x: -30, y: 0)
+    expect(slides.isSliding) == false
+
+    // then: the animation goes away by itself
+    expect(view.unsafeLayer.animationKeys()).toEventually(beNil())
+  }
+
+  func test_moveAlong_notAnimated() {
+    // given: a view in a window that moves along with animation
+    let (view, window) = makeView()
+    defer { window.close() }
+    let slides = ViewSlides(view: view)
+    slides.moveAlong(to: CGRect(x: 30, y: 0, width: 100, height: 100), animated: true)
+
+    // when: move it along without animation
+    slides.moveAlong(to: CGRect(x: 0, y: 0, width: 100, height: 100), animated: false)
+
+    // then: it is in place, and the earlier animation is gone
+    expect(view.frame) == CGRect(x: 0, y: 0, width: 100, height: 100)
+    expect(view.unsafeLayer.animationKeys()) == nil
+  }
+
+  func test_moveAlong_notAnimated_otherAnimations() {
+    // given: a view in a window that has its own animation
+    let (view, window) = makeView()
+    defer { window.close() }
+    let slides = ViewSlides(view: view)
+    let animation = CABasicAnimation(keyPath: "opacity")
+    animation.fromValue = 0
+    animation.duration = 10
+    view.unsafeLayer.add(animation, forKey: "own")
+
+    // when: move it along without animation
+    slides.moveAlong(to: CGRect(x: 30, y: 0, width: 100, height: 100), animated: false)
+
+    // then: its own animation stays
+    expect(view.unsafeLayer.animationKeys()) == ["own"]
+  }
+
   // MARK: - End All
 
   func test_endAll_noSlides() {
