@@ -214,7 +214,14 @@ class NavigationBarButtonItemTests: XCTestCase {
   // MARK: - Helpers
 
   /// The layers of a view and its subviews, whether the subviews' layers are in the view's layer or not.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The layers, with the view's own layer first.
   private func allLayers(of view: View) -> [CALayer] {
+    /// The layers in a layer.
+    ///
+    /// - Parameter layer: The layer.
+    /// - Returns: The layer itself and all layers below it.
     func layers(in layer: CALayer) -> [CALayer] {
       [layer] + (layer.sublayers ?? []).flatMap { layers(in: $0) }
     }
@@ -224,6 +231,10 @@ class NavigationBarButtonItemTests: XCTestCase {
     }
   }
 
+  /// The subviews of a view, at all levels.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The subviews, without the view itself.
   private func allSubviews(of view: View) -> [View] {
     view.subviews + view.subviews.flatMap { allSubviews(of: $0) }
   }
