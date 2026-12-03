@@ -61,7 +61,7 @@ class NavigationViewBarTests: XCTestCase {
     // then: the bar is still over the pages, and shows the page's content
     expect(navigationView.subviews.last) === bar
     expect(itemsViews(in: bar).count) == 2
-    expect(itemsViews(in: bar).last) !== rootItems
+    expect(itemsViews(in: bar).first) !== rootItems
     expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
 
     // when: the page's content changes
@@ -70,7 +70,7 @@ class NavigationViewBarTests: XCTestCase {
 
     // then: the bar updates
     expect(itemsViews(in: bar).map { $0 === pageItems }) == [true]
-    let trailing = try pageItems.subviews.last.unwrap()
+    let trailing = pageItems.subviews[1]
     expect(trailing.frame.size) == NavigationBarButtonItem.title("Done", action: {}).size
 
     // when: the covered page's content changes
@@ -89,7 +89,7 @@ class NavigationViewBarTests: XCTestCase {
     let page = BarPage(title: "Settings")
     navigationView.push(page, animated: false, completion: nil)
     navigationView.layoutIfNeeded()
-    let leading = try itemsViews(in: bar).first.unwrap().subviews[1]
+    let leading = try itemsViews(in: bar).first.unwrap().subviews[0]
     expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size
 
     // when: the previous page's title changes
@@ -159,9 +159,9 @@ class NavigationViewBarTests: XCTestCase {
 
     // then: the bar shows the new content, and still animates to it
     expect(itemsViews(in: bar).count) == 2
-    let items = try itemsViews(in: bar).last.unwrap()
-    expect(items.subviews[2].isHidden) == false
-    expect(items.subviews[0].unsafeLayer.animation(forKey: "position")) != nil
+    let items = try itemsViews(in: bar).first.unwrap()
+    expect(items.subviews[1].isHidden) == false
+    expect(items.subviews[2].unsafeLayer.animation(forKey: "position")) != nil
   }
 
   func test_turnAround() {
@@ -190,7 +190,7 @@ class NavigationViewBarTests: XCTestCase {
 
     // then: the first page has no back button
     navigationView.layoutIfNeeded()
-    expect(try itemsViews(in: bar).first.unwrap().subviews[1].isHidden) == true
+    expect(try itemsViews(in: bar).first.unwrap().subviews[0].isHidden) == true
 
     // when: push a page
     navigationView.push(PlainPage(), animated: false, completion: nil)
@@ -198,7 +198,7 @@ class NavigationViewBarTests: XCTestCase {
 
     // then: the bar has one view for it, with a back button
     expect(itemsViews(in: bar).count) == 1
-    let leading = try itemsViews(in: bar).first.unwrap().subviews[1]
+    let leading = try itemsViews(in: bar).first.unwrap().subviews[0]
     expect(leading.isHidden) == false
     expect(leading.frame.size) == NavigationBarButtonItem.back("Back", action: {}).size
   }

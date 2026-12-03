@@ -65,18 +65,27 @@ class NavigationBarTests: XCTestCase {
     expect(itemsViews(in: bar).first) !== items
   }
 
-  func test_show_animated() {
+  func test_show_animated() throws {
     for transition in [NavigationBar.Transition.push, .pop] {
       // given: a bar in a window that shows content
       let (bar, window) = makeBar()
       defer { window.close() }
       bar.show(NavigationBarContent(title: "Home"), backTitle: nil, transition: .none)
+      let oldItems = try itemsViews(in: bar).first.unwrap()
 
       // when: show other content with a transition
       bar.show(NavigationBarContent(title: "Settings"), backTitle: "Home", transition: transition)
 
-      // then: both are there, and the old one leaves once its animations end
-      expect(itemsViews(in: bar).count) == 2
+      // then: both are there, the old one is on top and doesn't take taps
+      expect(itemsViews(in: bar).map { $0 === oldItems }) == [false, true]
+      #if canImport(AppKit)
+      expect(oldItems.ignoreHitTest) == true
+      #endif
+      #if canImport(UIKit)
+      expect(oldItems.isUserInteractionEnabled) == false
+      #endif
+
+      // then: the old one leaves once its animations end
       expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
     }
   }
@@ -100,7 +109,7 @@ class NavigationBarTests: XCTestCase {
     defer { window.close() }
     bar.show(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]), backTitle: "Home", transition: .none)
     let items = try itemsViews(in: bar).first.unwrap()
-    let (title, leading, trailing) = (items.subviews[0], items.subviews[1], items.subviews[2])
+    let (leading, trailing, title) = (items.subviews[0], items.subviews[1], items.subviews[2])
     let titleWidth = title.frame.width
 
     // when: update the content
@@ -154,15 +163,15 @@ class NavigationBarTests: XCTestCase {
     defer { window.close() }
     bar.show(NavigationBarContent(title: "Home"), backTitle: nil, transition: .none)
     bar.show(NavigationBarContent(title: "Settings"), backTitle: "Home", transition: .push)
-    let items = try itemsViews(in: bar).last.unwrap()
+    let items = try itemsViews(in: bar).first.unwrap()
 
     // when: update the content
     bar.update(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]))
 
     // then: the same view shows it, and its animations go on
-    expect(itemsViews(in: bar).last) === items
-    expect(items.subviews[2].isHidden) == false
-    expect(items.subviews[0].unsafeLayer.animation(forKey: "position")) != nil
+    expect(itemsViews(in: bar).first) === items
+    expect(items.subviews[1].isHidden) == false
+    expect(items.subviews[2].unsafeLayer.animation(forKey: "position")) != nil
   }
 
   #if canImport(AppKit)

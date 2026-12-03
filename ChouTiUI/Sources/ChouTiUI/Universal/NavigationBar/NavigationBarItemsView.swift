@@ -77,7 +77,7 @@ final class NavigationBarItemsView: BaseView {
       view.clippingBehavior = .never
     }
     showContent()
-    for view in [titleView, leadingView, trailingView] {
+    for view in [leadingView, trailingView, titleView] {
       addSubview(view)
     }
   }
@@ -274,6 +274,11 @@ final class NavigationBarItemsView: BaseView {
     animate(titleView, to: isPush ? titleBesideBackX : bounds.width + (bounds.width - title.width) / 2, duration: duration)
     animate(leadingView, to: isPush ? outsideLeftX(leadingView) : centeredX(leadingView) - leadingView.frame.minX, duration: duration)
     animate(trailingView, to: isPush ? centeredX(trailingView) : outsideRightX(trailingView), duration: Constants.fadeDuration * 0.5)
+
+    // these are above the items that come in
+    #if canImport(AppKit)
+    ignoreHitTest = true
+    #endif
     #if canImport(UIKit)
     isUserInteractionEnabled = false
     #endif
@@ -320,14 +325,20 @@ final class NavigationBarItemsView: BaseView {
       from: { _ in CGPoint(x: offset, y: 0) },
       to: { _ in .zero },
       model: { $0.position },
-      updateAnimation: { $0.isAdditive = true }
+      updateAnimation: {
+        $0.isAdditive = true
+        $0.beginTime = Constants.beginTime
+      }
     )
-    view.unsafeLayer.animate(
-      keyPath: "opacity",
-      timing: AnimationTiming(timing: .timingFunction(duration, CAMediaTimingFunction(name: .easeOut)), delay: delay),
-      from: { _ in Float(0) },
-      to: { _ in Float(1) }
-    )
+
+    // the delay is a part of the fade, since an animation with a delay can't begin with the page
+    let fade = CAKeyframeAnimation(keyPath: "opacity")
+    fade.values = [0, 0, 1]
+    fade.keyTimes = [0, NSNumber(value: delay / (delay + duration)), 1]
+    fade.timingFunctions = [.linear, .easeOut].map { CAMediaTimingFunction(name: $0) }
+    fade.duration = delay + duration
+    fade.beginTime = Constants.beginTime
+    view.unsafeLayer.add(fade, forKey: "opacity")
   }
 
   /// Moves a view away, and fades it out.
@@ -347,6 +358,7 @@ final class NavigationBarItemsView: BaseView {
       model: { CGPoint(x: $0.position.x + offset, y: $0.position.y) },
       updateAnimation: { [weak self] in
         $0.isAdditive = true
+        $0.beginTime = Constants.beginTime
         $0.delegate = AnimationDelegate(animationDidStop: { _, _ in
           self?.animationDidEnd()
         })
@@ -356,7 +368,8 @@ final class NavigationBarItemsView: BaseView {
       keyPath: "opacity",
       timing: AnimationTiming(timing: .timingFunction(duration, CAMediaTimingFunction(name: .easeOut))),
       from: { $0.opacity },
-      to: { _ in Float(0) }
+      to: { _ in Float(0) },
+      updateAnimation: { $0.beginTime = Constants.beginTime }
     )
   }
 
@@ -377,6 +390,10 @@ final class NavigationBarItemsView: BaseView {
     static let shortBackTitle = "Back"
     static let fadeDuration: TimeInterval = 0.3
     static let moveTiming = ViewSlides.timing
+
+    /// Begins once it's on screen, as the slide of the page does, so the bar and a page that is slow to lay out stay
+    /// together.
+    static let beginTime: CFTimeInterval = 0
 
     #if os(macOS)
     /// The height of the window's title bar, which the bar covers too.

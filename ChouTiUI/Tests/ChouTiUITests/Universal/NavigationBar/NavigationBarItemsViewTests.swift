@@ -195,6 +195,38 @@ class NavigationBarItemsViewTests: XCTestCase {
     }
   }
 
+  func test_animate_beginsOnScreen() throws {
+    // given: items in a window
+    let (inView, inWindow) = makeViewInWindow()
+    let (outView, outWindow) = makeViewInWindow()
+    defer {
+      inWindow.close()
+      outWindow.close()
+    }
+
+    // when: animate them in and out
+    inView.animateIn(.push)
+    outView.animateOut(.push)
+
+    // then: no animation has a time to begin at, so they begin with the page's slide
+    for view in [inView, outView] {
+      let (title, leading, trailing) = try parts(of: view)
+      for part in [title, leading, trailing] {
+        expect(try part.unsafeLayer.animation(forKey: "position").unwrap().beginTime) == 0
+        expect(try part.unsafeLayer.animation(forKey: "opacity").unwrap().beginTime) == 0
+      }
+    }
+
+    // then: the buttons wait before they fade in, and the title doesn't
+    let (title, leading, trailing) = try parts(of: inView)
+    for (part, delay, duration) in [(title, 0, 0.225), (leading, 0.075, 0.3), (trailing, 0.075, 0.3)] {
+      let fade = try (part.unsafeLayer.animation(forKey: "opacity") as? CAKeyframeAnimation).unwrap()
+      expect(fade.values as? [NSNumber]) == [0, 0, 1]
+      expect(fade.duration).to(beApproximatelyEqual(to: duration, within: 1e-9))
+      expect(try fade.keyTimes.unwrap()[1].doubleValue * fade.duration).to(beApproximatelyEqual(to: delay, within: 1e-9))
+    }
+  }
+
   func test_animateOut() throws {
     for (transition, isPush) in [(NavigationBar.Transition.push, true), (.pop, false)] {
       // given: items in a window
@@ -234,7 +266,7 @@ class NavigationBarItemsViewTests: XCTestCase {
 
   private func parts(of view: NavigationBarItemsView) throws -> (title: View, leading: View, trailing: View) {
     expect(view.subviews.count) == 3
-    return (view.subviews[0], view.subviews[1], view.subviews[2])
+    return (view.subviews[2], view.subviews[0], view.subviews[1])
   }
 
   /// The alignment of the text in a view.

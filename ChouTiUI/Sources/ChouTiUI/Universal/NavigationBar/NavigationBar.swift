@@ -100,7 +100,11 @@ public final class NavigationBar: BaseView {
     let newItems = NavigationBarItemsView(content: content, backTitle: backTitle, onBack: { [weak self] in self?.onBack?() })
     items = newItems
     newItems.frame = bounds
-    addSubview(newItems)
+    if let lowestItems = subviews.first(where: { $0 is NavigationBarItemsView }) {
+      insertSubview(newItems, belowSubview: lowestItems) // the items that leave stay on top
+    } else {
+      addSubview(newItems)
+    }
     newItems.layoutIfNeeded()
 
     if hadShadow != content.hasShadow {
