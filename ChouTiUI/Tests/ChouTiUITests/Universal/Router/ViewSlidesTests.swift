@@ -340,6 +340,23 @@ class ViewSlidesTests: XCTestCase {
     expect(ended) == ["first", "second"]
   }
 
+  func test_endAll_movedAlong() {
+    // given: a view in a window that moves along with animation
+    let (view, window) = makeView()
+    defer { window.close() }
+    let slides = ViewSlides(view: view)
+    slides.moveAlong(to: CGRect(x: 30, y: 0, width: 100, height: 100), animated: true)
+    var isEnded = false
+    _ = slides.begin(end: { isEnded = true })
+
+    // when: end all
+    slides.endAll()
+
+    // then: no animation is left
+    expect(view.unsafeLayer.animationKeys()) == nil
+    expect(isEnded) == true
+  }
+
   func test_endAll_begin() {
     // given: a slide whose end begins another one
     let slides = ViewSlides(view: BaseView())

@@ -118,9 +118,7 @@ final class ViewSlides {
     count += 1
     let isAnimated = move("\(Constants.slideKey)-\(count)", to: frame, animated: animated)
     if !isAnimated {
-      for key in view.unsafeLayer.animationKeys() ?? [] where key.hasPrefix(Constants.slideKey) {
-        view.unsafeLayer.removeAnimation(forKey: key)
-      }
+      removeAnimations()
     }
   }
 
@@ -128,11 +126,17 @@ final class ViewSlides {
   func endAll() {
     let slides = slides
     self.slides = []
-    for (slide, _) in slides {
-      view.unsafeLayer.removeAnimation(forKey: slide)
-    }
+    removeAnimations()
     for (_, end) in slides {
       end()
+    }
+  }
+
+  /// Removes the animations of all slides and moves.
+  private func removeAnimations() {
+    let layer = view.unsafeLayer
+    for key in layer.animationKeys() ?? [] where key.hasPrefix(Constants.slideKey) {
+      layer.removeAnimation(forKey: key)
     }
   }
 
