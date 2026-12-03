@@ -442,6 +442,39 @@ class NavigationViewTests: XCTestCase {
     expect(page.viewAppearance.value) == .viewDidDisappear
   }
 
+  func test_push_notAnimated_whilePushing() {
+    // given: a visible navigation view in a window that is pushing a page
+    let root = PlainPage()
+    let (navigationView, window) = makeNavigationViewInWindow(rootItem: root)
+    defer { window.close() }
+    navigationView.updateViewAppearance(to: .viewDidAppear)
+    let first = PlainPage()
+    let firstRecorder = AppearanceRecorder(first)
+    var completions: [String] = []
+    navigationView.push(first, animated: true, completion: { completions.append("first") })
+
+    // when: push another page without animation
+    let second = PlainPage()
+    let secondRecorder = AppearanceRecorder(second)
+    var firstEventsAtCompletion: [RouterViewItemAppearance] = []
+    navigationView.push(second, animated: false, completion: {
+      completions.append("second")
+      firstEventsAtCompletion = firstRecorder.events
+    })
+
+    // then: the second page is shown right away
+    expect(completions) == ["second"]
+    expect(secondRecorder.events) == [.viewWillAppear, .viewDidAppear]
+    expect(firstEventsAtCompletion) == [.viewWillAppear, .viewWillDisappear]
+    expect(navigationView.subviews.count) == 1
+    expect(second.isDescendant(of: navigationView)) == true
+
+    // then: the covered page completes once, and disappears
+    expect(completions).toEventually(beEqual(to: ["second", "first"]))
+    expect(firstRecorder.events) == [.viewWillAppear, .viewWillDisappear, .viewDidDisappear]
+    expect(root.viewAppearance.value) == .viewDidDisappear
+  }
+
   func test_released_whilePushing() {
     // given: a navigation view in a window that is pushing a page
     weak var weakNavigationView: NavigationView?
