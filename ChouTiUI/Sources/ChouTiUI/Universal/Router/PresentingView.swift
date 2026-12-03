@@ -161,40 +161,37 @@ public final class PresentingView: BaseView, PresentingViewType {
     })
     updateHierarchy()
 
-    appearanceCoordinator.begin(from: leavingItem, to: arrivingItem)
-
-    // an observer can begin another transition, which can end this one
-    guard page.hasSlide(key: slideKey) else {
-      return
-    }
-
     let hostView = page.hostView
-    guard animated, hostView.window != nil else {
-      hostView.frame = frame(of: page)
-      // earlier slides would keep moving the page
-      page.endSlides(through: slideKey)
-      return
-    }
-
     let layer = hostView.unsafeLayer
     let oldOrigin = layer.frame.origin
     hostView.frame = frame(of: page)
 
-    // additive, so a page that turns around continues from where it is
-    layer.animate(
-      key: slideKey,
-      keyPath: "position",
-      timing: Constants.slideTiming,
-      from: { CGPoint(x: oldOrigin.x - $0.frame.origin.x, y: oldOrigin.y - $0.frame.origin.y) },
-      to: { _ in .zero },
-      model: { $0.position },
-      updateAnimation: {
-        $0.isAdditive = true
-        // begins once it's on screen, so a page that is slow to lay out doesn't skip the start of the slide
-        $0.beginTime = 0
-        $0.delegate = AnimationDelegate(animationDidStop: { _, _ in page.endSlide(key: slideKey) })
-      }
-    )
+    let isAnimated = animated && hostView.window != nil
+    if isAnimated {
+      // additive, so a page that turns around continues from where it is
+      layer.animate(
+        key: slideKey,
+        keyPath: "position",
+        timing: Constants.slideTiming,
+        from: { CGPoint(x: oldOrigin.x - $0.frame.origin.x, y: oldOrigin.y - $0.frame.origin.y) },
+        to: { _ in .zero },
+        model: { $0.position },
+        updateAnimation: {
+          $0.isAdditive = true
+          // begins once it's on screen, so a page that is slow to lay out doesn't skip the start of the slide
+          $0.beginTime = 0
+          $0.delegate = AnimationDelegate(animationDidStop: { _, _ in page.endSlide(key: slideKey) })
+        }
+      )
+    }
+
+    // the page is where it belongs by now, since an observer can begin another transition
+    appearanceCoordinator.begin(from: leavingItem, to: arrivingItem)
+
+    if !isAnimated {
+      // earlier slides would keep moving the page
+      page.endSlides(through: slideKey)
+    }
   }
 
   // MARK: - Hierarchy

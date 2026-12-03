@@ -398,9 +398,9 @@ class PresentingViewTests: XCTestCase {
     // when: present the page without animation
     presentingView.present(page, animated: false, completion: { completions.append("present") })
 
-    // then: only the presentation completes, and the dismissal keeps its animation
+    // then: only the presentation completes, and the dismissal slides the page down from where it was presented
     expect(completions) == ["present"]
-    expect(slideOffsets(of: presentingView.subviews.last ?? presentingView).count) == 1
+    expect(slideOffsets(of: presentingView.subviews.last ?? presentingView)) == [CGPoint(x: 0, y: -496)]
 
     // then: the dismissal completes once its animation ends
     expect(completions).toEventually(beEqual(to: ["present", "dismiss"]))
