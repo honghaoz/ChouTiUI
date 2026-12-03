@@ -97,10 +97,11 @@ public final class NavigationBar: BaseView {
     self.content = content
 
     let oldItems = items
+    let allOldItems = subviews.compactMap { $0 as? NavigationBarItemsView }
     let newItems = NavigationBarItemsView(content: content, backTitle: backTitle, onBack: { [weak self] in self?.onBack?() })
     items = newItems
     newItems.frame = bounds
-    if let lowestItems = subviews.first(where: { $0 is NavigationBarItemsView }) {
+    if let lowestItems = allOldItems.first {
       insertSubview(newItems, belowSubview: lowestItems) // the items that leave stay on top
     } else {
       addSubview(newItems)
@@ -112,7 +113,7 @@ public final class NavigationBar: BaseView {
     }
 
     guard transition != .none, window != nil, let oldItems else {
-      oldItems?.removeFromSuperview()
+      allOldItems.forEach { $0.removeFromSuperview() } // also the ones that still leave
       return
     }
     newItems.animateIn(transition)

@@ -90,6 +90,21 @@ class NavigationBarTests: XCTestCase {
     }
   }
 
+  func test_show_notAnimated_duringTransition() {
+    // given: a bar that animates from one content to another
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    bar.show(NavigationBarContent(title: "Home"), backTitle: nil, transition: .none)
+    bar.show(NavigationBarContent(title: "Settings"), backTitle: "Home", transition: .push)
+    expect(itemsViews(in: bar).count) == 2
+
+    // when: show other content without a transition
+    bar.show(NavigationBarContent(title: "Sounds"), backTitle: "Settings", transition: .none)
+
+    // then: only the new one is left
+    expect(itemsViews(in: bar).count) == 1
+  }
+
   func test_show_animated_notInWindow() {
     // given: a bar that isn't in a window
     let bar = NavigationBar(cornerRadius: 0)
