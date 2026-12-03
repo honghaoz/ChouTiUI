@@ -146,6 +146,26 @@ class PresentingViewTests: XCTestCase {
     expect(isCompleted) == true
   }
 
+  func test_present_rootItem() {
+    // given: a presenting view
+    let root = TestView()
+    let presentingView = makePresentingView(rootItem: root)
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: present the root item
+    var isCompleted = false
+    presentingView.present(root, animated: false, completion: { isCompleted = true })
+
+    // then: it asserts and completes, and the root view is still shown
+    expect(assertionMessages) == ["the item is already presented"]
+    expect(isCompleted) == true
+    expect(presentingView.subviews) == [root]
+  }
+
   func test_present_fromCompletion() {
     // given: a presenting view
     let presentingView = makePresentingView(rootItem: TestView())
@@ -302,6 +322,64 @@ class PresentingViewTests: XCTestCase {
     expect(pageRecorder.events) == [.viewWillDisappear, .viewWillAppear, .viewDidAppear]
   }
 
+  func test_dismiss_notAnimated_whilePresenting() {
+    // given: a visible presenting view in a window that is presenting a page
+    let root = TestView()
+    let presentingView = makePresentingView(rootItem: root)
+    let window = RouterTestWindow(view: presentingView)
+    defer { window.close() }
+    presentingView.updateViewAppearance(to: .viewDidAppear)
+    let rootRecorder = AppearanceRecorder(root)
+    let page = TestView()
+    let pageRecorder = AppearanceRecorder(page)
+    var completions: [String] = []
+    presentingView.present(page, animated: true, completion: { completions.append("present") })
+
+    // when: dismiss it without animation before it's in place
+    presentingView.dismiss(animated: false, completion: { completions.append("dismiss") })
+
+    // then: both complete in order, and only the root view is left
+    expect(completions) == ["present", "dismiss"]
+    expect(presentingView.subviews) == [root]
+    expect(page.superview) == nil
+    expect(pageRecorder.events) == [.viewWillAppear, .viewWillDisappear, .viewDidDisappear]
+    expect(rootRecorder.events) == [.viewWillDisappear, .viewWillAppear, .viewDidAppear]
+
+    // then: the removed animation doesn't complete again
+    wait(timeout: 0.1)
+    expect(completions) == ["present", "dismiss"]
+  }
+
+  func test_present_notAnimated_itemThatIsBeingDismissed() {
+    // given: a visible presenting view in a window that is dismissing a page
+    let root = TestView()
+    let presentingView = makePresentingView(rootItem: root)
+    let window = RouterTestWindow(view: presentingView)
+    defer { window.close() }
+    presentingView.updateViewAppearance(to: .viewDidAppear)
+    let page = TestView()
+    presentingView.present(page, animated: false, completion: nil)
+    let hostView = presentingView.subviews.last
+    let pageRecorder = AppearanceRecorder(page)
+    var completions: [String] = []
+    presentingView.dismiss(animated: true, completion: { completions.append("dismiss") })
+
+    // when: present the page again without animation
+    presentingView.present(page, animated: false, completion: { completions.append("present") })
+
+    // then: both complete in order, and the page is in place
+    expect(completions) == ["dismiss", "present"]
+    expect(presentingView.subviews.last) === hostView
+    expect(hostView?.frame) == presentingView.bounds
+    expect(hostView?.unsafeLayer.animationKeys()) == nil
+    expect(root.superview) == nil
+    expect(pageRecorder.events) == [.viewWillDisappear, .viewWillAppear, .viewDidAppear]
+
+    // then: the removed animation doesn't complete again
+    wait(timeout: 0.1)
+    expect(completions) == ["dismiss", "present"]
+  }
+
   func test_present_whileDismissing() {
     // given: a visible presenting view in a window that is dismissing a page
     let root = TestView()
@@ -332,6 +410,29 @@ class PresentingViewTests: XCTestCase {
     expect(second.isDescendant(of: presentingView)) == true
     expect(firstRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
     expect(secondRecorder.events) == [.viewWillAppear, .viewDidAppear]
+  }
+
+  func test_dismiss_whileDismissing_order() throws {
+    // given: a presenting view in a window that is dismissing a page
+    let presentingView = makePresentingView(rootItem: TestView())
+    let window = RouterTestWindow(view: presentingView)
+    defer { window.close() }
+    presentingView.present(TestView(), animated: false, completion: nil)
+    let leavingHostView = try presentingView.subviews.last.unwrap()
+    presentingView.dismiss(animated: true, completion: nil)
+
+    // given: two pages that are presented over it
+    presentingView.present(TestView(), animated: false, completion: nil)
+    let middleHostView = try presentingView.subviews.last.unwrap()
+    presentingView.present(TestView(), animated: false, completion: nil)
+    let topHostView = try presentingView.subviews.last.unwrap()
+    expect(presentingView.subviews) == [leavingHostView, topHostView]
+
+    // when: dismiss the top page
+    presentingView.dismiss(animated: true, completion: nil)
+
+    // then: the page below it comes back above the page that was dismissed before
+    expect(presentingView.subviews) == [leavingHostView, middleHostView, topHostView]
   }
 
   func test_present_twice_animated() {
@@ -405,7 +506,63 @@ class PresentingViewTests: XCTestCase {
     presentingView.layoutIfNeeded()
 
     // then: the page goes below the new size
-    expect(hostView.frame) == CGRect(x: 0, y: 516, width: 400, height: 500)
+    expect(hostView.frame) == CGRect(x: 0, y: 516, width: 400, height: 300)
+  }
+
+  func test_layout_whilePresenting() throws {
+    // given: a presenting view that is presenting a page
+    let presentingView = makePresentingView(rootItem: TestView())
+    let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    let window = RouterTestWindow(view: container)
+    defer { window.close() }
+    container.addSubview(presentingView)
+    presentingView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    presentingView.present(TestView(), animated: true, completion: nil)
+    let hostView = try presentingView.subviews.last.unwrap()
+    expect(slideOffsets(of: hostView)) == [CGPoint(x: 0, y: 480)]
+
+    // when: the presenting view's size changes
+    for size in [CGSize(width: 400, height: 680), CGSize(width: 200, height: 100), CGSize(width: 200, height: 0)] {
+      presentingView.frame.size = size
+      presentingView.layoutIfNeeded()
+
+      // then: the page gets the new size, and slides as far from the top edge as before
+      expect(hostView.frame) == CGRect(origin: .zero, size: size)
+      expect(slideOffsets(of: hostView)) == [CGPoint(x: 0, y: 480)]
+    }
+  }
+
+  func test_layout_whileDismissing() throws {
+    // given: a presenting view that is dismissing a page
+    let presentingView = makePresentingView(rootItem: TestView())
+    let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    let window = RouterTestWindow(view: container)
+    defer { window.close() }
+    container.addSubview(presentingView)
+    presentingView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let page = TestView()
+    presentingView.present(page, animated: false, completion: nil)
+    presentingView.layoutIfNeeded()
+    let hostView = try presentingView.subviews.last.unwrap()
+    presentingView.dismiss(animated: true, completion: nil)
+    expect(slideOffsets(of: hostView)) == [CGPoint(x: 0, y: -496)]
+
+    // when: the presenting view's size changes
+    for size in [CGSize(width: 200, height: 100), CGSize(width: 200, height: 0), CGSize(width: 400, height: 680)] {
+      presentingView.frame.size = size
+      presentingView.layoutIfNeeded()
+
+      // then: the page gets the new width but keeps its height, and slides as far from the bottom edge as before
+      expect(hostView.frame) == CGRect(x: 0, y: size.height + 16, width: size.width, height: 480)
+      expect(slideOffsets(of: hostView)) == [CGPoint(x: 0, y: -496)]
+    }
+
+    // when: present the page again
+    presentingView.present(page, animated: true, completion: nil)
+
+    // then: the page gets the new size, and its top edge continues from where it is
+    expect(hostView.frame) == CGRect(x: 0, y: 0, width: 400, height: 680)
+    expect(slideOffsets(of: hostView)) == [CGPoint(x: 0, y: -496), CGPoint(x: 0, y: 696)]
   }
 
   func test_cornerRadius() throws {
@@ -493,6 +650,19 @@ class PresentingViewTests: XCTestCase {
 
     func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationViewType {
       MockRouterViewFactory().makeNavigationView(rootItem: rootItem)
+    }
+  }
+
+  /// The offsets that a page's slides start from, in the order that they began.
+  ///
+  /// - Parameter hostView: The view that slides.
+  /// - Returns: The offsets.
+  private func slideOffsets(of hostView: View) -> [CGPoint] {
+    (hostView.unsafeLayer.animationKeys() ?? []).compactMap { key in
+      guard let animation = hostView.unsafeLayer.animation(forKey: key) as? CABasicAnimation, animation.keyPath == "position" else {
+        return nil
+      }
+      return animation.fromValue as? CGPoint
     }
   }
 

@@ -36,6 +36,7 @@ import UIKit
 #endif
 
 import ChouTi
+@_spi(Private) import ComposeUI
 
 /// A presenting view that slides a page up over the current one, and slides it down to dismiss it.
 ///
@@ -45,29 +46,16 @@ import ChouTi
 /// Only the pages that can be seen are in the view. A covered page leaves the view once the page over it is in place.
 public final class PresentingView: BaseView, PresentingViewType {
 
-  private enum Constants {
-
-    /// The spring that presents and dismisses pages.
-    static let springMass: CGFloat = 3
-    static let springStiffness: CGFloat = 1000
-    static let springDamping: CGFloat = 500
-
-    /// How far below the view's bottom edge a dismissed page goes, so that its shadow can't be seen.
-    static let overshoot: CGFloat = 16
-
-    static let slideKey = "io.chouti.PresentingView.slide"
-  }
-
   private let rootItem: RouterViewItemType
 
   /// The corner radius of the presented pages.
   private let cornerRadius: CGFloat
 
-  /// The presented pages, from the bottom to the top.
+  /// The presented pages and the dismissed pages that still slide down, from the bottom to the top.
   private var pages: [PresentedPage] = []
 
-  /// The dismissed pages that still slide down.
-  private var leavingPages: [PresentedPage] = []
+  /// The presented pages, from the bottom to the top.
+  private var presentedPages: [PresentedPage] { pages.filter { !$0.isLeaving } }
 
   /// The number of slides so far, which gives each slide its own animation key.
   private var slideCount = 0
@@ -111,7 +99,7 @@ public final class PresentingView: BaseView, PresentingViewType {
 
   public func present(_ item: RouterViewItemType, animated: Bool = true, completion: BlockVoid?) {
     assertOnMainThread()
-    guard !pages.contains(where: { $0.item.view === item.view }) else {
+    guard item.view !== rootItem.view, !presentedPages.contains(where: { $0.item.view === item.view }) else {
       ChouTi.assertFailure("the item is already presented")
       completion?()
       return
@@ -119,10 +107,11 @@ public final class PresentingView: BaseView, PresentingViewType {
 
     let oldTopItem = topItem
     let page: PresentedPage
-    if let index = leavingPages.firstIndex(where: { $0.item.view === item.view }) {
+    if let index = pages.firstIndex(where: { $0.item.view === item.view }) {
       // it still slides down, so it turns around in place
-      page = leavingPages.remove(at: index)
+      page = pages.remove(at: index)
       page.item = item
+      page.isLeaving = false
     } else {
       page = PresentedPage(item: item, cornerRadius: cornerRadius)
       page.hostView.frame = bounds.translate(dy: bounds.height)
@@ -136,23 +125,18 @@ public final class PresentingView: BaseView, PresentingViewType {
 
   public func dismiss(animated: Bool = true, completion: BlockVoid?) {
     assertOnMainThread()
-    guard let page = pages.popLast() else {
+    guard let page = presentedPages.last else {
       completion?()
       return
     }
 
-    leavingPages.append(page)
+    page.isLeaving = true
     transition(page, from: page.item, to: topItem, animated: animated, completion: completion)
   }
 
   // MARK: - Transition
 
-  private var topItem: RouterViewItemType { pages.last?.item ?? rootItem }
-
-  /// The frame of a page that is all the way down.
-  private var belowFrame: CGRect {
-    bounds.translate(dy: bounds.height + Constants.overshoot)
-  }
+  private var topItem: RouterViewItemType { presentedPages.last?.item ?? rootItem }
 
   /// Slides a page to where it belongs now.
   ///
@@ -168,77 +152,88 @@ public final class PresentingView: BaseView, PresentingViewType {
                           animated: Bool,
                           completion: BlockVoid?)
   {
-    page.pendingTransitionCount += 1
-    updateHierarchy()
-
-    let end: BlockVoid = { [weak self, appearanceCoordinator] in
-      page.pendingTransitionCount -= 1
+    slideCount += 1
+    let slideKey = "\(Constants.slideKey)-\(slideCount)"
+    page.beginSlide(key: slideKey, end: { [weak self, appearanceCoordinator] in
       self?.updateHierarchy()
       appearanceCoordinator?.end(from: leavingItem, to: arrivingItem)
       completion?()
-    }
+    })
+    updateHierarchy()
 
     appearanceCoordinator.begin(from: leavingItem, to: arrivingItem)
 
     let hostView = page.hostView
     guard animated, hostView.window != nil else {
       hostView.frame = frame(of: page)
-      end()
+      // earlier slides would keep moving the page
+      page.endAllSlides()
       return
     }
 
     let layer = hostView.unsafeLayer
-    let oldPosition = layer.position
+    let oldOrigin = layer.frame.origin
     hostView.frame = frame(of: page)
 
     // additive, so a page that turns around continues from where it is
-    let animation = CASpringAnimation(keyPath: "position")
-    animation.mass = Constants.springMass
-    animation.stiffness = Constants.springStiffness
-    animation.damping = Constants.springDamping
-    animation.duration = animation.settlingDuration
-    animation.isAdditive = true
-    animation.fromValue = CGPoint(x: oldPosition.x - layer.position.x, y: oldPosition.y - layer.position.y)
-    animation.toValue = CGPoint.zero
-    animation.delegate = AnimationDelegate(animationDidStop: { _, _ in end() })
-    slideCount += 1
-    layer.add(animation, forKey: "\(Constants.slideKey)-\(slideCount)")
+    layer.animate(
+      key: slideKey,
+      keyPath: "position",
+      timing: Constants.slideTiming,
+      from: { CGPoint(x: oldOrigin.x - $0.frame.origin.x, y: oldOrigin.y - $0.frame.origin.y) },
+      to: { _ in .zero },
+      model: { $0.position },
+      updateAnimation: {
+        $0.isAdditive = true
+        // begins once it's on screen, so a page that is slow to lay out doesn't skip the start of the slide
+        $0.beginTime = 0
+        $0.delegate = AnimationDelegate(animationDidStop: { _, _ in page.endSlide(key: slideKey) })
+      }
+    )
   }
 
   // MARK: - Hierarchy
 
   /// Adds the views that can be seen, and removes the others.
   private func updateHierarchy() {
-    for page in leavingPages where page.pendingTransitionCount == 0 {
+    for page in pages where page.isLeaving && !page.isSliding {
       page.hostView.removePageView()
       page.hostView.removeFromSuperview()
     }
-    leavingPages.removeAll { $0.pendingTransitionCount == 0 }
+    pages.removeAll { $0.isLeaving && !$0.isSliding }
 
-    // from the top down, a page covers the views below it once it's in place
+    // from the top down, a presented page covers the presented pages below it once it's in place
     var visibleViews: [View] = []
     var isCovered = false
-    for page in pages.reversed() where !isCovered {
-      visibleViews.append(page.hostView)
-      isCovered = page.pendingTransitionCount == 0
+    for page in pages.reversed() where page.isLeaving || !isCovered {
+      visibleViews.insert(page.hostView, at: 0)
+      isCovered = isCovered || (!page.isLeaving && !page.isSliding)
     }
     if !isCovered {
-      visibleViews.append(rootItem.view)
+      visibleViews.insert(rootItem.view, at: 0)
     }
 
     for view in [rootItem.view] + pages.map(\.hostView) where view.superview === self && !visibleViews.contains(view) {
       view.removeFromSuperview()
     }
 
-    // a covered view comes back below the others, since whatever is in the view was above it
-    for view in visibleViews where view.superview !== self {
-      view.frame = bounds
-      #if canImport(AppKit)
-      addSubview(view, positioned: .below, relativeTo: nil)
-      #endif
-      #if canImport(UIKit)
-      insertSubview(view, at: 0)
-      #endif
+    // from the bottom up, a view that comes back goes right above the one below it
+    var viewBelow: View?
+    for view in visibleViews {
+      if view.superview !== self {
+        view.frame = bounds
+        #if canImport(AppKit)
+        addSubview(view, positioned: viewBelow == nil ? .below : .above, relativeTo: viewBelow)
+        #endif
+        #if canImport(UIKit)
+        if let viewBelow {
+          insertSubview(view, aboveSubview: viewBelow)
+        } else {
+          insertSubview(view, at: 0)
+        }
+        #endif
+      }
+      viewBelow = view
     }
   }
 
@@ -250,13 +245,39 @@ public final class PresentingView: BaseView, PresentingViewType {
     if rootItem.view.superview === self {
       rootItem.view.frame = bounds
     }
-    for page in pages + leavingPages where page.hostView.superview === self {
+    for page in pages where page.hostView.superview === self {
       page.hostView.frame = frame(of: page)
     }
   }
 
+  /// The frame that a page is in, or slides to.
+  ///
+  /// A page that slides up fills the view, so it slides relative to the view's top edge. A page that slides down keeps
+  /// its height below the view, so it slides relative to the view's bottom edge.
+  ///
+  /// - Parameter page: The page.
+  /// - Returns: The frame.
   private func frame(of page: PresentedPage) -> CGRect {
-    leavingPages.contains { $0 === page } ? belowFrame : bounds
+    guard page.isLeaving else {
+      return bounds
+    }
+    return CGRect(x: bounds.minX, y: bounds.maxY + Constants.overshoot, width: bounds.width, height: page.hostView.frame.height)
+  }
+
+  // MARK: - Constants
+
+  private enum Constants {
+
+    /// The spring of the slides that present and dismiss pages.
+    static let slideSpring = SpringDescriptor(mass: 3, stiffness: 1000, damping: 500)
+
+    /// The timing of the slides, which run until the spring settles so that they don't jump at the end.
+    static let slideTiming = AnimationTiming(timing: .spring(slideSpring, duration: slideSpring.settlingDuration()))
+
+    /// How far below the view's bottom edge a dismissed page goes, so that its shadow can't be seen.
+    static let overshoot: CGFloat = 16
+
+    static let slideKey = "io.chouti.PresentingView.slide"
   }
 }
 
@@ -270,22 +291,54 @@ private final class PresentedPage {
   /// The view that slides, which has the item's view in it.
   let hostView: PresentedPageHostView
 
-  /// The number of slides that haven't ended.
-  var pendingTransitionCount: Int = 0
+  /// Whether the page was dismissed, and still slides down.
+  var isLeaving: Bool = false
+
+  /// The slides that haven't ended, in the order that they began.
+  private var slides: [(key: String, end: BlockVoid)] = []
+
+  /// Whether a slide hasn't ended.
+  var isSliding: Bool { !slides.isEmpty }
 
   init(item: RouterViewItemType, cornerRadius: CGFloat) {
     self.item = item
     self.hostView = PresentedPageHostView(pageView: item.view, cornerRadius: cornerRadius)
   }
+
+  /// Begins a slide.
+  ///
+  /// - Parameters:
+  ///   - key: The key of the slide's animation.
+  ///   - end: The block to call once the slide ends.
+  func beginSlide(key: String, end: @escaping BlockVoid) {
+    slides.append((key, end))
+  }
+
+  /// Ends a slide, if it hasn't ended.
+  ///
+  /// - Parameter key: The key of the slide's animation.
+  func endSlide(key: String) {
+    guard let index = slides.firstIndex(where: { $0.key == key }) else {
+      return
+    }
+    slides.remove(at: index).end()
+  }
+
+  /// Ends all slides in the order that they began, and removes their animations.
+  func endAllSlides() {
+    let slides = slides
+    self.slides = []
+    for slide in slides {
+      hostView.unsafeLayer.removeAnimation(forKey: slide.key)
+    }
+    for slide in slides {
+      slide.end()
+    }
+  }
 }
 
 /// A view that shows a page with rounded corners and a shadow.
 private final class PresentedPageHostView: BaseView {
-
-  private enum Constants {
-    static let shadowOpacity: Float = 0.3
-    static let shadowRadius: CGFloat = 8
-  }
 
   private let pageView: View
   private let cornerRadius: CGFloat
@@ -337,5 +390,12 @@ private final class PresentedPageHostView: BaseView {
     if pageView.superview === clipView {
       pageView.removeFromSuperview()
     }
+  }
+
+  // MARK: - Constants
+
+  private enum Constants {
+    static let shadowOpacity: Float = 0.3
+    static let shadowRadius: CGFloat = 8
   }
 }
