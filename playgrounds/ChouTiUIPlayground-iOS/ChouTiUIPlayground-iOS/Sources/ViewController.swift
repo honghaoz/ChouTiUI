@@ -67,12 +67,30 @@ class ViewController: UIViewController {
       }.store(in: bindingObservationStorage)
     }
 
+    addPresentingViewButton()
     addLayerWithShape()
     testBorderMetalLayer()
 
     view.onLayoutSubviews { view in
       print("view layout subviews")
     }
+  }
+
+  private func addPresentingViewButton() {
+    let button = UIButton(type: .system)
+    button.setTitle("Presenting View", for: .normal)
+    button.addTarget(self, action: #selector(showPresentingView), for: .touchUpInside)
+    button.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(button)
+
+    NSLayoutConstraint.activate([
+      button.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      button.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16),
+    ])
+  }
+
+  @objc private func showPresentingView() {
+    present(PresentingViewController(), animated: true)
   }
 
   private func addLayerWithShape() {

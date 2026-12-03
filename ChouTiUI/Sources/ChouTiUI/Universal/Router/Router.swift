@@ -657,6 +657,9 @@ open class Router {
       case .childRouter:
         ChouTi.assertFailure("unexpected state, .childRouter state couldn't present a view.")
       }
+
+      // the presenting view may have let the root view go before it got the hosting view's latest event
+      self.applyLatestAppearance()
     }
     return true
   }

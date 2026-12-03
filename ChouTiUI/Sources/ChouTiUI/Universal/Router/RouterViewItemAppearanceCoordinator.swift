@@ -56,6 +56,7 @@ public final class RouterViewItemAppearanceCoordinator {
   }
 
   private struct Entry {
+
     let item: RouterViewItemType
     var placement: Placement
     var pendingTransitionCount: Int
