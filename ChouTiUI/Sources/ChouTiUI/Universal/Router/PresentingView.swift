@@ -57,8 +57,8 @@ public final class PresentingView: BaseView, PresentingViewType {
   /// The presented pages, from the bottom to the top.
   private var presentedPages: [PresentedPage] { pages.filter { !$0.isLeaving } }
 
-  /// The number of slides so far, which gives each slide its own animation key.
-  private var slideCount = 0
+  /// The slides that haven't ended, which outlive the view until their animations stop.
+  private let slides = SlideQueue()
 
   private var appearanceCoordinator: RouterViewItemAppearanceCoordinator! // swiftlint:disable:this implicitly_unwrapped_optional
 
@@ -152,9 +152,7 @@ public final class PresentingView: BaseView, PresentingViewType {
                           animated: Bool,
                           completion: BlockVoid?)
   {
-    slideCount += 1
-    let slideKey = "\(Constants.slideKey)-\(slideCount)"
-    page.beginSlide(key: slideKey, end: { [weak self, appearanceCoordinator] in
+    let slide = slides.begin(page: page, end: { [weak self, appearanceCoordinator] in
       self?.updateHierarchy()
       appearanceCoordinator?.end(from: leavingItem, to: arrivingItem)
       completion?()
@@ -170,27 +168,27 @@ public final class PresentingView: BaseView, PresentingViewType {
     if isAnimated {
       // additive, so a page that turns around continues from where it is
       layer.animate(
-        key: slideKey,
+        key: slide.key,
         keyPath: "position",
         timing: Constants.slideTiming,
         from: { CGPoint(x: oldOrigin.x - $0.frame.origin.x, y: oldOrigin.y - $0.frame.origin.y) },
         to: { _ in .zero },
         model: { $0.position },
-        updateAnimation: {
+        updateAnimation: { [slides] in
           $0.isAdditive = true
           // begins once it's on screen, so a page that is slow to lay out doesn't skip the start of the slide
           $0.beginTime = 0
-          $0.delegate = AnimationDelegate(animationDidStop: { _, _ in page.endSlide(key: slideKey) })
+          $0.delegate = AnimationDelegate(animationDidStop: { _, _ in slides.end(slide) })
         }
       )
     }
 
     // the page is where it belongs by now, since an observer can begin another transition
-    appearanceCoordinator.begin(from: leavingItem, to: arrivingItem)
-
-    if !isAnimated {
-      // earlier slides would keep moving the page
-      page.endSlides(through: slideKey)
+    slides.batch {
+      appearanceCoordinator.begin(from: leavingItem, to: arrivingItem)
+      if !isAnimated {
+        slides.endSlides(of: page, through: slide)
+      }
     }
   }
 
@@ -198,18 +196,18 @@ public final class PresentingView: BaseView, PresentingViewType {
 
   /// Adds the views that can be seen, and removes the others.
   private func updateHierarchy() {
-    for page in pages where page.isLeaving && !page.isSliding {
+    for page in pages where page.isLeaving && !slides.contains(page) {
       page.hostView.removePageView()
       page.hostView.removeFromSuperview()
     }
-    pages.removeAll { $0.isLeaving && !$0.isSliding }
+    pages.removeAll { $0.isLeaving && !slides.contains($0) }
 
     // from the top down, a presented page covers the presented pages below it once it's in place
     var visibleViews: [View] = []
     var isCovered = false
     for page in pages.reversed() where page.isLeaving || !isCovered {
       visibleViews.insert(page.hostView, at: 0)
-      isCovered = isCovered || (!page.isLeaving && !page.isSliding)
+      isCovered = isCovered || (!page.isLeaving && !slides.contains(page))
     }
     if !isCovered {
       visibleViews.insert(rootItem.view, at: 0)
@@ -278,8 +276,6 @@ public final class PresentingView: BaseView, PresentingViewType {
 
     /// How far below the view's bottom edge a dismissed page goes, so that its shadow can't be seen.
     static let overshoot: CGFloat = 16
-
-    static let slideKey = "io.chouti.PresentingView.slide"
   }
 }
 
@@ -296,57 +292,126 @@ private final class PresentedPage {
   /// Whether the page was dismissed, and still slides down.
   var isLeaving: Bool = false
 
-  /// The slides that haven't ended, in the order that they began.
-  private var slides: [(key: String, end: BlockVoid)] = []
-
-  /// Whether a slide hasn't ended.
-  var isSliding: Bool { !slides.isEmpty }
-
   init(item: RouterViewItemType, cornerRadius: CGFloat) {
     self.item = item
     self.hostView = PresentedPageHostView(pageView: item.view, cornerRadius: cornerRadius)
   }
+}
+
+// MARK: - Slide
+
+/// A slide of a presented page.
+private final class Slide {
+
+  let page: PresentedPage
+
+  /// The key of the slide's animation.
+  let key: String
+
+  /// The block to call once the slide ends.
+  let end: BlockVoid
+
+  /// Whether the slide stopped. Its block can still wait for other slides.
+  var isStopped: Bool = false
+
+  init(page: PresentedPage, key: String, end: @escaping BlockVoid) {
+    self.page = page
+    self.key = key
+    self.end = end
+  }
+}
+
+/// The slides of a presenting view.
+///
+/// Slides that stop together end in the order that they began. The blocks of the slides run one at a time, so a slide
+/// that stops while another one's block runs ends after it.
+private final class SlideQueue {
+
+  /// The slides that haven't ended, in the order that they began.
+  private var slides: [Slide] = []
+
+  /// The number of slides so far, which gives each slide its own animation key.
+  private var count = 0
+
+  /// Whether stopped slides wait, because a batch or a slide's block runs.
+  private var isWaiting = false
 
   /// Begins a slide.
   ///
   /// - Parameters:
-  ///   - key: The key of the slide's animation.
+  ///   - page: The page that slides.
   ///   - end: The block to call once the slide ends.
-  func beginSlide(key: String, end: @escaping BlockVoid) {
-    slides.append((key, end))
+  /// - Returns: The slide.
+  func begin(page: PresentedPage, end: @escaping BlockVoid) -> Slide {
+    count += 1
+    let slide = Slide(page: page, key: "\(Constants.slideKey)-\(count)", end: end)
+    slides.append(slide)
+    return slide
   }
 
-  /// Whether a slide hasn't ended.
+  /// Whether a page has a slide that hasn't ended.
   ///
-  /// - Parameter key: The key of the slide's animation.
-  /// - Returns: Whether the slide hasn't ended.
-  func hasSlide(key: String) -> Bool {
-    slides.contains { $0.key == key }
+  /// - Parameter page: The page.
+  /// - Returns: Whether the page has a slide that hasn't ended.
+  func contains(_ page: PresentedPage) -> Bool {
+    slides.contains { $0.page === page }
   }
 
   /// Ends a slide, if it hasn't ended.
   ///
-  /// - Parameter key: The key of the slide's animation.
-  func endSlide(key: String) {
-    guard let index = slides.firstIndex(where: { $0.key == key }) else {
-      return
-    }
-    slides.remove(at: index).end()
+  /// - Parameter slide: The slide.
+  func end(_ slide: Slide) {
+    slide.isStopped = true
+    endStoppedSlides()
   }
 
-  /// Ends a slide and the slides that began before it, in the order that they began, and removes their animations.
+  /// Ends a slide and the slides of its page that began before it, and removes their animations.
   ///
-  /// The block of a slide can begin another slide, which isn't ended, or end more slides, which continues the order.
-  ///
-  /// - Parameter key: The key of the slide's animation.
-  func endSlides(through key: String) {
-    while hasSlide(key: key) {
-      let slide = slides.removeFirst()
-      hostView.unsafeLayer.removeAnimation(forKey: slide.key)
-      slide.end()
+  /// - Parameters:
+  ///   - page: The page.
+  ///   - slide: The page's last slide to end.
+  func endSlides(of page: PresentedPage, through slide: Slide) {
+    guard let index = slides.firstIndex(where: { $0 === slide }) else {
+      return
     }
+    for slide in slides[...index] where slide.page === page {
+      slide.isStopped = true
+      page.hostView.unsafeLayer.removeAnimation(forKey: slide.key)
+    }
+    endStoppedSlides()
+  }
+
+  /// Runs a block, and makes the slides that stop in it wait until it returns.
+  ///
+  /// - Parameter block: The block.
+  func batch(_ block: BlockVoid) {
+    let wasWaiting = isWaiting
+    isWaiting = true
+    block()
+    isWaiting = wasWaiting
+    endStoppedSlides()
+  }
+
+  private func endStoppedSlides() {
+    guard !isWaiting else {
+      return
+    }
+
+    isWaiting = true
+    while let index = slides.firstIndex(where: { $0.isStopped }) {
+      slides.remove(at: index).end()
+    }
+    isWaiting = false
+  }
+
+  // MARK: - Constants
+
+  private enum Constants {
+    static let slideKey = "io.chouti.PresentingView.slide"
   }
 }
+
+// MARK: - Presented Page Host View
 
 /// A view that shows a page with rounded corners and a shadow.
 private final class PresentedPageHostView: BaseView {

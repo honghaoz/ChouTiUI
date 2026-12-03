@@ -464,6 +464,68 @@ class PresentingViewTests: XCTestCase {
     expect(presentingView.subviews) == [root]
   }
 
+  func test_dismiss_notAnimated_fromObserverOfEndingSlide() {
+    // given: a visible presenting view in a window, with two slides of a page and another page on top
+    let root = TestView()
+    let presentingView = makePresentingView(rootItem: root)
+    let window = RouterTestWindow(view: presentingView)
+    defer { window.close() }
+    presentingView.updateViewAppearance(to: .viewDidAppear)
+    let first = TestView()
+    let second = TestView()
+    var completions: [Int] = []
+    presentingView.present(first, animated: true, completion: { completions.append(1) })
+    presentingView.dismiss(animated: true, completion: { completions.append(2) })
+    presentingView.present(second, animated: false, completion: nil)
+
+    // given: an observer that dismisses the top page once the root view disappeared
+    let observation = root.viewAppearance.observe { appearance in
+      if appearance == .viewDidDisappear {
+        presentingView.dismiss(animated: false, completion: { completions.append(4) })
+      }
+    }
+    defer { observation.cancel() }
+
+    // when: present the first page again, which ends its slides
+    presentingView.present(first, animated: false, completion: { completions.append(3) })
+
+    // then: all complete in the order that they began
+    expect(completions) == [1, 2, 3, 4]
+    expect(second.viewAppearance.value) == .viewDidAppear
+    expect(first.superview) == nil
+  }
+
+  func test_present_notAnimated_fromObserverOfAnotherPage() {
+    // given: a visible presenting view in a window, and a page that presents another page as it appears
+    let root = TestView()
+    let presentingView = makePresentingView(rootItem: root)
+    let window = RouterTestWindow(view: presentingView)
+    defer { window.close() }
+    presentingView.updateViewAppearance(to: .viewDidAppear)
+    let first = TestView()
+    let second = TestView()
+    var completions: [String] = []
+    var appearancesAtSecondCompletion: [RouterViewItemAppearance] = []
+    let observation = first.viewAppearance.observe { appearance in
+      if appearance == .viewWillAppear {
+        presentingView.present(second, animated: false, completion: {
+          completions.append("second")
+          appearancesAtSecondCompletion = [root.viewAppearance.value, first.viewAppearance.value]
+        })
+      }
+    }
+    defer { observation.cancel() }
+
+    // when: present the page
+    presentingView.present(first, animated: false, completion: { completions.append("first") })
+
+    // then: both complete in the order that they began, and the covered views disappeared by the last one
+    expect(completions) == ["first", "second"]
+    expect(appearancesAtSecondCompletion) == [.viewDidDisappear, .viewDidDisappear]
+    expect(second.viewAppearance.value) == .viewDidAppear
+    expect(presentingView.subviews.count) == 1
+  }
+
   func test_present_notAnimated_whilePresentingAnotherPage() {
     // given: a visible presenting view in a window that is presenting a page
     let presentingView = makePresentingView(rootItem: TestView())
