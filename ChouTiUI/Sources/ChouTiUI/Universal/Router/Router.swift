@@ -895,11 +895,16 @@ private final class PresentationTransition {
 
   private let arrivingItem: RouterViewItemType?
 
+  /// Whether the arriving item was already visible before the transition, such as a root view that is the presenting
+  /// view itself. Its appearance doesn't tell when the transition ends.
+  private let wasVisible: Bool
+
   init(kind: Kind, arrivingItem: RouterViewItemType?) {
     self.kind = kind
     self.arrivingItem = arrivingItem
+    self.wasVisible = arrivingItem?.viewAppearance.value == .viewDidAppear
   }
 
-  /// Whether the item that the transition shows appeared. The presenting view completes the transition after that.
-  var hasAppeared: Bool { arrivingItem?.viewAppearance.value == .viewDidAppear }
+  /// Whether the transition made its arriving item appear. The presenting view completes the transition after that.
+  var hasAppeared: Bool { !wasVisible && arrivingItem?.viewAppearance.value == .viewDidAppear }
 }

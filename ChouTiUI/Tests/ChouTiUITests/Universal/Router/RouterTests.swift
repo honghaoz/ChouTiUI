@@ -1883,6 +1883,65 @@ class RouterTests: XCTestCase {
     factory.completePendingTransitions()
   }
 
+  func test_results_duringDismiss_presentingViewAsRoot() {
+    // given: a visible router whose root view is a presenting view, which is dismissing its only presented view
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let factory = MockRouterViewFactory()
+    let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    let root = factory.makePresentingView(rootItem: TestView())
+    router.start(rootView: root)
+    expect(root.viewAppearance.value) == .viewDidAppear
+    clock.advancePastDebounce()
+    router.present(TestView(), animated: false)
+    factory.completesImmediately = false
+    clock.advancePastDebounce()
+    expect(router.dismiss(animated: true)) == true
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: dismiss again before the dismissal finishes
+    clock.advancePastDebounce()
+    let isAccepted = router.dismiss(animated: true)
+
+    // then: it is ignored without an assertion
+    expect(isAccepted) == false
+    expect(assertionMessages) == []
+    factory.completePendingTransitions()
+  }
+
+  func test_results_childRouterDismiss_presentingViewAsRoot() {
+    // given: a visible router with a child router, whose root view is a presenting view that is dismissing its only view
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let hostingView = BaseView()
+    let factory = MockRouterViewFactory()
+    let router = Router(hostingView: hostingView, viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    router.start(rootView: TestView())
+    let childRouter = Router(parentRouter: router)
+    let childRoot = factory.makePresentingView(rootItem: TestView())
+    childRouter.start(rootView: childRoot)
+    clock.advancePastDebounce()
+    router.present(childRouter, animated: false)
+    clock.advancePastDebounce()
+    childRouter.present(TestView(), animated: false)
+    factory.completesImmediately = false
+    clock.advancePastDebounce()
+    expect(childRouter.dismiss(animated: true)) == true
+
+    // when: the child router dismisses again before the dismissal finishes
+    clock.advancePastDebounce()
+    let isAccepted = childRouter.dismiss(animated: true)
+
+    // then: it is ignored, and the child router stays
+    expect(isAccepted) == false
+    factory.completePendingTransitions()
+    expect(childRoot.isDescendant(of: hostingView)) == true
+  }
+
   // MARK: - Overlapping Presentations and Dismissals
 
   func test_dismiss_duringPresent() throws {

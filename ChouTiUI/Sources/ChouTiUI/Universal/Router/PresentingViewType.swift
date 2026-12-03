@@ -48,8 +48,9 @@ public protocol PresentingViewType: View, RouterViewItemType {
   /// - Parameters:
   ///   - item: The item to present.
   ///   - animated: Whether to animate the presentation.
-  ///   - completion: The block to call once the presentation finishes, after both items got their last events. It must
-  ///     always be called exactly once, on the main thread, since a router takes its root view back only after that.
+  ///   - completion: The block to call once the presentation finishes, after both items got their last events. An item
+  ///     that an overlapping call still moves gets its last event with that call. The block must always be called exactly
+  ///     once, on the main thread, since a router takes its root view back only after that.
   func present(_ item: RouterViewItemType, animated: Bool, completion: BlockVoid?)
 
   /// Dismisses the top presented item, removes its view, and sends it and the new top item their appearance events.
@@ -59,7 +60,8 @@ public protocol PresentingViewType: View, RouterViewItemType {
   /// - Parameters:
   ///   - animated: Whether to animate the dismissal.
   ///   - completion: The block to call once the dismissal finishes, after both items got their last events, or right
-  ///     away if nothing is presented. It must always be called exactly once, on the main thread, since a router takes
-  ///     its root view back only after that.
+  ///     away if nothing is presented. An item that an overlapping call still moves gets its last event with that call.
+  ///     The block must always be called exactly once, on the main thread, since a router takes its root view back only
+  ///     after that.
   func dismiss(animated: Bool, completion: BlockVoid?)
 }
