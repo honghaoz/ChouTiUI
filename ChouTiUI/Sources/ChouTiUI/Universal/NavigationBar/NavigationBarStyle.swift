@@ -56,10 +56,12 @@ enum NavigationBarStyle {
     #endif
   }()
 
-  /// How far the titles are moved up from the center, so they are where the legacy bar draws them.
-  static let titleOffset: CGFloat = {
+  /// How far the titles of buttons are moved up from the center, so they are where the legacy bar draws them.
+  static let buttonTitleOffset: CGFloat = {
     #if os(iOS)
     return .pixel
+    #elseif os(macOS)
+    return -.pixel
     #else
     return 0
     #endif

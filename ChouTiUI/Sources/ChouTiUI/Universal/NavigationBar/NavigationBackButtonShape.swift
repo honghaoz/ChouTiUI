@@ -33,17 +33,17 @@ import CoreGraphics
 import ChouTi
 
 /// The shape of a navigation bar's back button, with an arrow on its left side.
-public struct NavigationBackButtonShape: Shape {
-
-  /// Initialize a back button shape.
-  public init() {}
+///
+/// It is only for the size of a button, which is always wide enough for the arrow and the corners.
+struct NavigationBackButtonShape: Shape {
 
   // MARK: - Shape
 
-  public func path(in rect: CGRect) -> CGPath {
+  func path(in rect: CGRect) -> CGPath {
     let cornerRadius = Constants.cornerRadius
     let arrowCornerRadius = cornerRadius + Constants.arrowCornerRadiusIncrease
     let arrowWidth = (rect.height * Constants.arrowWidthRatio).round(nearest: .pixel)
+    ChouTi.assert(rect.width > arrowWidth + cornerRadius + arrowCornerRadius && rect.height >= arrowCornerRadius * 2, "too small for a back button")
     let body = CGRect(x: rect.minX + arrowWidth, y: rect.minY, width: rect.width - arrowWidth, height: rect.height)
 
     // the angle of the arrow's sides from the vertical

@@ -28,8 +28,8 @@
 //  IN THE SOFTWARE.
 //
 
-import ComposeUI
 @testable import ChouTi
+@testable import ComposeUI
 
 import ChouTiTest
 import XCTest
@@ -150,6 +150,66 @@ class NavigationBarButtonItemTests: XCTestCase {
     let buttons = allSubviews(of: view).compactMap { $0 as? ButtonView }
     expect(buttons.map(\.frame.size)) == [item.size]
   }
+
+  func test_node_accessibilityLabel() throws {
+    let items: [(NavigationBarButtonItem, String?)] = [
+      (.title("Done", action: {}), "Done"),
+      (.back("Home", action: {}), "Home"),
+      (.custom(accessibilityLabel: "Help", content: { _ in SpacerNode() }, action: {}), "Help"),
+      (.custom(content: { _ in SpacerNode() }, action: {}), nil),
+    ]
+    for (item, label) in items {
+      // given: a view that shows the button
+      let view = ComposeView { item.makeNode() }
+      view.frame = CGRect(x: 0, y: 0, width: 200, height: 50)
+
+      // when: it renders
+      view.refresh(animated: false)
+
+      // then: the button has its name for VoiceOver
+      let button = try allSubviews(of: view).compactMap { $0 as? ButtonView }.first.unwrap()
+      #if canImport(AppKit)
+      expect(button.accessibilityLabel()) == label
+      #endif
+      #if canImport(UIKit)
+      expect(button.accessibilityLabel) == label
+      #endif
+    }
+  }
+
+  #if canImport(AppKit)
+  func test_node_press() throws {
+    // given: a view that shows the button
+    var tapCount = 0
+    var states: [ButtonState] = []
+    let item = NavigationBarButtonItem.custom(
+      width: 40,
+      content: { state in
+        _ = states.append(state)
+        ColorNode(.red)
+      },
+      action: { tapCount += 1 }
+    )
+    let view = ComposeView { item.makeNode() }
+    view.frame = CGRect(x: 0, y: 0, width: 200, height: 50)
+    view.refresh(animated: false)
+    let button = try allSubviews(of: view).compactMap { $0 as? ButtonView }.first.unwrap()
+
+    // when: press the button
+    button.buttonTest.handlePress(with: .began)
+
+    // then: it shows the pressed state
+    expect(states.last) == .pressed
+    expect(tapCount) == 0
+
+    // when: release it
+    button.buttonTest.handlePress(with: .ended)
+
+    // then: it shows the normal state, and the action is called once
+    expect(states.last).toEventually(beEqual(to: .normal))
+    expect(tapCount) == 1
+  }
+  #endif
 
   // MARK: - Helpers
 

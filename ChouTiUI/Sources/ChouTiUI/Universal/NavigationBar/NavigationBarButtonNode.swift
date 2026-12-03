@@ -40,27 +40,19 @@ import ComposeUI
 
 extension NavigationBarButtonItem {
 
-  /// The size of the button.
-  var size: CGSize {
-    var width: CGFloat
-    switch content {
-    case .title(let title):
-      // a short title gets the width of the back button, so the button isn't too small
-      width = max(Self.width(of: title), Self.width(of: Constants.shortestTitle)) + Constants.titlePadding * 2
-    case .custom(let contentWidth, _):
-      width = contentWidth
-    }
-    if isBack {
-      width += Constants.arrowContentOffset
-    }
-    return CGSize(width: width, height: Sizing.iOS.navigationBarButtonHeight)
-  }
-
   /// Makes the node that shows the button.
   ///
   /// - Returns: The node.
   func makeNode() -> some ComposeNode {
     ButtonNode(content: { makeContent(state: $0) }, onTap: action)
+      .onUpdate { renderable, _ in
+        #if canImport(AppKit)
+        renderable.view?.setAccessibilityLabel(accessibilityLabel)
+        #endif
+        #if canImport(UIKit)
+        renderable.view?.accessibilityLabel = accessibilityLabel
+        #endif
+      }
       .frame(size)
   }
 
@@ -82,6 +74,29 @@ extension NavigationBarButtonItem {
       makeLabel(state: state)
         .frame(size)
     }
+  }
+
+  // MARK: - Size
+
+  /// The size of a button.
+  ///
+  /// - Parameters:
+  ///   - content: The button's content.
+  ///   - isBack: Whether the button has the shape of a back button.
+  /// - Returns: The size.
+  static func size(of content: Content, isBack: Bool) -> CGSize {
+    var width: CGFloat
+    switch content {
+    case .title(let title):
+      // a short title gets the width of the back button, so the button isn't too small
+      width = max(Self.width(of: title), Self.width(of: Constants.shortestTitle)) + Constants.titlePadding * 2
+    case .custom(let contentWidth, _):
+      width = contentWidth
+    }
+    if isBack {
+      width += Constants.arrowContentOffset
+    }
+    return CGSize(width: width, height: Sizing.iOS.navigationBarButtonHeight)
   }
 
   // MARK: - Private
@@ -107,8 +122,11 @@ extension NavigationBarButtonItem {
             .font(NavigationBarStyle.buttonFont)
             .textColor(NavigationBarStyle.titleColor)
             .textShadow(Themed(NavigationBarStyle.titleShadow(opacity: state == .pressed ? 0.5 : 1)))
+            .textAlignment(Constants.textAlignment)
             .fixedSize()
-            .offset(y: -NavigationBarStyle.titleOffset)
+            // a label can be a bit wider than its text
+            .frame(width: .fixed(Self.width(of: title)), height: .flexible, alignment: Constants.labelAlignment)
+            .offset(y: -NavigationBarStyle.buttonTitleOffset)
         case .custom(_, let content):
           content(state)
         }
@@ -192,6 +210,15 @@ extension NavigationBarButtonItem {
 
     /// How far the content of a back button is moved away from the arrow.
     static let arrowContentOffset: CGFloat = 7
+
+    #if os(macOS)
+    // a label on macOS is in whole points, so its text starts at the left edge
+    static let textAlignment: NSTextAlignment = .left
+    static let labelAlignment: Layout.Alignment = .left
+    #else
+    static let textAlignment: NSTextAlignment = .center
+    static let labelAlignment: Layout.Alignment = .center
+    #endif
 
     #if os(macOS)
     static let borderWidth: CGFloat = 1

@@ -72,6 +72,21 @@ public struct NavigationBarButtonItem {
   /// Whether the button has the shape of a back button.
   let isBack: Bool
 
+  /// The name of the button for VoiceOver.
+  let accessibilityLabel: String?
+
+  /// The size of the button.
+  let size: CGSize
+
+  private init(content: Content, style: Style, action: @escaping () -> Void, isBack: Bool, accessibilityLabel: String?) {
+    self.content = content
+    self.style = style
+    self.action = action
+    self.isBack = isBack
+    self.accessibilityLabel = accessibilityLabel
+    size = Self.size(of: content, isBack: isBack)
+  }
+
   /// Makes a button with a text.
   ///
   /// - Parameters:
@@ -80,7 +95,7 @@ public struct NavigationBarButtonItem {
   ///   - action: The block to call when the button is tapped.
   /// - Returns: A button.
   public static func title(_ title: String, style: Style = .bordered, action: @escaping () -> Void) -> NavigationBarButtonItem {
-    NavigationBarButtonItem(content: .title(title), style: style, action: action, isBack: false)
+    NavigationBarButtonItem(content: .title(title), style: style, action: action, isBack: false, accessibilityLabel: title)
   }
 
   /// Makes a button with custom content.
@@ -88,15 +103,17 @@ public struct NavigationBarButtonItem {
   /// - Parameters:
   ///   - width: The content's width. The height is the one of a navigation bar button.
   ///   - style: The button's style.
+  ///   - accessibilityLabel: The name of the button for VoiceOver.
   ///   - content: The content for the button's state.
   ///   - action: The block to call when the button is tapped.
   /// - Returns: A button.
   public static func custom(width: CGFloat = Sizing.iOS.navigationBarButtonHeight,
                             style: Style = .borderless,
+                            accessibilityLabel: String? = nil,
                             @ComposeContentBuilder content: @escaping (ButtonState) -> ComposeContent,
                             action: @escaping () -> Void) -> NavigationBarButtonItem
   {
-    NavigationBarButtonItem(content: .custom(width: width, content), style: style, action: action, isBack: false)
+    NavigationBarButtonItem(content: .custom(width: width, content), style: style, action: action, isBack: false, accessibilityLabel: accessibilityLabel)
   }
 
   /// Makes a back button.
@@ -106,6 +123,6 @@ public struct NavigationBarButtonItem {
   ///   - action: The block to call when the button is tapped.
   /// - Returns: A button.
   static func back(_ title: String, action: @escaping () -> Void) -> NavigationBarButtonItem {
-    NavigationBarButtonItem(content: .title(title), style: .bordered, action: action, isBack: true)
+    NavigationBarButtonItem(content: .title(title), style: .bordered, action: action, isBack: true, accessibilityLabel: title)
   }
 }
