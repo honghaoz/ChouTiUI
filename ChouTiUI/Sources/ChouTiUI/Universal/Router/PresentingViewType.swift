@@ -54,7 +54,8 @@ public protocol PresentingViewType: View, RouterViewItemType {
 
   /// Dismisses the top presented item, removes its view, and sends it and the new top item their appearance events.
   ///
-  /// It can be called during a presentation, and from an item's appearance event.
+  /// It can be called during a presentation, and from an item's appearance event. The presentation of an item completes
+  /// before its dismissal does, unless an event of that presentation dismisses the item without animation.
   ///
   /// - Parameters:
   ///   - animated: Whether to animate the dismissal.

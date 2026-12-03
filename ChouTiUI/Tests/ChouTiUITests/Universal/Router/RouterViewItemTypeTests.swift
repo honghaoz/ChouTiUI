@@ -38,6 +38,19 @@ import XCTest
 @MainActor
 class RouterViewItemTypeTests: XCTestCase {
 
+  func test_viewAppearance() {
+    // given: all appearances
+    let all: [RouterViewItemAppearance] = [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
+
+    // then: each one tells what it is
+    expect(all.map(\.isAppearing)) == [true, false, false, false]
+    expect(all.map(\.isAppeared)) == [false, true, false, false]
+    expect(all.map(\.isDisappearing)) == [false, false, true, false]
+    expect(all.map(\.isDisappeared)) == [false, false, false, true]
+    expect(all.map(\.isAppearingOrAppeared)) == [true, true, false, false]
+    expect(all.map(\.isDisappearingOrDisappeared)) == [false, false, true, true]
+  }
+
   func test_updateViewAppearance() {
     // given: every current state, and the events that the item gets for each event that is sent to it
     let expectedEvents: [RouterViewItemAppearance: [RouterViewItemAppearance: [RouterViewItemAppearance]]] = [
