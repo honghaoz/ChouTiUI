@@ -528,7 +528,7 @@ open class Router {
     previousRouterStates.append(routerState)
     routerState = .present(item, presentingView)
 
-    let transition = beginPresentationTransition(.present, to: item)
+    let transition = beginPresentationTransition(.present, to: item, in: presentingView)
     presentingView.present(item, animated: animated, completion: { [weak self] in
       self?.endPresentationTransition(transition)
     })
@@ -617,7 +617,7 @@ open class Router {
     let dismissedChildRouter = presentedChildRouter
     routerState = lastRouterState
 
-    let transition = beginPresentationTransition(.dismiss, to: topItem)
+    let transition = beginPresentationTransition(.dismiss, to: topItem, in: presentingView)
     presentingView.dismiss(animated: animated) { [weak self] in
       // keep a dismissed child router until here, so it passes the disappear events to its root
       _ = dismissedChildRouter
@@ -716,7 +716,7 @@ open class Router {
     previousRouterStates.append(routerState)
     routerState = .childRouter(presentingView, childRouter)
 
-    let transition = beginPresentationTransition(.present, to: childHostingView)
+    let transition = beginPresentationTransition(.present, to: childHostingView, in: presentingView)
     presentingView.present(childHostingView, animated: animated, completion: { [weak self] in
       self?.endPresentationTransition(transition)
     })
@@ -773,8 +773,14 @@ open class Router {
   /// - Parameters:
   ///   - kind: The kind of the transition.
   ///   - arrivingItem: The item that the transition shows.
+  ///   - presentingView: The presenting view that runs the transition.
   /// - Returns: The transition.
-  private func beginPresentationTransition(_ kind: PresentationTransition.Kind, to arrivingItem: RouterViewItemType?) -> PresentationTransition {
+  private func beginPresentationTransition(_ kind: PresentationTransition.Kind,
+                                           to arrivingItem: RouterViewItemType?,
+                                           in presentingView: PresentingViewType) -> PresentationTransition
+  {
+    // a root view that is the presenting view itself appears with the hosting view, not with the transition
+    let arrivingItem = arrivingItem?.view === presentingView ? nil : arrivingItem
     let transition = PresentationTransition(kind: kind, arrivingItem: arrivingItem)
     latestPresentationTransition = transition
     pendingPresentationCount += 1
@@ -893,18 +899,14 @@ private final class PresentationTransition {
 
   let kind: Kind
 
+  /// The item that the transition shows, or `nil` if its appearance doesn't tell when the transition ends.
   private let arrivingItem: RouterViewItemType?
-
-  /// Whether the arriving item was already visible before the transition, such as a root view that is the presenting
-  /// view itself. Its appearance doesn't tell when the transition ends.
-  private let wasVisible: Bool
 
   init(kind: Kind, arrivingItem: RouterViewItemType?) {
     self.kind = kind
     self.arrivingItem = arrivingItem
-    self.wasVisible = arrivingItem?.viewAppearance.value == .viewDidAppear
   }
 
-  /// Whether the transition made its arriving item appear. The presenting view completes the transition after that.
-  var hasAppeared: Bool { !wasVisible && arrivingItem?.viewAppearance.value == .viewDidAppear }
+  /// Whether the item that the transition shows appeared. The presenting view completes the transition after that.
+  var hasAppeared: Bool { arrivingItem?.viewAppearance.value == .viewDidAppear }
 }

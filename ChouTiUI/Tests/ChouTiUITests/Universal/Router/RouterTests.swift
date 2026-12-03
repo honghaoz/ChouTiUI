@@ -1913,6 +1913,48 @@ class RouterTests: XCTestCase {
     factory.completePendingTransitions()
   }
 
+  func test_results_duringDismiss_presentingViewAsRoot_appears() {
+    for initialAppearance in [RouterViewItemAppearance.viewDidDisappear, .viewWillAppear] {
+      // given: a router that isn't visible yet, whose root view is a presenting view that is dismissing its only view
+      let clock = DebounceClock()
+      defer { clock.reset() }
+      let source = MockAppearanceSource(initialAppearance)
+      let factory = MockRouterViewFactory()
+      let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: source)
+      let root = factory.makePresentingView(rootItem: TestView())
+      router.start(rootView: root)
+      clock.advancePastDebounce()
+      router.present(TestView(), animated: false)
+      factory.completesImmediately = false
+      clock.advancePastDebounce()
+      expect(router.dismiss(animated: true)) == true
+      var assertionMessages: [String] = []
+      Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+        assertionMessages.append(message)
+      }
+      defer { Assert.resetTestAssertionFailureHandler() }
+
+      // when: the router becomes visible during the dismissal, then dismiss again
+      source.send(.viewWillAppear)
+      source.send(.viewDidAppear)
+      expect(root.viewAppearance.value) == .viewDidAppear
+      clock.advancePastDebounce()
+      let isAccepted = router.dismiss(animated: true)
+
+      // then: it is ignored without an assertion
+      expect(isAccepted) == false
+      expect(assertionMessages) == []
+
+      // when: the dismissal finishes
+      factory.completePendingTransitions()
+
+      // then: the router can present again
+      clock.advancePastDebounce()
+      expect(router.present(TestView(), animated: true)) == true
+      factory.completePendingTransitions()
+    }
+  }
+
   func test_results_childRouterDismiss_presentingViewAsRoot() {
     // given: a visible router with a child router, whose root view is a presenting view that is dismissing its only view
     let clock = DebounceClock()
