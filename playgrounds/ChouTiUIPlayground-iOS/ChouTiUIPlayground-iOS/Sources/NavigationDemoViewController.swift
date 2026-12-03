@@ -37,25 +37,40 @@ import ChouTiUI
 /// A view controller that pushes and pops pages with a `NavigationView`.
 class NavigationDemoViewController: UIViewController {
 
+  private let rootPage = DemoPage(title: "Root", color: .systemTeal)
+  private lazy var navigationView = NavigationView(rootItem: rootPage, bar: NavigationBar())
+
   override func viewDidLoad() {
     super.viewDidLoad()
 
-    let rootPage = DemoPage(title: "Root", color: .systemTeal)
-    let navigationView = NavigationView(rootItem: rootPage)
+    view.backgroundColor = .black
     rootPage.navigationView = navigationView
     view.addSubview(navigationView)
-    navigationView.makeFullSizeInSuperView()
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+
+    // below the round corners of the sheet
+    navigationView.frame = view.bounds.inset(by: UIEdgeInsets(top: 48, left: 0, bottom: 0, right: 0))
   }
 }
 
-private final class DemoPage: BaseView, NavigationViewItemType {
+private final class DemoPage: BaseView, NavigationBarItemType {
+
+  private(set) lazy var navigationBarContent = Binding<NavigationBarContent>(wrappedValue: NavigationBarContent(
+    title: title,
+    trailingItems: [.title("Push", action: { [weak self] in self?.push() })]
+  ))
 
   weak var navigationView: NavigationView?
 
+  private let title: String
   private let depth: Int
   private let stackView = UIStackView()
 
   init(title: String, color: UIColor, depth: Int = 0, navigationView: NavigationView? = nil) {
+    self.title = title
     self.depth = depth
     self.navigationView = navigationView
 

@@ -28,6 +28,8 @@
 //  IN THE SOFTWARE.
 //
 
+import ChouTi
+
 /// What a navigation bar shows for a page.
 public struct NavigationBarContent {
 
@@ -60,4 +62,11 @@ public struct NavigationBarContent {
     self.trailingItems = trailingItems
     self.hasShadow = hasShadow
   }
+}
+
+/// A page that provides the content of the navigation bar.
+public protocol NavigationBarItemType: NavigationViewItemType {
+
+  /// The content of the navigation bar. The bar updates when it changes.
+  var navigationBarContent: Binding<NavigationBarContent> { get }
 }

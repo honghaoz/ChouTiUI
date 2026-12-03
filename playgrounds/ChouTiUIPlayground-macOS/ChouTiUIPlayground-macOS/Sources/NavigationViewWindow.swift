@@ -40,17 +40,19 @@ class NavigationViewWindow: NSWindow {
   init() {
     super.init(
       contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
-      styleMask: [.titled, .closable, .miniaturizable, .resizable],
+      styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
       backing: .buffered,
       defer: false
     )
 
     title = "Navigation View"
+    titleVisibility = .hidden
+    titlebarAppearsTransparent = true
     isReleasedWhenClosed = false
     center()
 
     let rootPage = DemoPage(title: "Root", color: .systemTeal)
-    let navigationView = NavigationView(rootItem: rootPage)
+    let navigationView = NavigationView(rootItem: rootPage, bar: NavigationBar())
     rootPage.navigationView = navigationView
     contentView = navigationView
   }
@@ -60,14 +62,21 @@ class NavigationViewWindow: NSWindow {
   }
 }
 
-private final class DemoPage: BaseView, NavigationViewItemType {
+private final class DemoPage: BaseView, NavigationBarItemType {
+
+  private(set) lazy var navigationBarContent = Binding<NavigationBarContent>(wrappedValue: NavigationBarContent(
+    title: title,
+    trailingItems: [.title("Push", action: { [weak self] in self?.push() })]
+  ))
 
   weak var navigationView: NavigationView?
 
+  private let title: String
   private let depth: Int
   private let stackView = NSStackView()
 
   init(title: String, color: NSColor, depth: Int = 0, navigationView: NavigationView? = nil) {
+    self.title = title
     self.depth = depth
     self.navigationView = navigationView
 
