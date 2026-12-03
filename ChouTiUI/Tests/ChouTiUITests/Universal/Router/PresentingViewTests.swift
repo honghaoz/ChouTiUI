@@ -946,48 +946,6 @@ class PresentingViewTests: XCTestCase {
     expect(root.viewAppearance.value) == .viewDidAppear
   }
 
-  func test_router_fromViewDidAppear() {
-    // given: a router in a window, a page that presents another one once it appeared, and then dismisses itself
-    let clock = DebounceClock()
-    defer { clock.reset() }
-    let hostingView = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
-    let window = RouterTestWindow(view: hostingView)
-    defer { window.close() }
-    let router = Router(hostingView: hostingView, viewFactory: Factory(), appearanceSource: MockAppearanceSource(.viewDidAppear))
-    let root = TestView()
-    router.start(rootView: root)
-    let first = TestView()
-    let second = TestView()
-    var results: [Bool] = []
-    let firstObservation = first.viewAppearance.observe { appearance in
-      if appearance == .viewDidAppear {
-        clock.advancePastDebounce()
-        results.append(results.isEmpty ? router.present(second, animated: true) : router.dismiss(animated: true))
-      }
-    }
-    defer { firstObservation.cancel() }
-
-    // given: the other page dismisses itself once it appeared
-    let secondObservation = second.viewAppearance.observe { appearance in
-      if appearance == .viewDidAppear {
-        clock.advancePastDebounce()
-        results.append(router.dismiss(animated: true))
-      }
-    }
-    defer { secondObservation.cancel() }
-
-    // when: present the page
-    clock.advancePastDebounce()
-    router.present(first, animated: true)
-
-    // then: every call is accepted, and the root view is back in the hosting view
-    expect(hostingView.subviews).toEventually(beEqual(to: [root]), timeout: 5)
-    expect(results) == [true, true, true]
-    expect(root.viewAppearance.value) == .viewDidAppear
-    expect(first.viewAppearance.value) == .viewDidDisappear
-    expect(second.viewAppearance.value) == .viewDidDisappear
-  }
-
   // MARK: - Helpers
 
   private struct Factory: RouterViewFactory {
