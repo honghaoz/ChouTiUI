@@ -1,0 +1,129 @@
+//
+//  NavigationBar.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/3/26.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+#if canImport(AppKit)
+import AppKit
+#endif
+#if canImport(UIKit)
+import UIKit
+#endif
+
+import ChouTi
+import ComposeUI
+
+/// The navigation bar of a navigation view, in the iOS 6 style.
+public final class NavigationBar: BaseView {
+
+  /// The default height of a navigation bar.
+  public nonisolated static var defaultHeight: CGFloat { Sizing.navigationBarHeight }
+
+  /// The block to call when the back button is tapped.
+  var onBack: (() -> Void)?
+
+  private let background = ComposeView()
+  private let cornerRadius: CGFloat
+
+  private var content = NavigationBarContent()
+
+  /// The views that show the content now.
+  private var items: NavigationBarItemsView?
+
+  // MARK: - Init
+
+  /// Initialize a navigation bar.
+  ///
+  /// - Parameter cornerRadius: The radius of the top corners that the highlight along the top edge follows. Pass 0 for no
+  ///   highlight.
+  public init(cornerRadius: CGFloat = PresentingView.defaultCornerRadius) {
+    self.cornerRadius = cornerRadius
+
+    super.init(frame: .zero)
+
+    addSubview(background)
+    background.clippingBehavior = .never
+    updateBackground()
+  }
+
+  @available(*, unavailable)
+  public required init?(coder: NSCoder) {
+    fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
+  }
+
+  // MARK: - Content
+
+  /// Shows the content of a page.
+  ///
+  /// - Parameters:
+  ///   - content: The content.
+  ///   - backTitle: The title of the previous page, or `nil` for the first page.
+  func show(_ content: NavigationBarContent, backTitle: String?) {
+    let hadShadow = self.content.hasShadow
+    self.content = content
+
+    items?.removeFromSuperview()
+    let newItems = NavigationBarItemsView(content: content, backTitle: backTitle, onBack: { [weak self] in self?.onBack?() })
+    items = newItems
+    newItems.frame = bounds
+    addSubview(newItems)
+    newItems.layoutIfNeeded()
+
+    if hadShadow != content.hasShadow {
+      updateBackground()
+    }
+  }
+
+  /// Shows other content of the same page.
+  ///
+  /// - Parameter content: The content.
+  func update(_ content: NavigationBarContent) {
+    let hadShadow = self.content.hasShadow
+    self.content = content
+    items?.update(content)
+    if hadShadow != content.hasShadow {
+      updateBackground()
+    }
+  }
+
+  private func updateBackground() {
+    background.setContent { [cornerRadius, hasShadow = content.hasShadow] in
+      NavigationBarBackground.make(cornerRadius: cornerRadius, hasShadow: hasShadow)
+    }
+    background.setNeedsRefresh(animated: false)
+  }
+
+  // MARK: - Layout
+
+  override public func layoutSubviews() {
+    super.layoutSubviews()
+
+    background.frame = bounds
+    items?.frame = bounds
+  }
+}

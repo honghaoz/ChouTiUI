@@ -1,0 +1,146 @@
+//
+//  NavigationBarTests.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/3/26.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+import ComposeUI
+@testable import ChouTi
+
+import ChouTiTest
+import XCTest
+
+@testable import ChouTiUI
+
+@MainActor
+class NavigationBarTests: XCTestCase {
+
+  func test_defaults() {
+    // then: the height follows the platform
+    expect(NavigationBar.defaultHeight) == Sizing.navigationBarHeight
+  }
+
+  func test_show() throws {
+    // given: a bar
+    let (bar, window) = makeBar()
+    defer { window.close() }
+
+    // when: show content
+    bar.show(NavigationBarContent(title: "Home", trailingItems: [.title("Edit", action: {})]), backTitle: nil)
+
+    // then: it has one view with the content
+    let items = try itemsViews(in: bar).first.unwrap()
+    expect(itemsViews(in: bar).count) == 1
+    expect(items.frame) == bar.bounds
+
+    // when: show other content
+    bar.show(NavigationBarContent(title: "Settings", hasShadow: false), backTitle: "Home")
+
+    // then: only the new one is left
+    expect(itemsViews(in: bar).count) == 1
+    expect(itemsViews(in: bar).first) !== items
+  }
+
+  func test_update() throws {
+    // given: a bar that shows a pushed page
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    bar.show(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]), backTitle: "Home")
+    let items = try itemsViews(in: bar).first.unwrap()
+    let (title, leading, trailing) = (items.subviews[0], items.subviews[1], items.subviews[2])
+    let titleWidth = title.frame.width
+
+    // when: update the content
+    let content = NavigationBarContent(title: "More settings", leadingItems: [.title("A", action: {})], trailingItems: [.title("B", action: {})], hasShadow: false)
+    bar.update(content)
+
+    // then: the same view shows it
+    expect(itemsViews(in: bar).map { $0 === items }) == [true]
+    expect(title.frame.width > titleWidth) == true
+    expect(leading.frame.size) == content.leadingItems[0].size
+    expect(trailing.frame.size) == content.trailingItems[0].size
+
+    // when: update it again
+    bar.update(NavigationBarContent(title: "Settings"))
+
+    // then: the back button is there again
+    expect(title.frame.width) == titleWidth
+    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size
+    expect(trailing.isHidden) == true
+  }
+
+  #if canImport(AppKit)
+  func test_back() throws {
+    // given: a bar that shows a pushed page
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    var backCount = 0
+    bar.onBack = { backCount += 1 }
+    bar.show(NavigationBarContent(title: "Settings"), backTitle: "Home")
+
+    // when: press the back button
+    func views(of view: View) -> [View] {
+      [view] + view.subviews.flatMap { views(of: $0) }
+    }
+    let button = try views(of: bar).compactMap { $0 as? ButtonView }.first.unwrap()
+    _ = button.accessibilityPerformPress()
+
+    // then: the block is called
+    expect(backCount) == 1
+  }
+  #endif
+
+  func test_layout() throws {
+    // given: a bar that shows content
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    bar.show(NavigationBarContent(title: "Home"), backTitle: nil)
+
+    // when: its size changes
+    bar.frame = CGRect(x: 0, y: 0, width: 200, height: 60)
+    bar.layoutIfNeeded()
+
+    // then: everything fills it
+    expect(try itemsViews(in: bar).first.unwrap().frame) == bar.bounds
+    expect(bar.subviews.first?.frame) == bar.bounds
+  }
+
+  // MARK: - Helpers
+
+  private func makeBar() -> (bar: NavigationBar, window: RouterTestWindow) {
+    let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    let window = RouterTestWindow(view: container)
+    let bar = NavigationBar(cornerRadius: 10)
+    bar.frame = CGRect(x: 0, y: 0, width: 320, height: NavigationBar.defaultHeight)
+    container.addSubview(bar)
+    return (bar, window)
+  }
+
+  private func itemsViews(in bar: NavigationBar) -> [NavigationBarItemsView] {
+    bar.subviews.compactMap { $0 as? NavigationBarItemsView }
+  }
+}
