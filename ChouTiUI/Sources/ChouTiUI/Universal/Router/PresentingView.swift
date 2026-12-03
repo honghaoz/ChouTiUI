@@ -163,11 +163,16 @@ public final class PresentingView: BaseView, PresentingViewType {
 
     appearanceCoordinator.begin(from: leavingItem, to: arrivingItem)
 
+    // an observer can begin another transition, which can end this one
+    guard page.hasSlide(key: slideKey) else {
+      return
+    }
+
     let hostView = page.hostView
     guard animated, hostView.window != nil else {
       hostView.frame = frame(of: page)
       // earlier slides would keep moving the page
-      page.endAllSlides()
+      page.endSlides(through: slideKey)
       return
     }
 
@@ -314,6 +319,14 @@ private final class PresentedPage {
     slides.append((key, end))
   }
 
+  /// Whether a slide hasn't ended.
+  ///
+  /// - Parameter key: The key of the slide's animation.
+  /// - Returns: Whether the slide hasn't ended.
+  func hasSlide(key: String) -> Bool {
+    slides.contains { $0.key == key }
+  }
+
   /// Ends a slide, if it hasn't ended.
   ///
   /// - Parameter key: The key of the slide's animation.
@@ -324,14 +337,15 @@ private final class PresentedPage {
     slides.remove(at: index).end()
   }
 
-  /// Ends all slides in the order that they began, and removes their animations.
-  func endAllSlides() {
-    let slides = slides
-    self.slides = []
-    for slide in slides {
+  /// Ends a slide and the slides that began before it, in the order that they began, and removes their animations.
+  ///
+  /// The block of a slide can begin another slide, which isn't ended, or end more slides, which continues the order.
+  ///
+  /// - Parameter key: The key of the slide's animation.
+  func endSlides(through key: String) {
+    while hasSlide(key: key) {
+      let slide = slides.removeFirst()
       hostView.unsafeLayer.removeAnimation(forKey: slide.key)
-    }
-    for slide in slides {
       slide.end()
     }
   }
