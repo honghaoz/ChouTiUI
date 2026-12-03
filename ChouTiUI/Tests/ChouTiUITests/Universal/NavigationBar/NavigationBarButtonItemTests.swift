@@ -1,0 +1,170 @@
+//
+//  NavigationBarButtonItemTests.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/3/26.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+import ComposeUI
+@testable import ChouTi
+
+import ChouTiTest
+import XCTest
+
+@testable import ChouTiUI
+
+@MainActor
+class NavigationBarButtonItemTests: XCTestCase {
+
+  // MARK: - Items
+
+  func test_title() {
+    // given: a button with a text
+    var tapCount = 0
+    let item = NavigationBarButtonItem.title("Done", action: { tapCount += 1 })
+
+    // then: it has a border, and isn't a back button
+    expect(item.style) == .bordered
+    expect(item.isBack) == false
+
+    // when: call its action
+    item.action()
+
+    // then: the block is called
+    expect(tapCount) == 1
+  }
+
+  func test_custom() {
+    // given: a button with custom content
+    let item = NavigationBarButtonItem.custom(width: 50, content: { _ in SpacerNode() }, action: {})
+
+    // then: it has no border
+    expect(item.style) == .borderless
+    expect(item.isBack) == false
+    expect(item.size) == CGSize(width: 50, height: Sizing.iOS.navigationBarButtonHeight)
+  }
+
+  func test_back() {
+    // given: a back button
+    let item = NavigationBarButtonItem.back("Home", action: {})
+
+    // then: it has the shape of a back button
+    expect(item.isBack) == true
+    expect(item.style) == .bordered
+  }
+
+  // MARK: - Size
+
+  func test_size() {
+    // given: buttons with a short and a long text
+    let short = NavigationBarButtonItem.title("A", action: {})
+    let shortest = NavigationBarButtonItem.title("Back", action: {})
+    let long = NavigationBarButtonItem.title("A long title", action: {})
+
+    // then: a short one is as wide as the default back button
+    expect(short.size) == shortest.size
+    expect(long.size.width > shortest.size.width) == true
+    expect(long.size.height) == Sizing.iOS.navigationBarButtonHeight
+
+    // then: a back button has space for its arrow
+    expect(NavigationBarButtonItem.back("Back", action: {}).size.width) == shortest.size.width + 7
+  }
+
+  // MARK: - Content
+
+  func test_content() throws {
+    for item in [NavigationBarButtonItem.title("Done", action: {}), .back("Home", action: {})] {
+      for state in [ButtonState.normal, .pressed] {
+        // given: a view that shows the button's content
+        let view = ComposeView { item.makeContent(state: state) }
+        let window = RouterTestWindow(view: view)
+        defer { window.close() }
+
+        // when: it renders
+        view.refresh(animated: false)
+
+        // then: it has a background in the button's shape, and a border of the button's size
+        let layers = allLayers(of: view)
+        expect(layers.contains { $0.shape != nil }) == true
+        let border = try layers.compactMap { $0 as? BorderLayer }.first.unwrap()
+        expect(border.bounds.size) == item.size
+      }
+    }
+  }
+
+  func test_content_borderless() {
+    // given: a view that shows a button without a border
+    var states: [ButtonState] = []
+    let item = NavigationBarButtonItem.custom(
+      width: 40,
+      content: { state in
+        _ = states.append(state)
+        ColorNode(.red)
+      },
+      action: {}
+    )
+    let view = ComposeView { item.makeContent(state: .pressed) }
+    view.frame = CGRect(origin: .zero, size: item.size)
+
+    // when: it renders
+    view.refresh(animated: false)
+
+    // then: it shows only the content, for the state
+    expect(states.contains(.pressed)) == true
+    expect(allLayers(of: view).contains { $0 is BorderLayer }) == false
+  }
+
+  func test_node() {
+    // given: a view that shows the button
+    let item = NavigationBarButtonItem.title("Done", action: {})
+    let view = ComposeView { item.makeNode() }
+    view.frame = CGRect(x: 0, y: 0, width: 200, height: 50)
+
+    // when: it renders
+    view.refresh(animated: false)
+
+    // then: it has a button of the button's size
+    let buttons = allSubviews(of: view).compactMap { $0 as? ButtonView }
+    expect(buttons.map(\.frame.size)) == [item.size]
+  }
+
+  // MARK: - Helpers
+
+  /// The layers of a view and its subviews, whether the subviews' layers are in the view's layer or not.
+  private func allLayers(of view: View) -> [CALayer] {
+    func layers(in layer: CALayer) -> [CALayer] {
+      [layer] + (layer.sublayers ?? []).flatMap { layers(in: $0) }
+    }
+    return ([view] + allSubviews(of: view)).flatMap { view -> [CALayer] in
+      let layer: CALayer? = view.layer
+      return layer.map { layers(in: $0) } ?? []
+    }
+  }
+
+  private func allSubviews(of view: View) -> [View] {
+    view.subviews + view.subviews.flatMap { allSubviews(of: $0) }
+  }
+}
