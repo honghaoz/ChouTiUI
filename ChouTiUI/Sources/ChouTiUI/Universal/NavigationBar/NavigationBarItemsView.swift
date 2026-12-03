@@ -318,27 +318,8 @@ final class NavigationBarItemsView: BaseView {
   ///   - delay: The delay of the fade.
   ///   - duration: The duration of the fade.
   private func animate(_ view: View, from x: CGFloat, delay: TimeInterval, duration: TimeInterval) {
-    let offset = x - view.frame.minX
-    view.unsafeLayer.animate(
-      keyPath: "position",
-      timing: Constants.moveTiming,
-      from: { _ in CGPoint(x: offset, y: 0) },
-      to: { _ in .zero },
-      model: { $0.position },
-      updateAnimation: {
-        $0.isAdditive = true
-        $0.beginTime = Constants.beginTime
-      }
-    )
-
-    // the delay is a part of the fade, since an animation with a delay can't begin with the page
-    let fade = CAKeyframeAnimation(keyPath: "opacity")
-    fade.values = [0, 0, 1]
-    fade.keyTimes = [0, NSNumber(value: delay / (delay + duration)), 1]
-    fade.timingFunctions = [.linear, .easeOut].map { CAMediaTimingFunction(name: $0) }
-    fade.duration = delay + duration
-    fade.beginTime = Constants.beginTime
-    view.unsafeLayer.add(fade, forKey: "opacity")
+    PageTransition.slide(view.unsafeLayer, from: CGPoint(x: x - view.frame.minX, y: 0))
+    PageTransition.fade(view.unsafeLayer, from: 0, to: 1, delay: delay, duration: duration, curve: .easeOut)
   }
 
   /// Moves a view away, and fades it out.
@@ -349,28 +330,10 @@ final class NavigationBarItemsView: BaseView {
   ///   - duration: The duration of the fade.
   private func animate(_ view: View, to x: CGFloat, duration: TimeInterval) {
     let offset = x - view.frame.minX
+    view.frame.origin.x = x
     pendingAnimationCount += 1
-    view.unsafeLayer.animate(
-      keyPath: "position",
-      timing: Constants.moveTiming,
-      from: { _ in CGPoint(x: -offset, y: 0) },
-      to: { _ in .zero },
-      model: { CGPoint(x: $0.position.x + offset, y: $0.position.y) },
-      updateAnimation: { [weak self] in
-        $0.isAdditive = true
-        $0.beginTime = Constants.beginTime
-        $0.delegate = AnimationDelegate(animationDidStop: { _, _ in
-          self?.animationDidEnd()
-        })
-      }
-    )
-    view.unsafeLayer.animate(
-      keyPath: "opacity",
-      timing: AnimationTiming(timing: .timingFunction(duration, CAMediaTimingFunction(name: .easeOut))),
-      from: { ($0.presentation() ?? $0).opacity }, // it may still be fading in
-      to: { _ in Float(0) },
-      updateAnimation: { $0.beginTime = Constants.beginTime }
-    )
+    PageTransition.slide(view.unsafeLayer, from: CGPoint(x: -offset, y: 0), end: { [weak self] in self?.animationDidEnd() })
+    PageTransition.fade(view.unsafeLayer, to: 0, duration: duration, curve: .easeOut)
   }
 
   private func animationDidEnd() {
@@ -389,11 +352,6 @@ final class NavigationBarItemsView: BaseView {
     static let titlePadding: CGFloat = 8
     static let shortBackTitle = "Back"
     static let fadeDuration: TimeInterval = 0.3
-    static let moveTiming = ViewSlides.timing
-
-    /// Begins once it's on screen, as the slide of the page does, so the bar and a page that is slow to lay out stay
-    /// together.
-    static let beginTime: CFTimeInterval = 0
 
     #if os(macOS)
     /// The height of the window's title bar, which the bar covers too.

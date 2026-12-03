@@ -106,10 +106,9 @@ class PageHostViewTests: XCTestCase {
 
     // then: it fades out for as long as a slide
     expect(layer.shadowOpacity) == 0
-    let animation = try (layer.animation(forKey: "shadowOpacity") as? CABasicAnimation).unwrap()
-    expect(animation.fromValue as? Float) == 0.3
-    expect(animation.toValue as? Float) == 0
-    expect(animation.duration) == ViewSlides.duration
+    let animation = try (layer.animation(forKey: "shadowOpacity") as? CAKeyframeAnimation).unwrap()
+    expect(animation.values as? [Float]) == [0.3, 0.3, 0]
+    expect(animation.duration) == PageTransition.slideDuration
 
     // when: show the shadow without animation
     hostView.setShadowVisible(true, animated: false)

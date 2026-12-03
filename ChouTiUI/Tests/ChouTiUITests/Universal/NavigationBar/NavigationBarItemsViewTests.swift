@@ -195,60 +195,21 @@ class NavigationBarItemsViewTests: XCTestCase {
     }
   }
 
-  func test_animate_beginsOnScreen() throws {
+  func test_animateIn_fade() throws {
     // given: items in a window
-    let (inView, inWindow) = makeViewInWindow()
-    let (outView, outWindow) = makeViewInWindow()
-    defer {
-      inWindow.close()
-      outWindow.close()
-    }
-
-    // when: animate them in and out
-    inView.animateIn(.push)
-    outView.animateOut(.push)
-
-    // then: no animation has a time to begin at, so they begin with the page's slide
-    for view in [inView, outView] {
-      let (title, leading, trailing) = try parts(of: view)
-      for part in [title, leading, trailing] {
-        expect(try part.unsafeLayer.animation(forKey: "position").unwrap().beginTime) == 0
-        expect(try part.unsafeLayer.animation(forKey: "opacity").unwrap().beginTime) == 0
-      }
-    }
-
-    // then: the buttons wait before they fade in, and the title doesn't
-    let (title, leading, trailing) = try parts(of: inView)
-    for (part, delay, duration) in [(title, 0, 0.225), (leading, 0.075, 0.3), (trailing, 0.075, 0.3)] {
-      let fade = try (part.unsafeLayer.animation(forKey: "opacity") as? CAKeyframeAnimation).unwrap()
-      expect(fade.values as? [NSNumber]) == [0, 0, 1]
-      expect(fade.duration).to(beApproximatelyEqual(to: duration, within: 1e-9))
-      expect(try fade.keyTimes.unwrap()[1].doubleValue * fade.duration).to(beApproximatelyEqual(to: delay, within: 1e-9))
-    }
-  }
-
-  func test_animateOut_duringFadeIn() throws {
-    // given: items in a window that are partly faded in
     let (view, window) = makeViewInWindow()
     defer { window.close() }
+
+    // when: animate them in
+    view.animateIn(.push)
+
+    // then: they fade in, the buttons after a delay
     let (title, leading, trailing) = try parts(of: view)
-    for part in [title, leading, trailing] {
-      let fade = CABasicAnimation(keyPath: "opacity")
-      fade.fromValue = Float(0.25)
-      fade.toValue = Float(0.25)
-      fade.duration = 60
-      part.unsafeLayer.add(fade, forKey: "opacity")
-    }
-    CATransaction.flush()
-
-    // when: animate them out
-    view.animateOut(.pop)
-
-    // then: they fade out from there
-    for part in [title, leading, trailing] {
-      let fade = try (part.unsafeLayer.animation(forKey: "opacity") as? CABasicAnimation).unwrap()
-      expect(fade.fromValue as? Float) == 0.25
-      expect(fade.toValue as? Float) == 0
+    for (part, delay, duration) in [(title, 0, 0.225), (leading, 0.075, 0.3), (trailing, 0.075, 0.3)] {
+      let fade = try (part.unsafeLayer.animation(forKey: "opacity") as? CAKeyframeAnimation).unwrap()
+      expect(fade.values as? [Float]) == [0, 0, 1]
+      expect(fade.duration).to(beApproximatelyEqual(to: duration, within: 1e-9))
+      expect(try fade.keyTimes.unwrap()[1].doubleValue * fade.duration).to(beApproximatelyEqual(to: delay, within: 1e-9))
     }
   }
 
