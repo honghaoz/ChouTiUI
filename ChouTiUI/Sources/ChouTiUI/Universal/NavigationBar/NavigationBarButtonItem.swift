@@ -78,6 +78,14 @@ public struct NavigationBarButtonItem {
   /// The size of the button.
   let size: CGSize
 
+  /// Initialize a button.
+  ///
+  /// - Parameters:
+  ///   - content: The button's content.
+  ///   - style: The button's style.
+  ///   - action: The block to call when the button is tapped.
+  ///   - isBack: Whether the button has the shape of a back button. A back button is wider, so its arrow has space.
+  ///   - accessibilityLabel: The name of the button for VoiceOver.
   private init(content: Content, style: Style, action: @escaping () -> Void, isBack: Bool, accessibilityLabel: String?) {
     self.content = content
     self.style = style
