@@ -86,10 +86,15 @@ extension NavigationBarButtonItem {
 
   // MARK: - Private
 
+  /// The shape of the button.
   private var shape: any Shape {
     isBack ? NavigationBackButtonShape() : Rectangle(cornerRadius: Sizing.iOS.navigationBarButtonCornerRadius)
   }
 
+  /// Makes the title or the custom content, moved away from the arrow of a back button.
+  ///
+  /// - Parameter state: The button's state.
+  /// - Returns: The node.
   private func makeLabel(state: ButtonState) -> some ComposeNode {
     HStack {
       if isBack {
@@ -103,6 +108,7 @@ extension NavigationBarButtonItem {
             .textColor(NavigationBarStyle.titleColor)
             .textShadow(Themed(NavigationBarStyle.titleShadow(opacity: state == .pressed ? 0.5 : 1)))
             .fixedSize()
+            .offset(y: -NavigationBarStyle.titleOffset)
         case .custom(_, let content):
           content(state)
         }
@@ -111,6 +117,10 @@ extension NavigationBarButtonItem {
     }
   }
 
+  /// Makes the background with its border, and the light line below it.
+  ///
+  /// - Parameter isPressed: Whether the button is pressed.
+  /// - Returns: The node.
   private func makeBackground(isPressed: Bool) -> some ComposeNode {
     let shape = shape
     return UnifiedColorNode(LinearGradientColor([.whiteBlue(isPressed ? 0.7 : 0.95), .whiteBlue(0.83)]))
@@ -136,6 +146,10 @@ extension NavigationBarButtonItem {
       )
   }
 
+  /// Makes the shadows inside the button, which make it look pushed into the bar.
+  ///
+  /// - Parameter isPressed: Whether the button is pressed.
+  /// - Returns: The content.
   @ComposeContentBuilder
   private func makeInnerShadows(isPressed: Bool) -> ComposeContent {
     let shape = shape
@@ -158,6 +172,10 @@ extension NavigationBarButtonItem {
     #endif
   }
 
+  /// The width of a title, rounded up to whole pixels.
+  ///
+  /// - Parameter title: The title.
+  /// - Returns: The width.
   private static func width(of title: String) -> CGFloat {
     title.size(withAttributes: [.font: NavigationBarStyle.buttonFont]).width.ceil(nearest: .pixel)
   }
@@ -183,6 +201,10 @@ extension NavigationBarButtonItem {
     static let borderColor = LinearGradientColor([gray(0.4), gray(0.6)])
     #endif
 
+    /// Makes a gray.
+    ///
+    /// - Parameter white: The brightness.
+    /// - Returns: The gray.
     static func gray(_ white: CGFloat) -> Color {
       Color(hue: 0, saturation: 0, brightness: white, alpha: 1)
     }

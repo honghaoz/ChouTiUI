@@ -56,6 +56,15 @@ enum NavigationBarStyle {
     #endif
   }()
 
+  /// How far the titles are moved up from the center, so they are where the legacy bar draws them.
+  static let titleOffset: CGFloat = {
+    #if os(iOS)
+    return .pixel
+    #else
+    return 0
+    #endif
+  }()
+
   /// The shadow under the titles, which makes them look engraved.
   ///
   /// - Parameter opacity: The opacity of the shadow.
@@ -72,6 +81,10 @@ enum NavigationBarStyle {
     return shadow
   }
 
+  /// Makes the font of the titles.
+  ///
+  /// - Parameter size: The font's size.
+  /// - Returns: The font.
   private static func font(size: CGFloat) -> Font {
     Font(name: "HelveticaNeue-Bold", size: size) ?? .boldSystemFont(ofSize: size)
   }
