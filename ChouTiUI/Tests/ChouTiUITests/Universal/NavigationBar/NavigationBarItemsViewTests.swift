@@ -116,6 +116,53 @@ class NavigationBarItemsViewTests: XCTestCase {
     expect(try textAlignment(in: beforeTrailing.title)) == .left
   }
 
+  func test_layout_resize() throws {
+    // given: the items of a pushed page with a button on the right side
+    let view = makeView(NavigationBarContent(title: "Settings", trailingItems: [.title("Edit", action: {})]), backTitle: "Home")
+    let (_, leading, trailing) = try parts(of: view)
+    let trailingX = trailing.frame.minX
+    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size
+
+    // when: the view gets too narrow for both buttons
+    view.frame.size.width = 100
+    view.layoutIfNeeded()
+
+    // then: the back button is short, and pushes the other one out
+    expect(leading.frame.size) == NavigationBarButtonItem.back("Back", action: {}).size
+    expect(trailing.frame.minX) == leading.frame.maxX
+    expect(trailing.frame.maxX > 100) == true
+
+    // when: the view gets wide again
+    view.frame.size.width = 320
+    view.layoutIfNeeded()
+
+    // then: the buttons are as before
+    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size
+    expect(trailing.frame.minX) == trailingX
+  }
+
+  #if os(iOS)
+  func test_layout_safeArea() throws {
+    // given: items in a view controller with a safe area on the left and on the right
+    let viewController = UIViewController()
+    viewController.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 30, bottom: 0, right: 40)
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    window.rootViewController = viewController
+    window.isHidden = false
+    defer { window.isHidden = true }
+    let view = makeView(NavigationBarContent(title: "Settings", trailingItems: [.title("Edit", action: {})]), backTitle: "Home")
+    viewController.view.addSubview(view)
+    viewController.view.layoutIfNeeded()
+
+    // then: the buttons stay out of it
+    expect(view.safeAreaInsets.left) == 30
+    expect(view.safeAreaInsets.right) == 40
+    let (_, leading, trailing) = try parts(of: view)
+    expect(leading.frame.minX) == 30 + Sizing.iOS.navigationBarButtonEdgeInsets
+    expect(trailing.frame.maxX) == 320 - 40 - Sizing.iOS.navigationBarButtonEdgeInsets
+  }
+  #endif
+
   func test_layout_zeroWidth() throws {
     // given: a view without a size
     let view = NavigationBarItemsView(content: NavigationBarContent(title: "Home"), backTitle: nil, onBack: {})

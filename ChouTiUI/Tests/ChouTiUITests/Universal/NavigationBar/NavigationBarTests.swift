@@ -93,6 +93,32 @@ class NavigationBarTests: XCTestCase {
     expect(trailing.isHidden) == true
   }
 
+  func test_shadow() throws {
+    // given: a bar that shows content with a shadow
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    bar.show(NavigationBarContent(title: "Home"), backTitle: nil)
+    let layerCount = try backgroundLayerCount(of: bar)
+
+    // when: show content without a shadow
+    bar.show(NavigationBarContent(title: "Settings", hasShadow: false), backTitle: "Home")
+
+    // then: the shadow is gone
+    expect(try backgroundLayerCount(of: bar)) == layerCount - 1
+
+    // when: update it to content with a shadow
+    bar.update(NavigationBarContent(title: "Settings"))
+
+    // then: the shadow is back
+    expect(try backgroundLayerCount(of: bar)) == layerCount
+
+    // when: update it to content without a shadow
+    bar.update(NavigationBarContent(title: "Settings", hasShadow: false))
+
+    // then: the shadow is gone
+    expect(try backgroundLayerCount(of: bar)) == layerCount - 1
+  }
+
   #if canImport(AppKit)
   func test_back() throws {
     // given: a bar that shows a pushed page
@@ -142,5 +168,19 @@ class NavigationBarTests: XCTestCase {
 
   private func itemsViews(in bar: NavigationBar) -> [NavigationBarItemsView] {
     bar.subviews.compactMap { $0 as? NavigationBarItemsView }
+  }
+
+  /// The number of the layers in a bar's background.
+  ///
+  /// - Parameter bar: The bar.
+  /// - Returns: The number.
+  private func backgroundLayerCount(of bar: NavigationBar) throws -> Int {
+    func count(_ layer: CALayer) -> Int {
+      (layer.sublayers ?? []).reduce(1) { $0 + count($1) }
+    }
+    let background = try (bar.subviews.first as? ComposeView).unwrap()
+    background.refresh(animated: false)
+    CATransaction.flush() // AppKit puts the views' layers in place
+    return count(background.unsafeLayer)
   }
 }
