@@ -881,6 +881,71 @@ class PresentingViewTests: XCTestCase {
     expect(pageRecorder.events) == [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
   }
 
+  func test_router_dismissWhilePresenting() {
+    // given: a router in a window that is presenting a page
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let hostingView = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    let window = RouterTestWindow(view: hostingView)
+    defer { window.close() }
+    let router = Router(hostingView: hostingView, viewFactory: Factory(), appearanceSource: MockAppearanceSource(.viewDidAppear))
+    let root = TestView()
+    router.start(rootView: root)
+    let rootRecorder = AppearanceRecorder(root)
+    let page = TestView()
+    let pageRecorder = AppearanceRecorder(page)
+    clock.advancePastDebounce()
+    router.present(page, animated: true)
+
+    // when: dismiss it before it's in place
+    clock.advancePastDebounce()
+    expect(router.dismiss(animated: true)) == true
+
+    // then: the root view is back in the hosting view, and the page never appeared
+    expect(hostingView.subviews).toEventually(beEqual(to: [root]))
+    expect(root.frame) == hostingView.bounds
+    expect(page.superview) == nil
+    expect(pageRecorder.events) == [.viewWillAppear, .viewWillDisappear, .viewDidDisappear]
+    expect(rootRecorder.events) == [.viewWillDisappear, .viewWillAppear, .viewDidAppear]
+  }
+
+  func test_router_presentWhileDismissing() {
+    // given: a router in a window that is dismissing a page
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let hostingView = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    let window = RouterTestWindow(view: hostingView)
+    defer { window.close() }
+    let router = Router(hostingView: hostingView, viewFactory: Factory(), appearanceSource: MockAppearanceSource(.viewDidAppear))
+    let root = TestView()
+    router.start(rootView: root)
+    clock.advancePastDebounce()
+    router.present(TestView(), animated: false)
+    let presentingView = hostingView.subviews.first
+    clock.advancePastDebounce()
+    router.dismiss(animated: true)
+
+    // when: present another page
+    let page = TestView()
+    let pageRecorder = AppearanceRecorder(page)
+    clock.advancePastDebounce()
+    expect(router.present(page, animated: true)) == true
+
+    // then: the same presenting view shows it
+    expect(pageRecorder.events).toEventually(beEqual(to: [.viewWillAppear, .viewDidAppear]))
+    expect(hostingView.subviews) == [presentingView].compactMap { $0 }
+    expect(page.isDescendant(of: hostingView)) == true
+    expect(root.superview) == nil
+
+    // when: dismiss it
+    clock.advancePastDebounce()
+    router.dismiss(animated: false)
+
+    // then: the root view is back in the hosting view
+    expect(hostingView.subviews) == [root]
+    expect(root.viewAppearance.value) == .viewDidAppear
+  }
+
   // MARK: - Helpers
 
   private struct Factory: RouterViewFactory {
