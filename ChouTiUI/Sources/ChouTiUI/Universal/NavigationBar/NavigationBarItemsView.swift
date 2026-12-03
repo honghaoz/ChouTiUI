@@ -36,7 +36,7 @@ import UIKit
 #endif
 
 import ChouTi
-import ComposeUI
+@_spi(Private) import ComposeUI
 
 /// The title and the buttons of one page on a navigation bar.
 final class NavigationBarItemsView: BaseView {
@@ -54,6 +54,9 @@ final class NavigationBarItemsView: BaseView {
 
   /// Whether the back button in the leading view is short, or `nil` before the first layout.
   private var usesShortBackTitle: Bool?
+
+  /// The number of animations that haven't ended.
+  private var pendingAnimationCount = 0
 
   // MARK: - Init
 
@@ -247,13 +250,133 @@ final class NavigationBarItemsView: BaseView {
     #endif
   }
 
+  // MARK: - Animation
+
+  /// Animates the title and the buttons to their places.
+  ///
+  /// - Parameter transition: The transition.
+  func animateIn(_ transition: NavigationBar.Transition) {
+    let isPush = transition == .push
+    let delay = Constants.fadeDuration * 0.25
+    let duration = Constants.fadeDuration * 0.75
+    animate(titleView, from: isPush ? bounds.width : titleBesideBackX, delay: 0, duration: duration)
+    animate(leadingView, from: isPush ? centeredX(leadingView) : outsideLeftX(leadingView), delay: delay, duration: duration)
+    animate(trailingView, from: isPush ? outsideRightX(trailingView) : centeredX(trailingView), delay: delay, duration: duration)
+  }
+
+  /// Animates the title and the buttons away, and removes this view.
+  ///
+  /// - Parameter transition: The transition.
+  func animateOut(_ transition: NavigationBar.Transition) {
+    let isPush = transition == .push
+    let duration = Constants.fadeDuration * 0.75
+    let title = titleView.frame
+    animate(titleView, to: isPush ? titleBesideBackX : bounds.width + (bounds.width - title.width) / 2, duration: duration)
+    animate(leadingView, to: isPush ? outsideLeftX(leadingView) : centeredX(leadingView) - leadingView.frame.minX, duration: duration)
+    animate(trailingView, to: isPush ? centeredX(trailingView) : outsideRightX(trailingView), duration: Constants.fadeDuration * 0.5)
+    #if canImport(UIKit)
+    isUserInteractionEnabled = false
+    #endif
+  }
+
+  private var titleBesideBackX: CGFloat { Constants.edgeInset + Constants.titlePadding }
+
+  /// The left edge of a view in the center of the bar.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The left edge.
+  private func centeredX(_ view: View) -> CGFloat {
+    (bounds.width - view.frame.width) / 2
+  }
+
+  /// The left edge of a view that is out of the bar on the left side.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The left edge.
+  private func outsideLeftX(_ view: View) -> CGFloat {
+    -view.frame.width - view.frame.minX
+  }
+
+  /// The left edge of a view that is out of the bar on the right side.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The left edge.
+  private func outsideRightX(_ view: View) -> CGFloat {
+    bounds.width + (bounds.width - view.frame.maxX)
+  }
+
+  /// Moves a view to where it is, and fades it in.
+  ///
+  /// - Parameters:
+  ///   - view: The view.
+  ///   - x: The left edge to start from.
+  ///   - delay: The delay of the fade.
+  ///   - duration: The duration of the fade.
+  private func animate(_ view: View, from x: CGFloat, delay: TimeInterval, duration: TimeInterval) {
+    let offset = x - view.frame.minX
+    view.unsafeLayer.animate(
+      keyPath: "position",
+      timing: Constants.moveTiming,
+      from: { _ in CGPoint(x: offset, y: 0) },
+      to: { _ in .zero },
+      model: { $0.position },
+      updateAnimation: { $0.isAdditive = true }
+    )
+    view.unsafeLayer.animate(
+      keyPath: "opacity",
+      timing: AnimationTiming(timing: .timingFunction(duration, CAMediaTimingFunction(name: .easeOut)), delay: delay),
+      from: { _ in Float(0) },
+      to: { _ in Float(1) }
+    )
+  }
+
+  /// Moves a view away, and fades it out.
+  ///
+  /// - Parameters:
+  ///   - view: The view.
+  ///   - x: The left edge to end at.
+  ///   - duration: The duration of the fade.
+  private func animate(_ view: View, to x: CGFloat, duration: TimeInterval) {
+    let offset = x - view.frame.minX
+    pendingAnimationCount += 1
+    view.unsafeLayer.animate(
+      keyPath: "position",
+      timing: Constants.moveTiming,
+      from: { _ in CGPoint(x: -offset, y: 0) },
+      to: { _ in .zero },
+      model: { CGPoint(x: $0.position.x + offset, y: $0.position.y) },
+      updateAnimation: { [weak self] in
+        $0.isAdditive = true
+        $0.delegate = AnimationDelegate(animationDidStop: { _, _ in
+          self?.animationDidEnd()
+        })
+      }
+    )
+    view.unsafeLayer.animate(
+      keyPath: "opacity",
+      timing: AnimationTiming(timing: .timingFunction(duration, CAMediaTimingFunction(name: .easeOut))),
+      from: { $0.opacity },
+      to: { _ in Float(0) }
+    )
+  }
+
+  private func animationDidEnd() {
+    pendingAnimationCount -= 1
+    if pendingAnimationCount == 0 {
+      removeFromSuperview()
+    }
+  }
+
   // MARK: - Constants
 
   private enum Constants {
 
     static let edgeInset: CGFloat = Sizing.iOS.navigationBarButtonEdgeInsets
     static let gap: CGFloat = Sizing.iOS.navigationBarButtonEdgeInsets
+    static let titlePadding: CGFloat = 8
     static let shortBackTitle = "Back"
+    static let fadeDuration: TimeInterval = 0.3
+    static let moveTiming = ViewSlides.timing
 
     #if os(macOS)
     /// The height of the window's title bar, which the bar covers too.

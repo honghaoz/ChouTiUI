@@ -41,6 +41,14 @@ import ComposeUI
 /// The navigation bar of a navigation view, in the iOS 6 style.
 public final class NavigationBar: BaseView {
 
+  /// How the bar goes from one content to another.
+  enum Transition {
+
+    case none
+    case push
+    case pop
+  }
+
   /// The default height of a navigation bar.
   public nonisolated static var defaultHeight: CGFloat { Sizing.navigationBarHeight }
 
@@ -83,11 +91,12 @@ public final class NavigationBar: BaseView {
   /// - Parameters:
   ///   - content: The content.
   ///   - backTitle: The title of the previous page, or `nil` for the first page.
-  func show(_ content: NavigationBarContent, backTitle: String?) {
+  ///   - transition: How to go from the old content to the new one.
+  func show(_ content: NavigationBarContent, backTitle: String?, transition: Transition) {
     let hadShadow = self.content.hasShadow
     self.content = content
 
-    items?.removeFromSuperview()
+    let oldItems = items
     let newItems = NavigationBarItemsView(content: content, backTitle: backTitle, onBack: { [weak self] in self?.onBack?() })
     items = newItems
     newItems.frame = bounds
@@ -97,9 +106,16 @@ public final class NavigationBar: BaseView {
     if hadShadow != content.hasShadow {
       updateBackground()
     }
+
+    guard transition != .none, window != nil, let oldItems else {
+      oldItems?.removeFromSuperview()
+      return
+    }
+    newItems.animateIn(transition)
+    oldItems.animateOut(transition)
   }
 
-  /// Shows other content of the same page.
+  /// Shows other content of the same page. It doesn't stop the animations that bring the page in.
   ///
   /// - Parameter content: The content.
   func update(_ content: NavigationBarContent) {

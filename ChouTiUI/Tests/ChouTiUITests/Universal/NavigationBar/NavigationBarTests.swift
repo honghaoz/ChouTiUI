@@ -50,26 +50,55 @@ class NavigationBarTests: XCTestCase {
     defer { window.close() }
 
     // when: show content
-    bar.show(NavigationBarContent(title: "Home", trailingItems: [.title("Edit", action: {})]), backTitle: nil)
+    bar.show(NavigationBarContent(title: "Home", trailingItems: [.title("Edit", action: {})]), backTitle: nil, transition: .none)
 
     // then: it has one view with the content
     let items = try itemsViews(in: bar).first.unwrap()
     expect(itemsViews(in: bar).count) == 1
     expect(items.frame) == bar.bounds
 
-    // when: show other content
-    bar.show(NavigationBarContent(title: "Settings", hasShadow: false), backTitle: "Home")
+    // when: show other content without a transition
+    bar.show(NavigationBarContent(title: "Settings", hasShadow: false), backTitle: "Home", transition: .none)
 
     // then: only the new one is left
     expect(itemsViews(in: bar).count) == 1
     expect(itemsViews(in: bar).first) !== items
   }
 
+  func test_show_animated() {
+    for transition in [NavigationBar.Transition.push, .pop] {
+      // given: a bar in a window that shows content
+      let (bar, window) = makeBar()
+      defer { window.close() }
+      bar.show(NavigationBarContent(title: "Home"), backTitle: nil, transition: .none)
+
+      // when: show other content with a transition
+      bar.show(NavigationBarContent(title: "Settings"), backTitle: "Home", transition: transition)
+
+      // then: both are there, and the old one leaves once its animations end
+      expect(itemsViews(in: bar).count) == 2
+      expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
+    }
+  }
+
+  func test_show_animated_notInWindow() {
+    // given: a bar that isn't in a window
+    let bar = NavigationBar(cornerRadius: 0)
+    bar.frame = CGRect(x: 0, y: 0, width: 320, height: 50)
+    bar.show(NavigationBarContent(title: "Home"), backTitle: nil, transition: .none)
+
+    // when: show other content with a transition
+    bar.show(NavigationBarContent(title: "Settings"), backTitle: "Home", transition: .push)
+
+    // then: only the new one is left
+    expect(itemsViews(in: bar).count) == 1
+  }
+
   func test_update() throws {
     // given: a bar that shows a pushed page
     let (bar, window) = makeBar()
     defer { window.close() }
-    bar.show(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]), backTitle: "Home")
+    bar.show(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]), backTitle: "Home", transition: .none)
     let items = try itemsViews(in: bar).first.unwrap()
     let (title, leading, trailing) = (items.subviews[0], items.subviews[1], items.subviews[2])
     let titleWidth = title.frame.width
@@ -97,11 +126,11 @@ class NavigationBarTests: XCTestCase {
     // given: a bar that shows content with a shadow
     let (bar, window) = makeBar()
     defer { window.close() }
-    bar.show(NavigationBarContent(title: "Home"), backTitle: nil)
+    bar.show(NavigationBarContent(title: "Home"), backTitle: nil, transition: .none)
     let layerCount = try backgroundLayerCount(of: bar)
 
     // when: show content without a shadow
-    bar.show(NavigationBarContent(title: "Settings", hasShadow: false), backTitle: "Home")
+    bar.show(NavigationBarContent(title: "Settings", hasShadow: false), backTitle: "Home", transition: .none)
 
     // then: the shadow is gone
     expect(try backgroundLayerCount(of: bar)) == layerCount - 1
@@ -119,6 +148,23 @@ class NavigationBarTests: XCTestCase {
     expect(try backgroundLayerCount(of: bar)) == layerCount - 1
   }
 
+  func test_update_duringTransition() throws {
+    // given: a bar that animates to its content
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    bar.show(NavigationBarContent(title: "Home"), backTitle: nil, transition: .none)
+    bar.show(NavigationBarContent(title: "Settings"), backTitle: "Home", transition: .push)
+    let items = try itemsViews(in: bar).last.unwrap()
+
+    // when: update the content
+    bar.update(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]))
+
+    // then: the same view shows it, and its animations go on
+    expect(itemsViews(in: bar).last) === items
+    expect(items.subviews[2].isHidden) == false
+    expect(items.subviews[0].unsafeLayer.animation(forKey: "position")) != nil
+  }
+
   #if canImport(AppKit)
   func test_back() throws {
     // given: a bar that shows a pushed page
@@ -126,7 +172,7 @@ class NavigationBarTests: XCTestCase {
     defer { window.close() }
     var backCount = 0
     bar.onBack = { backCount += 1 }
-    bar.show(NavigationBarContent(title: "Settings"), backTitle: "Home")
+    bar.show(NavigationBarContent(title: "Settings"), backTitle: "Home", transition: .none)
 
     // when: press the back button
     func views(of view: View) -> [View] {
@@ -144,7 +190,7 @@ class NavigationBarTests: XCTestCase {
     // given: a bar that shows content
     let (bar, window) = makeBar()
     defer { window.close() }
-    bar.show(NavigationBarContent(title: "Home"), backTitle: nil)
+    bar.show(NavigationBarContent(title: "Home"), backTitle: nil, transition: .none)
 
     // when: its size changes
     bar.frame = CGRect(x: 0, y: 0, width: 200, height: 60)

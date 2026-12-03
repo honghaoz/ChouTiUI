@@ -175,6 +175,46 @@ class NavigationBarItemsViewTests: XCTestCase {
     expect(try parts(of: view).title.frame.size) == .zero
   }
 
+  func test_animateIn() throws {
+    for (transition, isPush) in [(NavigationBar.Transition.push, true), (.pop, false)] {
+      // given: items in a window
+      let (view, window) = makeViewInWindow()
+      defer { window.close() }
+
+      // when: animate them in
+      view.animateIn(transition)
+
+      // then: the title comes from the right for a push, and from the back button for a pop
+      let (title, leading, trailing) = try parts(of: view)
+      expect(offset(of: title) > 0) == isPush
+      expect(offset(of: leading) > 0) == isPush
+      expect(offset(of: trailing) > 0) == isPush
+      for part in [title, leading, trailing] {
+        expect(part.unsafeLayer.animation(forKey: "opacity")) != nil
+      }
+    }
+  }
+
+  func test_animateOut() throws {
+    for (transition, isPush) in [(NavigationBar.Transition.push, true), (.pop, false)] {
+      // given: items in a window
+      let (view, window) = makeViewInWindow()
+      defer { window.close() }
+      let (title, _, _) = try parts(of: view)
+      let titleX = title.frame.minX
+
+      // when: animate them out
+      view.animateOut(transition)
+
+      // then: the title goes to the back button for a push, and to the right for a pop
+      expect(title.frame.minX < titleX) == isPush
+
+      // then: the view is removed once the animations end
+      expect(view.superview) != nil
+      expect(view.superview).toEventually(beNil())
+    }
+  }
+
   // MARK: - Helpers
 
   private func makeView(_ content: NavigationBarContent, backTitle: String?) -> NavigationBarItemsView {
@@ -182,6 +222,14 @@ class NavigationBarItemsViewTests: XCTestCase {
     view.frame = CGRect(x: 0, y: 0, width: 320, height: NavigationBar.defaultHeight)
     view.layoutIfNeeded()
     return view
+  }
+
+  private func makeViewInWindow() -> (view: NavigationBarItemsView, window: RouterTestWindow) {
+    let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    let window = RouterTestWindow(view: container)
+    let view = makeView(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]), backTitle: "Home")
+    container.addSubview(view)
+    return (view, window)
   }
 
   private func parts(of view: NavigationBarItemsView) throws -> (title: View, leading: View, trailing: View) {
@@ -200,5 +248,13 @@ class NavigationBarItemsViewTests: XCTestCase {
     (view as? ComposeView)?.refresh(animated: false)
     let text = try views(of: view).compactMap { $0 as? TextLabelView }.first.unwrap().attributedString
     return (text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.alignment
+  }
+
+  /// The horizontal offset that a view's move starts from.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The offset.
+  private func offset(of view: View) -> CGFloat {
+    ((view.unsafeLayer.animation(forKey: "position") as? CABasicAnimation)?.fromValue as? CGPoint)?.x ?? 0
   }
 }

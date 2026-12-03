@@ -60,8 +60,9 @@ class NavigationViewBarTests: XCTestCase {
 
     // then: the bar is still over the pages, and shows the page's content
     expect(navigationView.subviews.last) === bar
-    expect(itemsViews(in: bar).count) == 1
-    expect(itemsViews(in: bar).first) !== rootItems
+    expect(itemsViews(in: bar).count) == 2
+    expect(itemsViews(in: bar).last) !== rootItems
+    expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
 
     // when: the page's content changes
     let pageItems = try itemsViews(in: bar).first.unwrap()
@@ -156,9 +157,11 @@ class NavigationViewBarTests: XCTestCase {
     // when: push the page
     navigationView.push(page, animated: true, completion: nil)
 
-    // then: the bar shows the new content
+    // then: the bar shows the new content, and still animates to it
+    expect(itemsViews(in: bar).count) == 2
     let items = try itemsViews(in: bar).last.unwrap()
     expect(items.subviews[2].isHidden) == false
+    expect(items.subviews[0].unsafeLayer.animation(forKey: "position")) != nil
   }
 
   func test_turnAround() {

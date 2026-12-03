@@ -82,7 +82,7 @@ public final class NavigationView: BaseView, NavigationViewType {
       bar.onBack = { [weak self] in
         self?.onBack?()
       }
-      updateBar()
+      updateBar(.none)
     }
   }
 
@@ -120,7 +120,7 @@ public final class NavigationView: BaseView, NavigationViewType {
     }
     pages.append(page)
     moveToTop(page.hostView)
-    updateBar()
+    updateBar(animated ? .push : .none)
     transition(page, over: coveredPage, from: coveredPage.item, to: item, animated: animated, completion: completion)
   }
 
@@ -133,7 +133,7 @@ public final class NavigationView: BaseView, NavigationViewType {
 
     let page = topPage
     page.isLeaving = true
-    updateBar()
+    updateBar(animated ? .pop : .none)
     transition(page, over: topPage, from: page.item, to: topPage.item, animated: animated, completion: completion)
   }
 
@@ -183,7 +183,9 @@ public final class NavigationView: BaseView, NavigationViewType {
   // MARK: - Bar
 
   /// Shows the top page's content in the bar, and follows its changes.
-  private func updateBar() {
+  ///
+  /// - Parameter transition: How the bar goes to the content.
+  private func updateBar(_ transition: NavigationBar.Transition) {
     guard let bar else {
       return
     }
@@ -192,7 +194,7 @@ public final class NavigationView: BaseView, NavigationViewType {
     let previousPage = stackPages.dropLast().last
     let previousContent = previousPage.flatMap { barContent(of: $0) }
     let backTitle = previousPage.map { _ in previousContent?.value.title ?? "" }
-    bar.show(content?.value ?? NavigationBarContent(), backTitle: backTitle)
+    bar.show(content?.value ?? NavigationBarContent(), backTitle: backTitle, transition: transition)
     barContentObservations = [
       content?.observe { [weak bar] in bar?.update($0) },
       previousContent?.observe { [weak bar] in bar?.update(backTitle: $0.title) },

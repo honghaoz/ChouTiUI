@@ -47,6 +47,9 @@ final class ViewSlides {
   /// The duration of the slides, which run until the spring settles so that they don't jump at the end.
   nonisolated static let duration: TimeInterval = Constants.spring.settlingDuration()
 
+  /// The timing of the slides.
+  nonisolated static let timing = AnimationTiming(timing: .spring(Constants.spring, duration: duration))
+
   /// A slide, which is the key of its animation.
   typealias Slide = String
 
@@ -98,7 +101,7 @@ final class ViewSlides {
     layer.animate(
       key: slide,
       keyPath: "position",
-      timing: Constants.timing,
+      timing: Self.timing,
       from: { CGPoint(x: oldOrigin.x - $0.frame.origin.x, y: oldOrigin.y - $0.frame.origin.y) },
       to: { _ in .zero },
       model: { $0.position },
@@ -161,7 +164,5 @@ final class ViewSlides {
 
     /// The spring of the slides.
     static let spring = SpringDescriptor(mass: 3, stiffness: 1000, damping: 500)
-
-    static let timing = AnimationTiming(timing: .spring(spring, duration: ViewSlides.duration))
   }
 }
