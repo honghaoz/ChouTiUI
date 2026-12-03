@@ -236,8 +236,8 @@ class NavigationViewTests: XCTestCase {
 
     // then: the page slides out to the right, and the root page comes back from the left
     expect(navigationView.subviews) == [rootHost, pageHost]
-    expect(pageHost.frame) == CGRect(x: 316, y: 0, width: 300, height: 480)
-    expect(slideOffsets(of: pageHost)) == [CGPoint(x: -316, y: 0)]
+    expect(pageHost.frame) == CGRect(x: 300, y: 0, width: 300, height: 480)
+    expect(slideOffsets(of: pageHost)) == [CGPoint(x: -300, y: 0)]
     expect(rootHost.frame) == CGRect(x: 0, y: 0, width: 300, height: 480)
     expect(slideOffsets(of: rootHost)) == [CGPoint(x: -100, y: 0)]
 
@@ -550,8 +550,8 @@ class NavigationViewTests: XCTestCase {
       navigationView.layoutIfNeeded()
 
       // then: the page gets the new height but keeps its width, and slides as far from the right edge as before
-      expect(pageHost.frame) == CGRect(x: size.width + 16, y: 0, width: 300, height: size.height)
-      expect(slideOffsets(of: pageHost)) == [CGPoint(x: -316, y: 0)]
+      expect(pageHost.frame) == CGRect(x: size.width, y: 0, width: 300, height: size.height)
+      expect(slideOffsets(of: pageHost)) == [CGPoint(x: -300, y: 0)]
       expect(rootHost.frame) == CGRect(origin: .zero, size: size)
     }
 
@@ -560,7 +560,30 @@ class NavigationViewTests: XCTestCase {
 
     // then: the page gets the new size, and its left edge continues from where it is
     expect(pageHost.frame) == CGRect(x: 0, y: 0, width: 600, height: 500)
-    expect(slideOffsets(of: pageHost).sorted { $0.x < $1.x }) == [CGPoint(x: -316, y: 0), CGPoint(x: 616, y: 0)]
+    expect(slideOffsets(of: pageHost).sorted { $0.x < $1.x }) == [CGPoint(x: -300, y: 0), CGPoint(x: 600, y: 0)]
+  }
+
+  func test_shadow_whilePopping() throws {
+    // given: a navigation view with a pushed page
+    let (navigationView, window) = makeNavigationViewInWindow()
+    defer { window.close() }
+    let page = PlainPage()
+    navigationView.push(page, animated: false, completion: nil)
+    let pageLayer = try navigationView.subviews.last.unwrap().unsafeLayer
+    expect(pageLayer.shadowOpacity) == 0.3
+
+    // when: pop the page
+    navigationView.pop(animated: true, completion: nil)
+
+    // then: its shadow fades out while it slides, so no shadow is left at the navigation view's edge
+    expect(pageLayer.shadowOpacity) == 0
+    expect(pageLayer.animation(forKey: "shadowOpacity")) != nil
+
+    // when: push the page again
+    navigationView.push(page, animated: true, completion: nil)
+
+    // then: its shadow comes back
+    expect(pageLayer.shadowOpacity) == 0.3
   }
 
   func test_layout_beforeAppearance() {

@@ -36,6 +36,7 @@ import UIKit
 #endif
 
 import ChouTi
+@_spi(Private) import ComposeUI
 
 /// A view that shows a page with rounded corners and a shadow.
 final class PageHostView: BaseView {
@@ -85,6 +86,34 @@ final class PageHostView: BaseView {
     max(0, min(cornerRadius, bounds.width / 2, bounds.height / 2))
   }
 
+  /// Shows or hides the shadow.
+  ///
+  /// - Parameters:
+  ///   - isVisible: Whether the shadow is visible.
+  ///   - animated: Whether to fade the shadow, along with a slide of this view.
+  func setShadowVisible(_ isVisible: Bool, animated: Bool) {
+    let layer = unsafeLayer
+    let opacity = isVisible ? Constants.shadowOpacity : 0
+    guard layer.shadowOpacity != opacity else {
+      return
+    }
+
+    guard animated else {
+      layer.removeAnimation(forKey: Constants.shadowOpacityKeyPath)
+      layer.shadowOpacity = opacity
+      return
+    }
+    layer.animate(
+      keyPath: Constants.shadowOpacityKeyPath,
+      timing: .linear(duration: ViewSlides.duration),
+      from: { $0.presentation()?.shadowOpacity ?? $0.shadowOpacity },
+      to: { _ in opacity },
+      model: { _ in opacity },
+      // begins once it's on screen, as a slide does
+      updateAnimation: { $0.beginTime = 0 }
+    )
+  }
+
   /// Lets the page's view go, so that another view can have it.
   func removePageView() {
     if pageView.superview === clipView {
@@ -97,5 +126,6 @@ final class PageHostView: BaseView {
   private enum Constants {
     static let shadowOpacity: Float = 0.3
     static let shadowRadius: CGFloat = 8
+    static let shadowOpacityKeyPath = "shadowOpacity"
   }
 }
