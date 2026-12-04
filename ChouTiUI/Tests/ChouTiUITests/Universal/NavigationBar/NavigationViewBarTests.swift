@@ -561,16 +561,15 @@ class NavigationViewBarTests: XCTestCase {
   // MARK: - Helpers
 
   #if canImport(AppKit)
-  /// Sends a key to a window as AppKit does: it offers the key to the views first, then gives it to the focused view.
-  ///
-  /// - Parameters:
-  ///   - event: The key event.
-  ///   - window: The window.
   /// Presses a key as AppKit does: the window's views get it as a key equivalent first, then the window sends its
   /// action from the focused view.
   ///
   /// The window turns a key that no view takes into its action only in a user's session, so tests send the action, as
   /// the window does.
+  ///
+  /// - Parameters:
+  ///   - event: The key event.
+  ///   - window: The window.
   private func press(_ event: NSEvent, in window: NSWindow) {
     dispatch(event) {
       if !window.performKeyEquivalent(with: event) {
