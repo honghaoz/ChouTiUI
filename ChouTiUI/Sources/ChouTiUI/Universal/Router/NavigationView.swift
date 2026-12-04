@@ -269,8 +269,8 @@ public final class NavigationView: BaseView, NavigationViewType {
     super.keyDown(with: event)
   }
 
-  /// Goes back when a focused view inside passes the left arrow key on as an action, such as a scroll view at its left
-  /// edge.
+  /// Goes back when a focused view inside passes the left arrow key on as an action, such as a list that scrolls only up
+  /// and down. A list that scrolls left and right keeps the key, also at its left edge.
   override public func moveLeft(_ sender: Any?) {
     if let event = NSApp?.currentEvent, NavigationBarButtonItem.isBackKey(event), bar?.pressBackButton(with: event) == true {
       return

@@ -189,10 +189,7 @@ public final class NavigationBar: BaseView {
     guard let firstResponder = window.firstResponder, firstResponder !== window else {
       return true
     }
-    guard let focusedView = firstResponder as? NSView else {
-      return false
-    }
-    return isDescendant(of: focusedView)
+    return (firstResponder as? NSView).map { isDescendant(of: $0) } ?? false
   }
   #endif
 

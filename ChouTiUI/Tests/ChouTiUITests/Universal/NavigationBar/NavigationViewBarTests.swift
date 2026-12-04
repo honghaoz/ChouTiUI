@@ -476,23 +476,51 @@ class NavigationViewBarTests: XCTestCase {
   }
 
   func test_back_moveLeft() throws {
-    // given: a router with a pushed page
+    // given: a router with a pushed page that has a list that scrolls up and down, and a row that scrolls left and right
     let clock = DebounceClock()
     defer { clock.reset() }
     let fixture = BarRouterFixture()
     defer { fixture.close() }
     let window = try fixture.navigationView.window.unwrap()
     let page = BarPage(title: "Settings")
+    let list = ComposeView {
+      VStack {
+        for _ in 0 ..< 50 {
+          ColorNode(.red).frame(width: .flexible, height: 40)
+        }
+      }
+    }
+    list.frame = CGRect(x: 0, y: 100, width: 320, height: 300)
+    page.addSubview(list)
+    let row = ComposeView {
+      ColorNode(.blue).frame(width: 1000, height: 40)
+    }
+    row.frame = CGRect(x: 0, y: 410, width: 320, height: 40)
+    page.addSubview(row)
     clock.advancePastDebounce()
     fixture.router.push(page, animated: false)
+    list.refresh(animated: false)
+    row.refresh(animated: false)
     clock.advancePastDebounce()
 
-    // when: a view inside passes the left arrow key on as an action, while the application dispatches the key
+    // when: the row has the focus at its left edge, and gets the left arrow key as an action, while the application
+    // dispatches the key
+    window.makeFirstResponder(row.documentView)
     dispatch(.arrowKey(in: window)) {
-      page.tryToPerform(#selector(NSResponder.moveLeft(_:)), with: nil)
+      row.moveLeft(nil)
     }
 
-    // then: the navigation view goes back
+    // then: the row keeps it, and the page stays
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    expect(page.isDescendant(of: fixture.navigationView)) == true
+
+    // when: the list has the focus, and gets the key as an action, which it can't scroll by
+    window.makeFirstResponder(list.documentView)
+    dispatch(.arrowKey(in: window)) {
+      list.moveLeft(nil)
+    }
+
+    // then: the list passes it on, and the navigation view goes back
     expect(page.isDescendant(of: fixture.navigationView)).toEventually(beFalse())
 
     // when: the action comes again on the first page, which has no back button
