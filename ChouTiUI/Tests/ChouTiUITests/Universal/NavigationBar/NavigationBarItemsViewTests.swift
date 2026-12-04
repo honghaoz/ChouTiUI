@@ -214,22 +214,66 @@ class NavigationBarItemsViewTests: XCTestCase {
   }
 
   func test_animateOut() throws {
-    for (transition, isPush) in [(NavigationBar.Transition.push, true), (.pop, false)] {
+    for transition in [NavigationBar.Transition.push, .pop] {
       // given: items in a window
       let (view, window) = makeViewInWindow()
       defer { window.close() }
-      let (title, _, _) = try parts(of: view)
-      let titleX = title.frame.minX
+      let (title, leading, trailing) = try parts(of: view)
+      let frames = [title, leading, trailing].map(\.frame)
 
       // when: animate them out
       view.animateOut(transition)
 
-      // then: the title goes to the back button for a push, and to the right for a pop
-      expect(title.frame.minX < titleX) == isPush
+      // then: they start from where they are
+      for part in [title, leading, trailing] {
+        expect(try slide(of: part).fromValue as? CGPoint) == .zero
+      }
+
+      // then: a push takes them to the left, and a pop to the right
+      let width = view.bounds.width
+      switch transition {
+      case .push:
+        expect(try endX(of: title)) == Sizing.iOS.navigationBarButtonEdgeInsets + 8
+        expect(try endX(of: leading)) == -leading.frame.width - leading.frame.minX
+        expect(try endX(of: trailing)) == (width - trailing.frame.width) / 2
+      case .pop:
+        expect(try endX(of: title)) == width + (width - title.frame.width) / 2
+        expect(try endX(of: leading)) == (width - leading.frame.width) / 2 - leading.frame.minX
+        expect(try endX(of: trailing)) == width + (width - trailing.frame.maxX)
+      case .none:
+        break
+      }
+
+      // then: their frames stay, also when the view lays out again
+      expect([title, leading, trailing].map(\.frame)) == frames
+      view.setNeedsLayout()
+      view.layoutIfNeeded()
+      expect([title, leading, trailing].map(\.frame)) == frames
 
       // then: the view is removed once the animations end
       expect(view.superview) != nil
       expect(view.superview).toEventually(beNil())
+    }
+  }
+
+  func test_animateOut_fade() throws {
+    for transition in [NavigationBar.Transition.push, .pop] {
+      // given: items in a window
+      let (view, window) = makeViewInWindow()
+      defer { window.close() }
+
+      // when: animate them out
+      view.animateOut(transition)
+
+      // then: they fade out, and are transparent before their moves end
+      let (title, leading, trailing) = try parts(of: view)
+      for (part, duration) in [(title, 0.225), (leading, 0.225), (trailing, 0.15)] {
+        let fade = try (part.unsafeLayer.animation(forKey: "opacity") as? CAKeyframeAnimation).unwrap()
+        expect(fade.values as? [Float]) == [1, 1, 0]
+        expect(fade.duration).to(beApproximatelyEqual(to: duration, within: 1e-9))
+        expect(part.unsafeLayer.opacity) == 0
+        expect(fade.duration < PageTransition.slideDuration) == true
+      }
     }
   }
 
@@ -266,6 +310,22 @@ class NavigationBarItemsViewTests: XCTestCase {
     (view as? ComposeView)?.refresh(animated: false)
     let text = try views(of: view).compactMap { $0 as? TextLabelView }.first.unwrap().attributedString
     return (text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.alignment
+  }
+
+  /// The move of a view.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The animation.
+  private func slide(of view: View) throws -> CABasicAnimation {
+    try (view.unsafeLayer.animation(forKey: "position") as? CABasicAnimation).unwrap()
+  }
+
+  /// The left edge that a view's move ends at.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The left edge.
+  private func endX(of view: View) throws -> CGFloat {
+    try view.frame.minX + (slide(of: view).toValue as? CGPoint).unwrap().x
   }
 
   /// The horizontal offset that a view's move starts from.

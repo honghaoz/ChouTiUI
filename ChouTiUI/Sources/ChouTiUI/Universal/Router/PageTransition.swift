@@ -44,20 +44,28 @@ enum PageTransition {
   /// The duration of a slide, which runs until the spring settles so that it doesn't jump at the end.
   nonisolated static let slideDuration: TimeInterval = Constants.spring.settlingDuration()
 
-  /// Slides a layer to where it is. Slides add up, so a layer that turns around continues from where it is.
+  /// Slides a layer. Slides add up, so a layer that turns around continues from where it is.
+  ///
+  /// A slide doesn't change where the layer is, so a layer that slides away is back there once the slide ends.
   ///
   /// - Parameters:
   ///   - layer: The layer.
-  ///   - offset: Where the slide begins, from where the layer is.
+  ///   - startOffset: Where the slide begins, from where the layer is.
+  ///   - endOffset: Where the slide ends, from where the layer is.
   ///   - key: The key of the animation.
   ///   - end: The block to call once the slide ends.
-  static func slide(_ layer: CALayer, from offset: CGPoint, key: String = Constants.positionKeyPath, end: BlockVoid? = nil) {
+  static func slide(_ layer: CALayer,
+                    from startOffset: CGPoint = .zero,
+                    to endOffset: CGPoint = .zero,
+                    key: String = Constants.positionKeyPath,
+                    end: BlockVoid? = nil)
+  {
     layer.animate(
       key: key,
       keyPath: Constants.positionKeyPath,
       timing: AnimationTiming(timing: .spring(Constants.spring, duration: slideDuration)),
-      from: { _ in offset },
-      to: { _ in .zero },
+      from: { _ in startOffset },
+      to: { _ in endOffset },
       model: { $0.position },
       updateAnimation: {
         $0.isAdditive = true

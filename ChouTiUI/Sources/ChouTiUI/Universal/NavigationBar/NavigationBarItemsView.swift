@@ -266,6 +266,9 @@ final class NavigationBarItemsView: BaseView {
 
   /// Animates the title and the buttons away, and removes this view.
   ///
+  /// Only the animations move them, so the layout keeps them where they are, and macOS, which draws nothing outside the
+  /// window, keeps what it drew.
+  ///
   /// - Parameter transition: The transition.
   func animateOut(_ transition: NavigationBar.Transition) {
     let isPush = transition == .push
@@ -322,17 +325,15 @@ final class NavigationBarItemsView: BaseView {
     PageTransition.fade(view.unsafeLayer, from: 0, to: 1, delay: delay, duration: duration, curve: .easeOut)
   }
 
-  /// Moves a view away, and fades it out.
+  /// Moves a view away, and fades it out. The view stays where it is, and is transparent before the move ends.
   ///
   /// - Parameters:
   ///   - view: The view.
   ///   - x: The left edge to end at.
   ///   - duration: The duration of the fade.
   private func animate(_ view: View, to x: CGFloat, duration: TimeInterval) {
-    let offset = x - view.frame.minX
-    view.frame.origin.x = x
     pendingAnimationCount += 1
-    PageTransition.slide(view.unsafeLayer, from: CGPoint(x: -offset, y: 0), end: { [weak self] in self?.animationDidEnd() })
+    PageTransition.slide(view.unsafeLayer, to: CGPoint(x: x - view.frame.minX, y: 0), end: { [weak self] in self?.animationDidEnd() })
     PageTransition.fade(view.unsafeLayer, to: 0, duration: duration, curve: .easeOut)
   }
 

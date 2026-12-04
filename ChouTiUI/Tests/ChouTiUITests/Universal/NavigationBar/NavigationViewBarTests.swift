@@ -80,6 +80,41 @@ class NavigationViewBarTests: XCTestCase {
     expect(trailing.frame.size) == NavigationBarButtonItem.title("Done", action: {}).size
   }
 
+  func test_pushAndPop_itemsLeaveFromWhereTheyAre() throws {
+    // given: a navigation view with a bar, and a pushed page with buttons on both sides
+    let bar = NavigationBar(cornerRadius: 0)
+    let navigationView = NavigationView(rootItem: BarPage(title: "Home"), bar: bar)
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    navigationView.push(makePage(title: "Settings"), animated: false, completion: nil)
+    navigationView.layoutIfNeeded()
+
+    for isPush in [true, false] {
+      let items = try itemsViews(in: bar).last.unwrap()
+      let frames = items.subviews.map(\.frame)
+      expect(frames.count) == 3
+
+      // when: push another page, or pop it
+      if isPush {
+        navigationView.push(makePage(title: "Sounds"), animated: true, completion: nil)
+      } else {
+        navigationView.pop(animated: true, completion: nil)
+      }
+      navigationView.layoutIfNeeded()
+
+      // then: the buttons and the title that leave are where they were, and only animations move them
+      expect(items.superview) === bar
+      expect(items.subviews.map(\.frame)) == frames
+      for part in items.subviews {
+        let slide = try (part.unsafeLayer.animation(forKey: "position") as? CABasicAnimation).unwrap()
+        expect(slide.fromValue as? CGPoint) == .zero
+        expect(try (slide.toValue as? CGPoint).unwrap().x < 0) == isPush
+      }
+      expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
+    }
+  }
+
   func test_previousPageTitleChanges() throws {
     // given: a navigation view with a bar and a pushed page
     let bar = NavigationBar(cornerRadius: 0)
@@ -324,6 +359,16 @@ class NavigationViewBarTests: XCTestCase {
   }
 
   // MARK: - Helpers
+
+  /// Makes a page with a button on the right side of the bar.
+  ///
+  /// - Parameter title: The title.
+  /// - Returns: The page.
+  private func makePage(title: String) -> BarPage {
+    let page = BarPage(title: title)
+    page.navigationBarContent.value.trailingItems = [.title("Done", action: {})]
+    return page
+  }
 
   private func itemsViews(in bar: NavigationBar) -> [NavigationBarItemsView] {
     bar.subviews.compactMap { $0 as? NavigationBarItemsView }
