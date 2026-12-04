@@ -143,6 +143,23 @@ final class NavigationBarItemsView: BaseView {
 
   // MARK: - Layout
 
+  // the layout rounds to whole pixels, so it depends on the display's scale
+  #if canImport(AppKit)
+  override func viewDidChangeBackingProperties() {
+    super.viewDidChangeBackingProperties()
+    setNeedsLayout()
+  }
+  #endif
+
+  #if canImport(UIKit)
+  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+    super.traitCollectionDidChange(previousTraitCollection)
+    if previousTraitCollection?.displayScale != traitCollection.displayScale {
+      setNeedsLayout()
+    }
+  }
+  #endif
+
   override func layoutSubviews() {
     super.layoutSubviews()
 
@@ -152,12 +169,12 @@ final class NavigationBarItemsView: BaseView {
 
     let insets = Self.sideInsets(of: self)
     let titleSize = titleSize
-    let trailingWidth = Self.sideWidth(of: content.trailingItems) + insets.right
+    let trailingWidth = sideWidth(of: content.trailingItems) + insets.right
     let layout = NavigationBarLayout(
       barWidth: bounds.width,
       titleWidth: titleSize.width,
-      leadingWidth: Self.sideWidth(of: makeLeadingItems(isShort: false)) + insets.left,
-      shortLeadingWidth: Self.sideWidth(of: makeLeadingItems(isShort: true)) + insets.left,
+      leadingWidth: sideWidth(of: makeLeadingItems(isShort: false)) + insets.left,
+      shortLeadingWidth: sideWidth(of: makeLeadingItems(isShort: true)) + insets.left,
       trailingWidth: trailingWidth
     )
 
@@ -166,7 +183,7 @@ final class NavigationBarItemsView: BaseView {
       leadingItems = makeLeadingItems(isShort: layout.usesShortBackTitle)
       setItems(leadingItems, in: leadingView)
     }
-    let leadingWidth = Self.sideWidth(of: leadingItems) + insets.left
+    let leadingWidth = sideWidth(of: leadingItems) + insets.left
     leadingView.frame = frame(of: leadingItems, x: { _ in Constants.edgeInset + insets.left })
     // the buttons on the left side push the ones on the right side out of a bar that is too narrow for both
     trailingView.frame = frame(of: content.trailingItems, x: { max(bounds.width - Constants.edgeInset - insets.right - $0, leadingView.frame.maxX) })
@@ -181,13 +198,13 @@ final class NavigationBarItemsView: BaseView {
       x = bounds.width - trailingWidth - layout.titleWidth
     }
     titleView.frame = CGRect(x: x, y: centeredY(height: titleSize.height), width: layout.titleWidth, height: titleSize.height)
-      .rounded(scaleFactor: Screen.mainScreenScale)
+      .rounded(scaleFactor: displayScale.scale)
   }
 
   /// The size of the space that the title is in the center of.
   private var titleSize: CGSize {
     let width = content.title.size(withAttributes: [.font: NavigationBarStyle.titleFont]).width
-    return CGSize(width: width.ceil(nearest: .pixel), height: max(0, bounds.height - Constants.topInset))
+    return CGSize(width: width.ceil(nearest: displayScale.pixel), height: max(0, bounds.height - Constants.topInset))
   }
 
   /// Makes the buttons on the left side, with a back button for a pushed page that has none.
@@ -209,10 +226,10 @@ final class NavigationBarItemsView: BaseView {
   private func setItems(_ items: [NavigationBarButtonItem], in view: ComposeView) {
     view.isHidden = items.isEmpty
     let tap: (NavigationBarButtonItem) -> Void = { [weak self] item in self?.tap(item) } // the view keeps the content, so the content can't keep this view
-    view.setContent {
+    view.setContent { view in
       HStack(spacing: Constants.gap) {
         for item in items {
-          item.makeNode(onTap: { tap(item) })
+          item.makeNode(scale: view.displayScale, onTap: { tap(item) })
         }
       }
     }
@@ -238,7 +255,8 @@ final class NavigationBarItemsView: BaseView {
   ///   - x: Provides the left edge for the width.
   /// - Returns: The frame.
   private func frame(of items: [NavigationBarButtonItem], x: (_ width: CGFloat) -> CGFloat) -> CGRect {
-    let width = items.reduce(0) { $0 + $1.size.width } + Constants.gap * CGFloat(max(0, items.count - 1))
+    let scale = displayScale
+    let width = items.reduce(0) { $0 + $1.size(at: scale).width } + Constants.gap * CGFloat(max(0, items.count - 1))
     let height = Sizing.iOS.navigationBarButtonHeight
     return CGRect(x: x(width), y: centeredY(height: height), width: width, height: height)
   }
@@ -247,8 +265,9 @@ final class NavigationBarItemsView: BaseView {
   ///
   /// - Parameter items: The buttons.
   /// - Returns: The width.
-  private static func sideWidth(of items: [NavigationBarButtonItem]) -> CGFloat {
-    items.reduce(Constants.edgeInset) { $0 + $1.size.width + Constants.gap }
+  private func sideWidth(of items: [NavigationBarButtonItem]) -> CGFloat {
+    let scale = displayScale
+    return items.reduce(Constants.edgeInset) { $0 + $1.size(at: scale).width + Constants.gap }
   }
 
   /// The top edge of something in the vertical center of the bar, below the window's title bar.

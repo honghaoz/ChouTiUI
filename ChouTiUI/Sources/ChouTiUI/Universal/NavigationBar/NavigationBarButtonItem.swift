@@ -75,9 +75,6 @@ public struct NavigationBarButtonItem {
   /// The name of the button for VoiceOver.
   let accessibilityLabel: String?
 
-  /// The size of the button.
-  let size: CGSize
-
   /// Initialize a button.
   ///
   /// - Parameters:
@@ -92,7 +89,6 @@ public struct NavigationBarButtonItem {
     self.action = action
     self.isBack = isBack
     self.accessibilityLabel = accessibilityLabel
-    size = Self.size(of: content, isBack: isBack)
   }
 
   /// Makes a button with a text.

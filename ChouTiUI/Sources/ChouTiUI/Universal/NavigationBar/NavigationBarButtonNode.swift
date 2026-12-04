@@ -42,10 +42,12 @@ extension NavigationBarButtonItem {
 
   /// Makes the node that shows the button.
   ///
-  /// - Parameter onTap: The block to call when the button is tapped, instead of the button's action.
+  /// - Parameters:
+  ///   - scale: The scale of the display.
+  ///   - onTap: The block to call when the button is tapped, instead of the button's action.
   /// - Returns: The node.
-  func makeNode(onTap: (() -> Void)? = nil) -> some ComposeNode {
-    ButtonNode(content: { makeContent(state: $0) }, onTap: onTap ?? action)
+  func makeNode(scale: DisplayScale, onTap: (() -> Void)? = nil) -> some ComposeNode {
+    ButtonNode(content: { makeContent(state: $0, scale: scale) }, onTap: onTap ?? action)
       .onUpdate { renderable, _ in
         #if canImport(AppKit)
         renderable.view?.setAccessibilityLabel(accessibilityLabel)
@@ -54,43 +56,43 @@ extension NavigationBarButtonItem {
         renderable.view?.accessibilityLabel = accessibilityLabel
         #endif
       }
-      .frame(size)
+      .frame(size(at: scale))
   }
 
   /// Makes the button's content.
   ///
-  /// - Parameter state: The button's state.
+  /// - Parameters:
+  ///   - state: The button's state.
+  ///   - scale: The scale of the display.
   /// - Returns: The content.
   @ComposeContentBuilder
-  func makeContent(state: ButtonState) -> ComposeContent {
+  func makeContent(state: ButtonState, scale: DisplayScale) -> ComposeContent {
     switch style {
     case .bordered:
       ZStack {
-        makeBackground(state: state)
-        makeLabel(state: state)
-        makeInnerShadows(isPressed: state == .pressed)
+        makeBackground(state: state, scale: scale)
+        makeLabel(state: state, scale: scale)
+        makeInnerShadows(isPressed: state == .pressed, scale: scale)
       }
-      .frame(size)
+      .frame(size(at: scale))
     case .borderless:
-      makeLabel(state: state)
-        .frame(size)
+      makeLabel(state: state, scale: scale)
+        .frame(size(at: scale))
     }
   }
 
   // MARK: - Size
 
-  /// The size of a button.
+  /// The size of the button, with a title's width rounded up to whole pixels.
   ///
-  /// - Parameters:
-  ///   - content: The button's content.
-  ///   - isBack: Whether the button has the shape of a back button.
+  /// - Parameter scale: The scale of the display.
   /// - Returns: The size.
-  static func size(of content: Content, isBack: Bool) -> CGSize {
+  func size(at scale: DisplayScale) -> CGSize {
     var width: CGFloat
     switch content {
     case .title(let title):
       // a short title gets the width of the back button, so the button isn't too small
-      width = max(Self.width(of: title), Self.width(of: Constants.shortestTitle)) + Constants.titlePadding * 2
+      width = max(Self.width(of: title, scale: scale), Self.width(of: Constants.shortestTitle, scale: scale)) + Constants.titlePadding * 2
     case .custom(let contentWidth, _):
       width = contentWidth
     }
@@ -103,15 +105,20 @@ extension NavigationBarButtonItem {
   // MARK: - Private
 
   /// The shape of the button.
-  private var shape: any Shape {
-    isBack ? NavigationBackButtonShape() : Rectangle(cornerRadius: Sizing.iOS.navigationBarButtonCornerRadius)
+  ///
+  /// - Parameter scale: The scale of the display.
+  /// - Returns: The shape.
+  private func shape(at scale: DisplayScale) -> any Shape {
+    isBack ? NavigationBackButtonShape(scale: scale) : Rectangle(cornerRadius: Sizing.iOS.navigationBarButtonCornerRadius)
   }
 
   /// Makes the title or the custom content, moved away from the arrow of a back button.
   ///
-  /// - Parameter state: The button's state.
+  /// - Parameters:
+  ///   - state: The button's state.
+  ///   - scale: The scale of the display.
   /// - Returns: The node.
-  private func makeLabel(state: ButtonState) -> some ComposeNode {
+  private func makeLabel(state: ButtonState, scale: DisplayScale) -> some ComposeNode {
     HStack {
       if isBack {
         SpacerNode(width: Constants.arrowContentOffset)
@@ -126,8 +133,8 @@ extension NavigationBarButtonItem {
             .textAlignment(Constants.textAlignment)
             .fixedSize()
             // a label can be a bit wider than its text
-            .frame(width: .fixed(Self.width(of: title)), height: .flexible, alignment: Constants.labelAlignment)
-            .offset(y: -NavigationBarStyle.buttonTitleOffset)
+            .frame(width: .fixed(Self.width(of: title, scale: scale)), height: .flexible, alignment: Constants.labelAlignment)
+            .offset(y: -NavigationBarStyle.buttonTitleOffset(at: scale))
         case .custom(_, let content):
           content(state)
         }
@@ -138,10 +145,12 @@ extension NavigationBarButtonItem {
 
   /// Makes the background with its border, and the light line below it.
   ///
-  /// - Parameter state: The button's state.
+  /// - Parameters:
+  ///   - state: The button's state.
+  ///   - scale: The scale of the display.
   /// - Returns: The node.
-  private func makeBackground(state: ButtonState) -> some ComposeNode {
-    let shape = shape
+  private func makeBackground(state: ButtonState, scale: DisplayScale) -> some ComposeNode {
+    let shape = shape(at: scale)
     return UnifiedColorNode(Constants.backgroundColor(state: state))
       .onUpdate { renderable, _ in
         renderable.layer.shape = shape
@@ -151,7 +160,7 @@ extension NavigationBarButtonItem {
       }
       .overlay {
         LayerNode<BorderLayer>(update: { layer, _ in
-          layer.borderWidth = Constants.borderWidth
+          layer.borderWidth = Constants.borderWidth(at: scale)
           layer.borderContent = .gradient(.linearGradient(Constants.borderColor))
           layer.borderMask = .shape(shape)
         })
@@ -160,43 +169,47 @@ extension NavigationBarButtonItem {
         color: Constants.gray(0.97),
         opacity: 1,
         radius: 0,
-        offset: CGSize(width: 0, height: state == .pressed ? .point : .halfPoint),
+        offset: CGSize(width: 0, height: state == .pressed ? 1 : scale.halfPoint),
         path: { shape.path(in: CGRect(origin: .zero, size: $0)) }
       )
   }
 
   /// Makes the shadows inside the button, which make it look pushed into the bar.
   ///
-  /// - Parameter isPressed: Whether the button is pressed.
+  /// - Parameters:
+  ///   - isPressed: Whether the button is pressed.
+  ///   - scale: The scale of the display.
   /// - Returns: The content.
   @ComposeContentBuilder
-  private func makeInnerShadows(isPressed: Bool) -> ComposeContent {
-    let shape = shape
+  private func makeInnerShadows(isPressed: Bool, scale: DisplayScale) -> ComposeContent {
+    let shape = shape(at: scale)
     let path: (CGSize) -> CGPath = { shape.path(in: CGRect(origin: .zero, size: $0)) }
 
     #if os(macOS)
     InnerShadowNode(color: Constants.gray(0.55), opacity: 1, radius: 1 + (isPressed ? 1 : 0), offset: CGSize(width: 0, height: 1), path: path)
     InnerShadowNode(color: Constants.gray(0.5), opacity: 0.3, radius: 1, offset: CGSize(width: 0, height: -1), path: path)
     #else
-    InnerShadowNode(color: Constants.gray(0.5), opacity: 1, radius: .halfPoint + (isPressed ? 1 : 0), offset: CGSize(width: 0, height: 1), path: path)
+    InnerShadowNode(color: Constants.gray(0.5), opacity: 1, radius: scale.halfPoint + (isPressed ? 1 : 0), offset: CGSize(width: 0, height: 1), path: path)
     // the line along the top edge
     InnerShadowNode(
       color: Constants.gray(isPressed ? 0.5 : 0.6),
       opacity: 1,
-      radius: isPressed ? .point : 0,
-      offset: CGSize(width: 0, height: isPressed ? 1 + .halfPoint : 1),
+      radius: isPressed ? 1 : 0,
+      offset: CGSize(width: 0, height: isPressed ? 1 + scale.halfPoint : 1),
       path: path
     )
-    InnerShadowNode(color: Constants.gray(0.5), opacity: 0.3, radius: 1, offset: CGSize(width: 0, height: -.halfPoint), path: path)
+    InnerShadowNode(color: Constants.gray(0.5), opacity: 0.3, radius: 1, offset: CGSize(width: 0, height: -scale.halfPoint), path: path)
     #endif
   }
 
   /// The width of a title, rounded up to whole pixels.
   ///
-  /// - Parameter title: The title.
+  /// - Parameters:
+  ///   - title: The title.
+  ///   - scale: The scale of the display.
   /// - Returns: The width.
-  private static func width(of title: String) -> CGFloat {
-    title.size(withAttributes: [.font: NavigationBarStyle.buttonFont]).width.ceil(nearest: .pixel)
+  private static func width(of title: String, scale: DisplayScale) -> CGFloat {
+    title.size(withAttributes: [.font: NavigationBarStyle.buttonFont]).width.ceil(nearest: scale.pixel)
   }
 
   // MARK: - Constants
@@ -222,10 +235,16 @@ extension NavigationBarButtonItem {
     #endif
 
     #if os(macOS)
-    static let borderWidth: CGFloat = 1
+    static func borderWidth(at scale: DisplayScale) -> CGFloat {
+      1
+    }
+
     static let borderColor = LinearGradientColor([gray(0.55), gray(0.65)])
     #else
-    static let borderWidth: CGFloat = .halfPoint
+    static func borderWidth(at scale: DisplayScale) -> CGFloat {
+      scale.halfPoint
+    }
+
     static let borderColor = LinearGradientColor([gray(0.4), gray(0.6)])
     #endif
 

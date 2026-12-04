@@ -64,7 +64,7 @@ class NavigationBarButtonItemTests: XCTestCase {
     // then: it has no border
     expect(item.style) == .borderless
     expect(item.isBack) == false
-    expect(item.size) == CGSize(width: 50, height: Sizing.iOS.navigationBarButtonHeight)
+    expect(item.size(at: .mainScreen)) == CGSize(width: 50, height: Sizing.iOS.navigationBarButtonHeight)
   }
 
   func test_back() {
@@ -85,21 +85,59 @@ class NavigationBarButtonItemTests: XCTestCase {
     let long = NavigationBarButtonItem.title("A long title", action: {})
 
     // then: a short one is as wide as the default back button
-    expect(short.size) == shortest.size
-    expect(long.size.width > shortest.size.width) == true
-    expect(long.size.height) == Sizing.iOS.navigationBarButtonHeight
+    expect(short.size(at: .mainScreen)) == shortest.size(at: .mainScreen)
+    expect(long.size(at: .mainScreen).width > shortest.size(at: .mainScreen).width) == true
+    expect(long.size(at: .mainScreen).height) == Sizing.iOS.navigationBarButtonHeight
 
     // then: a back button has space for its arrow
-    expect(NavigationBarButtonItem.back("Back", action: {}).size.width) == shortest.size.width + 7
+    expect(NavigationBarButtonItem.back("Back", action: {}).size(at: .mainScreen).width) == shortest.size(at: .mainScreen).width + 7
+  }
+
+  func test_size_scale() throws {
+    let item = NavigationBarButtonItem.title("A long title", action: {})
+    for scale in [1, 2, 3] as [CGFloat] {
+      // when: get the size for a scale
+      let width = item.size(at: DisplayScale(scale)).width
+
+      // then: it is in whole pixels, and less than one pixel wider than the text with its spaces
+      expect(abs(width * scale - (width * scale).rounded()) < 1e-6) == true
+      let textWidth = "A long title".size(withAttributes: [.font: NavigationBarStyle.buttonFont]).width
+      expect(width >= textWidth + 16) == true
+      expect(width < textWidth + 16 + 1 / scale) == true
+    }
   }
 
   // MARK: - Content
+
+  func test_content_scale() throws {
+    for scale in [DisplayScale(1), DisplayScale(2), DisplayScale(3)] {
+      // given: a view that shows the button's content for a scale
+      let item = NavigationBarButtonItem.title("Done", action: {})
+      let view = ComposeView { item.makeContent(state: .normal, scale: scale) }
+      let window = RouterTestWindow(view: view)
+      defer { window.close() }
+
+      // when: it renders
+      view.refresh(animated: false)
+
+      // then: the thin lines are in whole pixels of that scale
+      let layers = allLayers(of: view)
+      let border = try layers.compactMap { $0 as? BorderLayer }.first.unwrap()
+      #if os(macOS)
+      expect(border.borderWidth) == 1
+      #else
+      expect(border.borderWidth) == scale.halfPoint
+      #endif
+      let shadow = try layers.first { $0 is DropShadowLayer }.unwrap()
+      expect(shadow.shadowOffset) == CGSize(width: 0, height: scale.halfPoint)
+    }
+  }
 
   func test_content() throws {
     for item in [NavigationBarButtonItem.title("Done", action: {}), .back("Home", action: {})] {
       for state in [ButtonState.normal, .pressed] {
         // given: a view that shows the button's content
-        let view = ComposeView { item.makeContent(state: state) }
+        let view = ComposeView { item.makeContent(state: state, scale: .mainScreen) }
         let window = RouterTestWindow(view: view)
         defer { window.close() }
 
@@ -110,7 +148,7 @@ class NavigationBarButtonItemTests: XCTestCase {
         let layers = allLayers(of: view)
         expect(layers.contains { $0.shape != nil }) == true
         let border = try layers.compactMap { $0 as? BorderLayer }.first.unwrap()
-        expect(border.bounds.size) == item.size
+        expect(border.bounds.size) == item.size(at: .mainScreen)
       }
     }
   }
@@ -126,7 +164,7 @@ class NavigationBarButtonItemTests: XCTestCase {
     for (state, colors) in cases {
       // given: a view that shows a button
       let item = NavigationBarButtonItem.title("Done", action: {})
-      let view = ComposeView { item.makeContent(state: state) }
+      let view = ComposeView { item.makeContent(state: state, scale: .mainScreen) }
       let window = RouterTestWindow(view: view)
       defer { window.close() }
 
@@ -141,7 +179,7 @@ class NavigationBarButtonItemTests: XCTestCase {
   func test_content_removal() throws {
     // given: a view that shows a button, which fades out when it's removed
     let item = NavigationBarButtonItem.title("Done", action: {})
-    let view = ComposeView { VStack { item.makeContent(state: .normal) }.transition(.opacity()) }
+    let view = ComposeView { VStack { item.makeContent(state: .normal, scale: .mainScreen) }.transition(.opacity()) }
     let window = RouterTestWindow(view: view)
     defer { window.close() }
     view.refresh(animated: false)
@@ -167,8 +205,8 @@ class NavigationBarButtonItemTests: XCTestCase {
       },
       action: {}
     )
-    let view = ComposeView { item.makeContent(state: .pressed) }
-    view.frame = CGRect(origin: .zero, size: item.size)
+    let view = ComposeView { item.makeContent(state: .pressed, scale: .mainScreen) }
+    view.frame = CGRect(origin: .zero, size: item.size(at: .mainScreen))
 
     // when: it renders
     view.refresh(animated: false)
@@ -181,7 +219,7 @@ class NavigationBarButtonItemTests: XCTestCase {
   func test_node() {
     // given: a view that shows the button
     let item = NavigationBarButtonItem.title("Done", action: {})
-    let view = ComposeView { item.makeNode() }
+    let view = ComposeView { item.makeNode(scale: .mainScreen) }
     view.frame = CGRect(x: 0, y: 0, width: 200, height: 50)
 
     // when: it renders
@@ -189,7 +227,7 @@ class NavigationBarButtonItemTests: XCTestCase {
 
     // then: it has a button of the button's size
     let buttons = allSubviews(of: view).compactMap { $0 as? ButtonView }
-    expect(buttons.map(\.frame.size)) == [item.size]
+    expect(buttons.map(\.frame.size)) == [item.size(at: .mainScreen)]
   }
 
   func test_node_accessibilityLabel() throws {
@@ -201,7 +239,7 @@ class NavigationBarButtonItemTests: XCTestCase {
     ]
     for (item, label) in items {
       // given: a view that shows the button
-      let view = ComposeView { item.makeNode() }
+      let view = ComposeView { item.makeNode(scale: .mainScreen) }
       view.frame = CGRect(x: 0, y: 0, width: 200, height: 50)
 
       // when: it renders
@@ -222,7 +260,7 @@ class NavigationBarButtonItemTests: XCTestCase {
   func test_node_hover() throws {
     // given: a view that shows the button
     let item = NavigationBarButtonItem.title("Done", action: {})
-    let view = ComposeView { item.makeNode() }
+    let view = ComposeView { item.makeNode(scale: .mainScreen) }
     let window = RouterTestWindow(view: view)
     defer { window.close() }
     view.refresh(animated: false)
@@ -256,7 +294,7 @@ class NavigationBarButtonItemTests: XCTestCase {
       },
       action: { tapCount += 1 }
     )
-    let view = ComposeView { item.makeNode() }
+    let view = ComposeView { item.makeNode(scale: .mainScreen) }
     view.frame = CGRect(x: 0, y: 0, width: 200, height: 50)
     view.refresh(animated: false)
     let button = try allSubviews(of: view).compactMap { $0 as? ButtonView }.first.unwrap()

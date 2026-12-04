@@ -47,6 +47,19 @@ class NavigationBarStyleTests: XCTestCase {
     #endif
   }
 
+  func test_buttonTitleOffset() {
+    // then: the offset is a pixel
+    for scale in [DisplayScale(1), DisplayScale(2), DisplayScale(3)] {
+      #if os(iOS)
+      expect(NavigationBarStyle.buttonTitleOffset(at: scale)) == scale.pixel
+      #elseif os(macOS)
+      expect(NavigationBarStyle.buttonTitleOffset(at: scale)) == -scale.pixel
+      #else
+      expect(NavigationBarStyle.buttonTitleOffset(at: scale)) == 0
+      #endif
+    }
+  }
+
   func test_titleShadow() {
     // given: the shadow of a title
     let shadow = NavigationBarStyle.titleShadow(opacity: 0.5)

@@ -152,8 +152,8 @@ public final class NavigationBar: BaseView {
   }
 
   private func updateBackground() {
-    background.setContent { [cornerRadius, hasShadow = content.hasShadow] in
-      NavigationBarBackground.make(cornerRadius: cornerRadius, hasShadow: hasShadow)
+    background.setContent { [cornerRadius, hasShadow = content.hasShadow] view in
+      NavigationBarBackground.make(cornerRadius: cornerRadius, hasShadow: hasShadow, scale: view.displayScale)
     }
     background.setNeedsRefresh(animated: false)
   }

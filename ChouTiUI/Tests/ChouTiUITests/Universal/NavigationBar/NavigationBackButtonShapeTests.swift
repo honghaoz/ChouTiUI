@@ -40,7 +40,7 @@ class NavigationBackButtonShapeTests: XCTestCase {
   func test_path() {
     for rect in [CGRect(x: 0, y: 0, width: 60, height: 30), CGRect(x: 3, y: 4, width: 70, height: 34)] {
       // given: the path of a back button
-      let path = NavigationBackButtonShape().path(in: rect)
+      let path = NavigationBackButtonShape(scale: DisplayScale(2)).path(in: rect)
 
       // then: it fills the rect
       let bounds = path.boundingBoxOfPath
@@ -73,9 +73,24 @@ class NavigationBackButtonShapeTests: XCTestCase {
     }
   }
 
+  func test_path_scale() {
+    for (scale, arrowWidth) in [(1, 11), (2, 11), (3, 32 / 3)] as [(CGFloat, CGFloat)] {
+      // given: the path of a back button for a scale
+      let path = NavigationBackButtonShape(scale: DisplayScale(scale)).path(in: CGRect(x: 0, y: 0, width: 60, height: 30))
+
+      // then: the arrow's sides go from the tip to the edge of the arrow, in whole pixels of that scale
+      for y in [13, 14, 16, 17] as [CGFloat] {
+        let x = abs(y - 15) / 15 * arrowWidth
+        expect(path.contains(CGPoint(x: x - 0.01, y: y))) == false
+        expect(path.contains(CGPoint(x: x + 0.01, y: y))) == true
+      }
+    }
+  }
+
   func test_equal() {
-    // then: all back button shapes are the same
-    expect(NavigationBackButtonShape()) == NavigationBackButtonShape()
-    expect(NavigationBackButtonShape().isEqual(to: Rectangle())) == false
+    // then: all back button shapes for the same scale are the same
+    expect(NavigationBackButtonShape(scale: DisplayScale(2))) == NavigationBackButtonShape(scale: DisplayScale(2))
+    expect(NavigationBackButtonShape(scale: DisplayScale(2)).isEqual(to: Rectangle())) == false
+    expect(NavigationBackButtonShape(scale: DisplayScale(2)).isEqual(to: NavigationBackButtonShape(scale: DisplayScale(3)))) == false
   }
 }

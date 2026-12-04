@@ -176,7 +176,7 @@ final class AquaTrafficLightButtonView: ComposeView {
       return 1 / backingScaleFactorOverride
     }
     #endif
-    return 1 / (window?.backingScaleFactor ?? Screen.mainScreenScale)
+    return displayScale.pixel
   }
 
   #if DEBUG

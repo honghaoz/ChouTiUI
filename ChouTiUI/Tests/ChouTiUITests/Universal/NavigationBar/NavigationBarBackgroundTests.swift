@@ -84,7 +84,7 @@ class NavigationBarBackgroundTests: XCTestCase {
   func test_texture_removal() throws {
     // given: a background that fades out when it's removed
     let view = ComposeView {
-      VStack { NavigationBarBackground.make(cornerRadius: 0, hasShadow: false) }.transition(.opacity())
+      VStack { NavigationBarBackground.make(cornerRadius: 0, hasShadow: false, scale: .mainScreen) }.transition(.opacity())
     }
     view.frame = CGRect(x: 0, y: 0, width: 320, height: 50)
     let window = RouterTestWindow(view: view)
@@ -102,6 +102,23 @@ class NavigationBarBackgroundTests: XCTestCase {
     expect(texture.opacity) == 1
   }
 
+  func test_shadow_scale() throws {
+    for scale in [DisplayScale(1), DisplayScale(2), DisplayScale(3)] {
+      // given: a background with a shadow for a scale
+      let view = makeView(cornerRadius: 0, hasShadow: true, scale: scale)
+
+      // then: the shadow is in whole pixels of that scale
+      let shadow = try layers(of: view).first { $0 is DropShadowLayer }.unwrap()
+      #if canImport(UIKit)
+      expect(shadow.shadowOffset) == CGSize(width: 0, height: scale.pixel)
+      expect(shadow.shadowRadius) == 1 + scale.pixel
+      #else
+      expect(shadow.shadowOffset) == CGSize(width: 0, height: 1 + scale.halfPoint)
+      expect(shadow.shadowRadius) == 1
+      #endif
+    }
+  }
+
   // MARK: - Helpers
 
   /// Makes a view that shows a background.
@@ -109,10 +126,14 @@ class NavigationBarBackgroundTests: XCTestCase {
   /// - Parameters:
   ///   - cornerRadius: The radius of the top corners.
   ///   - hasShadow: Whether the bar has a shadow below it.
+  ///   - scale: The scale of the display.
   /// - Returns: The view.
-  private func makeView(cornerRadius: CGFloat, hasShadow: Bool) -> ComposeView {
+  private func makeView(cornerRadius: CGFloat,
+                        hasShadow: Bool,
+                        scale: DisplayScale = .mainScreen) -> ComposeView
+  {
     let view = ComposeView {
-      NavigationBarBackground.make(cornerRadius: cornerRadius, hasShadow: hasShadow)
+      NavigationBarBackground.make(cornerRadius: cornerRadius, hasShadow: hasShadow, scale: scale)
     }
     view.frame = CGRect(x: 0, y: 0, width: 320, height: 50)
     view.refresh(animated: false)

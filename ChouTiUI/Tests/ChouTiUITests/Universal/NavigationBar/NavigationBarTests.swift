@@ -134,17 +134,43 @@ class NavigationBarTests: XCTestCase {
     // then: the same view shows it
     expect(itemsViews(in: bar).map { $0 === items }) == [true]
     expect(title.frame.width > titleWidth) == true
-    expect(leading.frame.size) == content.leadingItems[0].size
-    expect(trailing.frame.size) == content.trailingItems[0].size
+    expect(leading.frame.size) == content.leadingItems[0].size(at: .mainScreen)
+    expect(trailing.frame.size) == content.trailingItems[0].size(at: .mainScreen)
 
     // when: update it again
     bar.update(NavigationBarContent(title: "Settings"))
 
     // then: the back button is there again
     expect(title.frame.width) == titleWidth
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size
+    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size(at: .mainScreen)
     expect(trailing.isHidden) == true
   }
+
+  #if !os(visionOS)
+  func test_line_displayScale() throws {
+    guard #available(iOS 17.0, tvOS 17.0, *) else {
+      throw XCTSkip("needs trait overrides")
+    }
+    // given: a bar in a window
+    let bar = NavigationBar()
+    bar.frame = CGRect(x: 0, y: 0, width: 320, height: 60)
+    let window = DisplayScaleTestWindow(view: bar)
+    defer { window.close() }
+    let background = try bar.subviews.compactMap { $0 as? ComposeView }.first.unwrap()
+
+    for scale in [1, 3, 2] as [CGFloat] {
+      // when: the window is on a display with a scale
+      window.displayScale = scale
+      bar.layoutIfNeeded()
+      background.refresh(animated: false)
+
+      // then: the line along the bottom edge is inside the bar, in whole pixels of that display
+      let line = try bottomLine(of: background).unwrap()
+      expect(abs(line.frame.maxY - 60) < 1e-6) == true
+      expect(abs(line.frame.height - DisplayScale(scale).halfPoint) < 1e-6) == true
+    }
+  }
+  #endif
 
   func test_shadow() throws {
     // given: a bar that shows content with a shadow
@@ -243,6 +269,20 @@ class NavigationBarTests: XCTestCase {
   private func itemsViews(in bar: NavigationBar) -> [NavigationBarItemsView] {
     bar.subviews.compactMap { $0 as? NavigationBarItemsView }
   }
+
+  #if !os(visionOS)
+  /// The line along the bottom edge of a bar's background.
+  ///
+  /// - Parameter background: The background.
+  /// - Returns: The line's layer.
+  private func bottomLine(of background: ComposeView) -> CALayer? {
+    func layers(in layer: CALayer) -> [CALayer] {
+      [layer] + (layer.sublayers ?? []).flatMap { layers(in: $0) }
+    }
+    CATransaction.flush() // AppKit puts the views' layers in place
+    return layers(in: background.unsafeLayer).first { $0.bounds.width == background.bounds.width && (0.1 ... 2).contains($0.bounds.height) }
+  }
+  #endif
 
   /// The number of the layers in a bar's background.
   ///
