@@ -45,6 +45,19 @@ jobs:
           xcode-version: ${{ vars.XCODE_VERSION }}
       - name: Bootstrap
         uses: ./.github/actions/bootstrap
+      # the cache can restore SwiftPM clones from an older Package.resolved, and SwiftPM's checkouts borrow objects from
+      # its clones, so a ref left in a checkout can point to an object its clone has since dropped. SwiftPM in Xcode 26
+      # then fails to check out the new revision, and since caches save only on success, every rerun fails the same way.
+      # when resolving fails, drop SwiftPM's caches and resolve from scratch.
+      - name: Resolve packages
+        working-directory: ChouTiUI
+        run: |
+          if ! swift package resolve; then
+            echo "::warning::Resolving packages failed. Resolving again without SwiftPM's caches."
+            swift package purge-cache
+            swift package reset
+            swift package resolve
+          fi
       - name: Test with Codecov
         run: make test-codecov -C ChouTiUI
       - name: Upload code coverage
