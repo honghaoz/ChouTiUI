@@ -107,9 +107,10 @@ class NavigationViewBarTests: XCTestCase {
       expect(items.superview) === bar
       expect(items.subviews.map(\.frame)) == frames
       for part in items.subviews {
-        let slide = try (part.unsafeLayer.animation(forKey: "position") as? CABasicAnimation).unwrap()
-        expect(slide.fromValue as? CGPoint) == .zero
-        expect(try (slide.toValue as? CGPoint).unwrap().x < 0) == isPush
+        let slide = try ((part.unsafeLayer.animation(forKey: "position") as? CABasicAnimation)?.fromValue as? CGPoint).unwrap()
+        let away = try ((part.unsafeLayer.animation(forKey: "page-transition-away") as? CABasicAnimation)?.toValue as? CGPoint).unwrap()
+        expect(slide.x + away.x) == 0
+        expect(away.x < 0) == isPush
       }
       expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
     }
@@ -199,7 +200,7 @@ class NavigationViewBarTests: XCTestCase {
     expect(items.subviews[2].unsafeLayer.animation(forKey: "position")) != nil
   }
 
-  func test_turnAround() {
+  func test_turnAround() throws {
     // given: a navigation view with a bar that is popping a page
     let bar = NavigationBar(cornerRadius: 0)
     let navigationView = NavigationView(rootItem: BarPage(title: "Home"), bar: bar)
@@ -208,13 +209,34 @@ class NavigationViewBarTests: XCTestCase {
     defer { window.close() }
     let page = BarPage(title: "Settings")
     navigationView.push(page, animated: false, completion: nil)
+    let pageItems = try itemsViews(in: bar).first.unwrap()
     navigationView.pop(animated: true, completion: nil)
+    let rootItems = try itemsViews(in: bar).first.unwrap()
+    expect(itemsViews(in: bar).last) === pageItems
 
     // when: push it again
+    page.navigationBarContent.value.trailingItems = [.title("Done", action: {})]
     navigationView.push(page, animated: true, completion: nil)
+
+    // then: the page's items come back with its new content, under the ones that leave
+    expect(itemsViews(in: bar).count) == 2
+    expect(itemsViews(in: bar).first) === pageItems
+    expect(itemsViews(in: bar).last) === rootItems
+    expect(pageItems.subviews[1].frame.size) == NavigationBarButtonItem.title("Done", action: {}).size
 
     // then: the bar is still over the pages
     expect(navigationView.subviews.last) === bar
+
+    // when: pop it again
+    navigationView.pop(animated: true, completion: nil)
+
+    // then: the first page's items come back
+    expect(itemsViews(in: bar).first) === rootItems
+    expect(itemsViews(in: bar).last) === pageItems
+
+    // then: only they are left once the animations end
+    expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
+    expect(itemsViews(in: bar).first) === rootItems
   }
 
   func test_plainPages() throws {

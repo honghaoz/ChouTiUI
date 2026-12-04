@@ -165,7 +165,7 @@ class NavigationBarItemsViewTests: XCTestCase {
 
   func test_layout_zeroWidth() throws {
     // given: a view without a size
-    let view = NavigationBarItemsView(content: NavigationBarContent(title: "Home"), backTitle: nil, onBack: {})
+    let view = NavigationBarItemsView(content: NavigationBarContent(title: "Home"), of: NSObject(), backTitle: nil, onBack: {})
 
     // when: it lays out
     view.setNeedsLayout()
@@ -226,7 +226,7 @@ class NavigationBarItemsViewTests: XCTestCase {
 
       // then: they start from where they are
       for part in [title, leading, trailing] {
-        expect(try slide(of: part).fromValue as? CGPoint) == .zero
+        expect(try offset(of: part) + away(of: part)) == 0
       }
 
       // then: a push takes them to the left, and a pop to the right
@@ -277,10 +277,80 @@ class NavigationBarItemsViewTests: XCTestCase {
     }
   }
 
+  func test_turnAround() throws {
+    // given: items in a window that go away
+    let (view, window) = makeViewInWindow()
+    defer { window.close() }
+    view.animateOut(.push)
+    let (title, leading, trailing) = try parts(of: view)
+    let parts = [title, leading, trailing]
+    let aways = try parts.map { try away(of: $0) }
+
+    // when: animate them in again
+    view.animateIn(.pop)
+
+    // then: they come back from where they were sent, and fade in from the start
+    for (part, away) in zip(parts, aways) {
+      let layer = part.unsafeLayer
+      expect(layer.animation(forKey: "page-transition-away")) == nil
+      let slides = try layer.animationKeys().unwrap().compactMap { layer.animation(forKey: $0) as? CASpringAnimation }
+      expect(slides.map { ($0.fromValue as? CGPoint)?.x }) == [-away, away]
+      expect((layer.animation(forKey: "opacity") as? CAKeyframeAnimation)?.values as? [Float]) == [0, 0, 1]
+    }
+
+    // then: they take taps again
+    #if canImport(AppKit)
+    expect(view.ignoreHitTest) == false
+    #endif
+    #if canImport(UIKit)
+    expect(view.isUserInteractionEnabled) == true
+    #endif
+
+    // then: they are still there once all animations end
+    expect(parts.allSatisfy { $0.unsafeLayer.animationKeys() == nil }).toEventually(beTrue())
+    expect(view.superview) != nil
+  }
+
+  func test_turnAround_afterPop() throws {
+    // given: items in a window that a pop sends away
+    let (view, window) = makeViewInWindow()
+    defer { window.close() }
+    view.animateOut(.pop)
+    let (title, leading, trailing) = try parts(of: view)
+
+    // when: a push brings them back
+    view.animateIn(.push)
+
+    // then: they come back from where the items of any pushed page start
+    let froms = [320 - title.frame.minX, (320 - leading.frame.width) / 2 - leading.frame.minX, 2 * 320 - trailing.frame.maxX - trailing.frame.minX]
+    for (part, from) in zip([title, leading, trailing], froms) {
+      let layer = part.unsafeLayer
+      expect(layer.animation(forKey: "page-transition-away")) == nil
+      let slides = try layer.animationKeys().unwrap().compactMap { layer.animation(forKey: $0) as? CASpringAnimation }
+      expect(slides.count) == 2
+      expect((slides.last?.fromValue as? CGPoint)?.x) == from
+    }
+  }
+
+  func test_turnAround_twice() throws {
+    // given: items in a window that went away and come back
+    let (view, window) = makeViewInWindow()
+    defer { window.close() }
+    view.animateOut(.push)
+    view.animateIn(.pop)
+
+    // when: animate them out again
+    view.animateOut(.push)
+
+    // then: they are removed once the animations end
+    expect(view.superview) != nil
+    expect(view.superview).toEventually(beNil())
+  }
+
   // MARK: - Helpers
 
   private func makeView(_ content: NavigationBarContent, backTitle: String?) -> NavigationBarItemsView {
-    let view = NavigationBarItemsView(content: content, backTitle: backTitle, onBack: {})
+    let view = NavigationBarItemsView(content: content, of: NSObject(), backTitle: backTitle, onBack: {})
     view.frame = CGRect(x: 0, y: 0, width: 320, height: NavigationBar.defaultHeight)
     view.layoutIfNeeded()
     return view
@@ -312,12 +382,12 @@ class NavigationBarItemsViewTests: XCTestCase {
     return (text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.alignment
   }
 
-  /// The move of a view.
+  /// How far a view goes away.
   ///
   /// - Parameter view: The view.
-  /// - Returns: The animation.
-  private func slide(of view: View) throws -> CABasicAnimation {
-    try (view.unsafeLayer.animation(forKey: "position") as? CABasicAnimation).unwrap()
+  /// - Returns: The horizontal offset.
+  private func away(of view: View) throws -> CGFloat {
+    try ((view.unsafeLayer.animation(forKey: "page-transition-away") as? CABasicAnimation)?.toValue as? CGPoint).unwrap().x
   }
 
   /// The left edge that a view's move ends at.
@@ -325,7 +395,7 @@ class NavigationBarItemsViewTests: XCTestCase {
   /// - Parameter view: The view.
   /// - Returns: The left edge.
   private func endX(of view: View) throws -> CGFloat {
-    try view.frame.minX + (slide(of: view).toValue as? CGPoint).unwrap().x
+    try view.frame.minX + away(of: view)
   }
 
   /// The horizontal offset that a view's move starts from.

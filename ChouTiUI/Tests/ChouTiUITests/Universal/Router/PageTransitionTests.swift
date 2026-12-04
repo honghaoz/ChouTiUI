@@ -64,24 +64,6 @@ class PageTransitionTests: XCTestCase {
     expect(slide.delegate) == nil
   }
 
-  func test_slide_away() throws {
-    // given: a view in a window
-    let (view, window) = makeView()
-    defer { window.close() }
-    let layer = view.unsafeLayer
-    let position = layer.position
-
-    // when: slide it to the right
-    PageTransition.slide(layer, to: CGPoint(x: 30, y: 0))
-
-    // then: a spring takes it there from where it is, and it stays where it is itself
-    expect(layer.position) == position
-    let slide = try (layer.animation(forKey: "position") as? CASpringAnimation).unwrap()
-    expect(slide.fromValue as? CGPoint) == .zero
-    expect(slide.toValue as? CGPoint) == CGPoint(x: 30, y: 0)
-    expect(slide.isAdditive) == true
-  }
-
   func test_slide_addsUp() throws {
     // given: a view in a window that slides
     let (view, window) = makeView()
@@ -110,6 +92,65 @@ class PageTransitionTests: XCTestCase {
     expect(endCount) == 0
     expect(endCount).toEventually(beEqual(to: 1))
     expect(view.unsafeLayer.animationKeys()) == nil
+  }
+
+  func test_slideAway() throws {
+    // given: a view in a window
+    let (view, window) = makeView()
+    defer { window.close() }
+    let layer = view.unsafeLayer
+    let position = layer.position
+
+    // when: slide it away to the right
+    PageTransition.slideAway(layer, to: CGPoint(x: 30, y: 0))
+
+    // then: it stays where it is itself, and animations keep it away, starting from where it is
+    expect(layer.position) == position
+    let away = try (layer.animation(forKey: "page-transition-away") as? CABasicAnimation).unwrap()
+    expect(away.fromValue as? CGPoint) == CGPoint(x: 30, y: 0)
+    expect(away.toValue as? CGPoint) == CGPoint(x: 30, y: 0)
+    expect(away.isAdditive) == true
+    expect(away.duration) == .infinity
+    let slide = try (layer.animation(forKey: "position") as? CASpringAnimation).unwrap()
+    expect(slide.fromValue as? CGPoint) == CGPoint(x: -30, y: 0)
+    expect(slide.toValue as? CGPoint) == .zero
+  }
+
+  func test_slideAway_comesBack() throws {
+    // given: a view in a window that slides away
+    let (view, window) = makeView()
+    defer { window.close() }
+    let layer = view.unsafeLayer
+    PageTransition.slideAway(layer, to: CGPoint(x: 30, y: 0))
+
+    // when: slide it to where it is
+    PageTransition.slide(layer, from: CGPoint(x: 50, y: 0))
+
+    // then: nothing keeps it away, and the slides add up
+    expect(layer.animation(forKey: "page-transition-away")) == nil
+    expect(try slideOffsets(of: layer)) == [-30, 50]
+
+    // when: slide it away again
+    PageTransition.slideAway(layer, to: CGPoint(x: 40, y: 0))
+
+    // then: it's kept away there, and the slides add up
+    expect((layer.animation(forKey: "page-transition-away") as? CABasicAnimation)?.toValue as? CGPoint) == CGPoint(x: 40, y: 0)
+    expect(try slideOffsets(of: layer)) == [-30, 50, -40]
+  }
+
+  func test_slideAway_end() {
+    // given: a view in a window
+    let (view, window) = makeView()
+    defer { window.close() }
+    var endCount = 0
+
+    // when: slide it away
+    PageTransition.slideAway(view.unsafeLayer, to: CGPoint(x: 30, y: 0), end: { endCount += 1 })
+
+    // then: the block is called once the slide ends, and the view is still away
+    expect(endCount) == 0
+    expect(endCount).toEventually(beEqual(to: 1))
+    expect(view.unsafeLayer.animationKeys()) == ["page-transition-away"]
   }
 
   // MARK: - Fade
@@ -201,5 +242,13 @@ class PageTransitionTests: XCTestCase {
     let view = BaseView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
     container.addSubview(view)
     return (view, window)
+  }
+
+  /// The horizontal offsets that the slides of a layer begin from, in the order that they began.
+  ///
+  /// - Parameter layer: The layer.
+  /// - Returns: The offsets.
+  private func slideOffsets(of layer: CALayer) throws -> [CGFloat] {
+    try layer.animationKeys().unwrap().compactMap { layer.animation(forKey: $0) as? CASpringAnimation }.map { try ($0.fromValue as? CGPoint).unwrap().x }
   }
 }

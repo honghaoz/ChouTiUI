@@ -50,7 +50,7 @@ class NavigationBarTests: XCTestCase {
     defer { window.close() }
 
     // when: show content
-    bar.show(NavigationBarContent(title: "Home", trailingItems: [.title("Edit", action: {})]), backTitle: nil, transition: .none)
+    bar.show(NavigationBarContent(title: "Home", trailingItems: [.title("Edit", action: {})]), of: NSObject(), backTitle: nil, transition: .none)
 
     // then: it has one view with the content
     let items = try itemsViews(in: bar).first.unwrap()
@@ -58,7 +58,7 @@ class NavigationBarTests: XCTestCase {
     expect(items.frame) == bar.bounds
 
     // when: show other content without a transition
-    bar.show(NavigationBarContent(title: "Settings", hasShadow: false), backTitle: "Home", transition: .none)
+    bar.show(NavigationBarContent(title: "Settings", hasShadow: false), of: NSObject(), backTitle: "Home", transition: .none)
 
     // then: only the new one is left
     expect(itemsViews(in: bar).count) == 1
@@ -70,11 +70,11 @@ class NavigationBarTests: XCTestCase {
       // given: a bar in a window that shows content
       let (bar, window) = makeBar()
       defer { window.close() }
-      bar.show(NavigationBarContent(title: "Home"), backTitle: nil, transition: .none)
+      bar.show(NavigationBarContent(title: "Home"), of: NSObject(), backTitle: nil, transition: .none)
       let oldItems = try itemsViews(in: bar).first.unwrap()
 
       // when: show other content with a transition
-      bar.show(NavigationBarContent(title: "Settings"), backTitle: "Home", transition: transition)
+      bar.show(NavigationBarContent(title: "Settings"), of: NSObject(), backTitle: "Home", transition: transition)
 
       // then: both are there, the old one is on top and doesn't take taps
       expect(itemsViews(in: bar).map { $0 === oldItems }) == [false, true]
@@ -94,12 +94,12 @@ class NavigationBarTests: XCTestCase {
     // given: a bar that animates from one content to another
     let (bar, window) = makeBar()
     defer { window.close() }
-    bar.show(NavigationBarContent(title: "Home"), backTitle: nil, transition: .none)
-    bar.show(NavigationBarContent(title: "Settings"), backTitle: "Home", transition: .push)
+    bar.show(NavigationBarContent(title: "Home"), of: NSObject(), backTitle: nil, transition: .none)
+    bar.show(NavigationBarContent(title: "Settings"), of: NSObject(), backTitle: "Home", transition: .push)
     expect(itemsViews(in: bar).count) == 2
 
     // when: show other content without a transition
-    bar.show(NavigationBarContent(title: "Sounds"), backTitle: "Settings", transition: .none)
+    bar.show(NavigationBarContent(title: "Sounds"), of: NSObject(), backTitle: "Settings", transition: .none)
 
     // then: only the new one is left
     expect(itemsViews(in: bar).count) == 1
@@ -109,10 +109,10 @@ class NavigationBarTests: XCTestCase {
     // given: a bar that isn't in a window
     let bar = NavigationBar(cornerRadius: 0)
     bar.frame = CGRect(x: 0, y: 0, width: 320, height: 50)
-    bar.show(NavigationBarContent(title: "Home"), backTitle: nil, transition: .none)
+    bar.show(NavigationBarContent(title: "Home"), of: NSObject(), backTitle: nil, transition: .none)
 
     // when: show other content with a transition
-    bar.show(NavigationBarContent(title: "Settings"), backTitle: "Home", transition: .push)
+    bar.show(NavigationBarContent(title: "Settings"), of: NSObject(), backTitle: "Home", transition: .push)
 
     // then: only the new one is left
     expect(itemsViews(in: bar).count) == 1
@@ -122,7 +122,7 @@ class NavigationBarTests: XCTestCase {
     // given: a bar that shows a pushed page
     let (bar, window) = makeBar()
     defer { window.close() }
-    bar.show(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]), backTitle: "Home", transition: .none)
+    bar.show(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]), of: NSObject(), backTitle: "Home", transition: .none)
     let items = try itemsViews(in: bar).first.unwrap()
     let (leading, trailing, title) = (items.subviews[0], items.subviews[1], items.subviews[2])
     let titleWidth = title.frame.width
@@ -150,11 +150,11 @@ class NavigationBarTests: XCTestCase {
     // given: a bar that shows content with a shadow
     let (bar, window) = makeBar()
     defer { window.close() }
-    bar.show(NavigationBarContent(title: "Home"), backTitle: nil, transition: .none)
+    bar.show(NavigationBarContent(title: "Home"), of: NSObject(), backTitle: nil, transition: .none)
     let layerCount = try backgroundLayerCount(of: bar)
 
     // when: show content without a shadow
-    bar.show(NavigationBarContent(title: "Settings", hasShadow: false), backTitle: "Home", transition: .none)
+    bar.show(NavigationBarContent(title: "Settings", hasShadow: false), of: NSObject(), backTitle: "Home", transition: .none)
 
     // then: the shadow is gone
     expect(try backgroundLayerCount(of: bar)) == layerCount - 1
@@ -176,8 +176,8 @@ class NavigationBarTests: XCTestCase {
     // given: a bar that animates to its content
     let (bar, window) = makeBar()
     defer { window.close() }
-    bar.show(NavigationBarContent(title: "Home"), backTitle: nil, transition: .none)
-    bar.show(NavigationBarContent(title: "Settings"), backTitle: "Home", transition: .push)
+    bar.show(NavigationBarContent(title: "Home"), of: NSObject(), backTitle: nil, transition: .none)
+    bar.show(NavigationBarContent(title: "Settings"), of: NSObject(), backTitle: "Home", transition: .push)
     let items = try itemsViews(in: bar).first.unwrap()
 
     // when: update the content
@@ -196,7 +196,7 @@ class NavigationBarTests: XCTestCase {
     defer { window.close() }
     var backCount = 0
     bar.onBack = { backCount += 1 }
-    bar.show(NavigationBarContent(title: "Settings"), backTitle: "Home", transition: .none)
+    bar.show(NavigationBarContent(title: "Settings"), of: NSObject(), backTitle: "Home", transition: .none)
 
     // when: press the back button
     func views(of view: View) -> [View] {
@@ -214,7 +214,7 @@ class NavigationBarTests: XCTestCase {
     // given: a bar that shows content
     let (bar, window) = makeBar()
     defer { window.close() }
-    bar.show(NavigationBarContent(title: "Home"), backTitle: nil, transition: .none)
+    bar.show(NavigationBarContent(title: "Home"), of: NSObject(), backTitle: nil, transition: .none)
 
     // when: its size changes
     bar.frame = CGRect(x: 0, y: 0, width: 200, height: 60)

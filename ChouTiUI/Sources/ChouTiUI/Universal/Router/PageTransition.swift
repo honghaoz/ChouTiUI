@@ -44,28 +44,22 @@ enum PageTransition {
   /// The duration of a slide, which runs until the spring settles so that it doesn't jump at the end.
   nonisolated static let slideDuration: TimeInterval = Constants.spring.settlingDuration()
 
-  /// Slides a layer. Slides add up, so a layer that turns around continues from where it is.
-  ///
-  /// A slide doesn't change where the layer is, so a layer that slides away is back there once the slide ends.
+  /// Slides a layer to where it is. Slides add up, so a layer that turns around keeps its speed. A layer that was moved
+  /// away comes back.
   ///
   /// - Parameters:
   ///   - layer: The layer.
-  ///   - startOffset: Where the slide begins, from where the layer is.
-  ///   - endOffset: Where the slide ends, from where the layer is.
+  ///   - offset: Where the slide begins, from where the layer is.
   ///   - key: The key of the animation.
   ///   - end: The block to call once the slide ends.
-  static func slide(_ layer: CALayer,
-                    from startOffset: CGPoint = .zero,
-                    to endOffset: CGPoint = .zero,
-                    key: String = Constants.positionKeyPath,
-                    end: BlockVoid? = nil)
-  {
+  static func slide(_ layer: CALayer, from offset: CGPoint, key: String = Constants.positionKeyPath, end: BlockVoid? = nil) {
+    layer.removeAnimation(forKey: Constants.awayKey)
     layer.animate(
       key: key,
       keyPath: Constants.positionKeyPath,
       timing: AnimationTiming(timing: .spring(Constants.spring, duration: slideDuration)),
-      from: { _ in startOffset },
-      to: { _ in endOffset },
+      from: { _ in offset },
+      to: { _ in .zero },
       model: { $0.position },
       updateAnimation: {
         $0.isAdditive = true
@@ -75,6 +69,27 @@ enum PageTransition {
         }
       }
     )
+  }
+
+  /// Moves a layer away from where it is, and slides it there.
+  ///
+  /// Only animations move the layer, so it stays where it is for the layout, and AppKit, which lets go of what a view
+  /// outside the window drew, keeps the drawing.
+  ///
+  /// - Parameters:
+  ///   - layer: The layer.
+  ///   - offset: Where the layer goes, from where it is.
+  ///   - end: The block to call once the slide ends.
+  static func slideAway(_ layer: CALayer, to offset: CGPoint, end: BlockVoid? = nil) {
+    slide(layer, from: CGPoint(x: -offset.x, y: -offset.y), end: end)
+
+    let animation = CABasicAnimation(keyPath: Constants.positionKeyPath)
+    animation.fromValue = offset
+    animation.toValue = offset
+    animation.isAdditive = true
+    animation.duration = .infinity
+    animation.beginTime = Constants.beginTime
+    layer.add(animation, forKey: Constants.awayKey)
   }
 
   /// Fades a layer.
@@ -134,6 +149,9 @@ enum PageTransition {
     static let beginTime: CFTimeInterval = 0
 
     static let positionKeyPath = "position"
+
+    /// The key of the animation that keeps a layer away from where it is.
+    static let awayKey = "page-transition-away"
 
     /// The spring of a slide.
     static let spring = SpringDescriptor(mass: 3, stiffness: 1000, damping: 500)

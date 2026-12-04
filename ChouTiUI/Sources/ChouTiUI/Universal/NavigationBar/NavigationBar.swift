@@ -90,32 +90,42 @@ public final class NavigationBar: BaseView {
   ///
   /// - Parameters:
   ///   - content: The content.
+  ///   - page: The page. If its content goes away, it turns around.
   ///   - backTitle: The title of the previous page, or `nil` for the first page.
   ///   - transition: How to go from the old content to the new one.
-  func show(_ content: NavigationBarContent, backTitle: String?, transition: Transition) {
+  func show(_ content: NavigationBarContent, of page: AnyObject, backTitle: String?, transition: Transition) {
     let hadShadow = self.content.hasShadow
     self.content = content
 
+    let isAnimated = transition != .none && window != nil
     let oldItems = items
     let allOldItems = subviews.compactMap { $0 as? NavigationBarItemsView }
-    let newItems = NavigationBarItemsView(content: content, backTitle: backTitle, onBack: { [weak self] in self?.onBack?() })
+    let newItems: NavigationBarItemsView
+    if isAnimated, let leavingItems = allOldItems.first(where: { $0 !== oldItems && $0.page === page }) {
+      newItems = leavingItems
+      newItems.update(content)
+      newItems.update(backTitle: backTitle)
+    } else {
+      newItems = NavigationBarItemsView(content: content, of: page, backTitle: backTitle, onBack: { [weak self] in self?.onBack?() })
+      if let lowestItems = allOldItems.first {
+        insertSubview(newItems, belowSubview: lowestItems)
+      } else {
+        addSubview(newItems)
+      }
+    }
     items = newItems
     newItems.frame = bounds
-    if let lowestItems = allOldItems.first {
-      insertSubview(newItems, belowSubview: lowestItems) // the items that leave stay on top
-    } else {
-      addSubview(newItems)
-    }
     newItems.layoutIfNeeded()
 
     if hadShadow != content.hasShadow {
       updateBackground()
     }
 
-    guard transition != .none, window != nil, let oldItems else {
+    guard isAnimated, let oldItems else {
       allOldItems.forEach { $0.removeFromSuperview() } // also the ones that still leave
       return
     }
+    bringSubviewToFront(oldItems) // the items that leave are on top
     newItems.animateIn(transition)
     oldItems.animateOut(transition)
   }
