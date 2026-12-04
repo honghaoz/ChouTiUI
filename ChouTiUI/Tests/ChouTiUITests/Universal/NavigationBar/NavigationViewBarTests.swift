@@ -135,6 +135,31 @@ class NavigationViewBarTests: XCTestCase {
     expect(leading.frame.size) == ownItem.size
   }
 
+  func test_previousPageTitleChanges_afterPop() throws {
+    // given: a navigation view with a bar and two pushed pages
+    let bar = NavigationBar(cornerRadius: 0)
+    let root = BarPage(title: "Home")
+    let navigationView = NavigationView(rootItem: root, bar: bar)
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let page = BarPage(title: "Settings")
+    navigationView.push(page, animated: false, completion: nil)
+    navigationView.push(BarPage(title: "Sounds"), animated: false, completion: nil)
+    navigationView.layoutIfNeeded()
+
+    // when: the title of the first page changes
+    root.navigationBarContent.value.title = "Inbox"
+
+    // then: the back button still shows the page in between
+    expect(try itemsViews(in: bar).first.unwrap().subviews[1].frame.size) == NavigationBarButtonItem.back("Settings", action: {}).size
+
+    // when: pop to the page in between, and the title of the first page changes again
+    navigationView.pop(animated: false, completion: nil)
+    root.navigationBarContent.value.title = "Favorites"
+
+    // then: the back button shows it
+    expect(try itemsViews(in: bar).first.unwrap().subviews[1].frame.size) == NavigationBarButtonItem.back("Favorites", action: {}).size
+  }
+
   func test_contentChangesInViewWillAppear() throws {
     // given: a navigation view with a bar, and a page that changes its bar content when it's about to appear
     let bar = NavigationBar(cornerRadius: 0)
