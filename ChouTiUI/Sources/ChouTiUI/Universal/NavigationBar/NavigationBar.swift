@@ -94,6 +94,8 @@ public final class NavigationBar: BaseView {
   ///   - backTitle: The title of the previous page, or `nil` for the first page.
   ///   - transition: How to go from the old content to the new one.
   func show(_ content: NavigationBarContent, of pageView: View, backTitle: String?, transition: Transition) {
+    layoutIfNeeded() // the old items move from their places at the bar's size
+
     let hadShadow = self.content.hasShadow
     self.content = content
 

@@ -116,6 +116,35 @@ class NavigationViewBarTests: XCTestCase {
     }
   }
 
+  func test_push_beforeLayout() throws {
+    // given: a navigation view with a bar in a window, before its first layout
+    let bar = NavigationBar(cornerRadius: 0)
+    let navigationView = NavigationView(rootItem: BarPage(title: "Home"), bar: bar)
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    let rootItems = try itemsViews(in: bar).first.unwrap()
+
+    // when: push a page
+    navigationView.push(makePage(title: "Settings"), animated: true, completion: nil)
+
+    // then: the bar has its size, and both pages' items have it too
+    let frame = CGRect(x: 0, y: 0, width: 320, height: NavigationBar.defaultHeight)
+    expect(bar.frame) == frame
+    expect(itemsViews(in: bar).map(\.frame)) == [frame, frame]
+
+    // then: the leaving title moves from where it is, beside the back button
+    let title = rootItems.subviews[2]
+    expect(abs(title.frame.midX - 160) <= 1) == true
+    let away = try ((title.unsafeLayer.animation(forKey: "page-transition-away") as? CABasicAnimation)?.toValue as? CGPoint).unwrap().x
+    expect(title.frame.minX + away) == Sizing.iOS.navigationBarButtonEdgeInsets + 8
+
+    // then: the new title slides in from the right edge
+    let newTitle = try itemsViews(in: bar).first.unwrap().subviews[2]
+    let slide = try ((newTitle.unsafeLayer.animation(forKey: "position") as? CABasicAnimation)?.fromValue as? CGPoint).unwrap().x
+    expect(newTitle.frame.minX + slide) == 320
+  }
+
   func test_previousPageTitleChanges() throws {
     // given: a navigation view with a bar and a pushed page
     let bar = NavigationBar(cornerRadius: 0)

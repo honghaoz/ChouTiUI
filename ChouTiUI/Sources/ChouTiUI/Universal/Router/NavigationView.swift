@@ -195,6 +195,7 @@ public final class NavigationView: BaseView, NavigationViewType {
     let previousPage = stackPages.dropLast().last
     let previousContent = previousPage.flatMap { barContent(of: $0) }
     let backTitle = previousPage.map { _ in previousContent?.value.title ?? "" }
+    bar.frame = barFrame // the bar animates at its size, even before the first layout
     bar.show(content?.value ?? NavigationBarContent(), of: page.item.view, backTitle: backTitle, transition: transition)
     barContentObservations = [
       content?.observe { [weak bar] in bar?.update($0) },
@@ -259,7 +260,12 @@ public final class NavigationView: BaseView, NavigationViewType {
     for page in pages where page.hostView.superview === self {
       page.hostView.frame = frame(of: page)
     }
-    bar?.frame = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: NavigationBar.defaultHeight)
+    bar?.frame = barFrame
+  }
+
+  /// The frame that the bar is in.
+  private var barFrame: CGRect {
+    CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: NavigationBar.defaultHeight)
   }
 
   /// The frame that a page is in, or slides to.
