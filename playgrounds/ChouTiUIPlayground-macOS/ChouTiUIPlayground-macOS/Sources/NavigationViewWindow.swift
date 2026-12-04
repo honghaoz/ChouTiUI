@@ -41,7 +41,7 @@ class NavigationViewWindow: NSWindow {
 
   init() {
     let hostingView = BaseView()
-    router = Router(hostingView: hostingView, viewFactory: DemoViewFactory())
+    router = Router(hostingView: hostingView)
 
     super.init(
       contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
@@ -62,17 +62,6 @@ class NavigationViewWindow: NSWindow {
 
   func show() {
     makeKeyAndOrderFront(nil)
-  }
-}
-
-private struct DemoViewFactory: RouterViewFactory {
-
-  func makePresentingView(rootItem: RouterViewItemType) -> PresentingViewType {
-    PresentingView(rootItem: rootItem)
-  }
-
-  func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationViewType {
-    NavigationView(rootItem: rootItem, bar: NavigationBar())
   }
 }
 

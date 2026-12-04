@@ -220,7 +220,7 @@ final class RouterTestWindow {
 extension Router {
 
   /// Makes a root router that uses mock container views.
-  convenience init(hostingView: View, appearanceSource: RouterAppearanceSource? = nil) {
+  convenience init(mockViewsIn hostingView: View, appearanceSource: RouterAppearanceSource? = nil) {
     self.init(hostingView: hostingView, viewFactory: MockRouterViewFactory(), appearanceSource: appearanceSource)
   }
 }
