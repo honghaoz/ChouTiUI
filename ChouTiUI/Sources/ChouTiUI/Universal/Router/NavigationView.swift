@@ -257,6 +257,28 @@ public final class NavigationView: BaseView, NavigationViewType {
     }
   }
 
+  // MARK: - Back Key
+
+  #if canImport(AppKit)
+  /// Goes back with the left arrow key that a focused view inside doesn't use, such as a list that scrolls only up and
+  /// down.
+  override public func keyDown(with event: NSEvent) {
+    if NavigationBarButtonItem.isBackKey(event), bar?.pressBackButton(with: event) == true {
+      return
+    }
+    super.keyDown(with: event)
+  }
+
+  /// Goes back when a focused view inside passes the left arrow key on as an action, such as a scroll view at its left
+  /// edge.
+  override public func moveLeft(_ sender: Any?) {
+    if let event = NSApp?.currentEvent, NavigationBarButtonItem.isBackKey(event), bar?.pressBackButton(with: event) == true {
+      return
+    }
+    nextResponder?.tryToPerform(#selector(moveLeft(_:)), with: sender)
+  }
+  #endif
+
   // MARK: - Layout
 
   override public func layoutSubviews() {

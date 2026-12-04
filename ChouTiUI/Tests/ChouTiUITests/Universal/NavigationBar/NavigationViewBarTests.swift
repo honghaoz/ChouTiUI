@@ -28,6 +28,10 @@
 //  IN THE SOFTWARE.
 //
 
+#if canImport(AppKit)
+import Carbon.HIToolbox.Events
+#endif
+
 import ComposeUI
 @testable import ChouTi
 
@@ -410,6 +414,95 @@ class NavigationViewBarTests: XCTestCase {
     expect(page.superview).toEventually(beNil())
     expect(fixture.root.viewAppearance.value).toEventually(beEqual(to: .viewDidAppear))
   }
+
+  func test_back_leftArrowKey_keyboardFocus() throws {
+    // given: a router with a pushed page that has a list that scrolls up and down, a text field and a view that uses the
+    // arrow keys, such as a slider
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let fixture = BarRouterFixture()
+    defer { fixture.close() }
+    let window = try fixture.navigationView.window.unwrap()
+    let page = BarPage(title: "Settings")
+    let list = ComposeView {
+      VStack {
+        for _ in 0 ..< 50 {
+          ColorNode(.red).frame(width: .flexible, height: 40)
+        }
+      }
+    }
+    list.frame = CGRect(x: 0, y: 100, width: 320, height: 300)
+    page.addSubview(list)
+    let field = NSTextField(frame: CGRect(x: 0, y: 70, width: 200, height: 24))
+    page.addSubview(field)
+    let slider = MockArrowKeyView(frame: CGRect(x: 0, y: 410, width: 200, height: 24))
+    page.addSubview(slider)
+    clock.advancePastDebounce()
+    fixture.router.push(page, animated: false)
+    list.refresh(animated: false)
+    clock.advancePastDebounce()
+
+    // when: press the left arrow key while the text field has the focus
+    window.makeFirstResponder(field)
+    press(.arrowKey(in: window), in: window)
+
+    // then: the text field keeps it, and the page stays, also after a pressed back button would tap
+    expect(window.firstResponder) === field.currentEditor()
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    expect(page.isDescendant(of: fixture.navigationView)) == true
+
+    // when: press it while the slider has the focus
+    window.makeFirstResponder(slider)
+    press(.arrowKey(in: window), in: window)
+
+    // then: the slider takes it, and the page stays
+    expect(slider.keyDownCount) == 1
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    expect(page.isDescendant(of: fixture.navigationView)) == true
+
+    // when: hold it while the list has the focus, which doesn't use it
+    window.makeFirstResponder(list.documentView)
+    press(.arrowKey(isARepeat: true, in: window), in: window)
+
+    // then: a repeat alone doesn't go back
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    expect(page.isDescendant(of: fixture.navigationView)) == true
+
+    // when: press it
+    press(.arrowKey(in: window), in: window)
+
+    // then: the key comes up to the navigation view, which goes back through the bar's back button
+    expect(page.isDescendant(of: fixture.navigationView)).toEventually(beFalse())
+  }
+
+  func test_back_moveLeft() throws {
+    // given: a router with a pushed page
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let fixture = BarRouterFixture()
+    defer { fixture.close() }
+    let window = try fixture.navigationView.window.unwrap()
+    let page = BarPage(title: "Settings")
+    clock.advancePastDebounce()
+    fixture.router.push(page, animated: false)
+    clock.advancePastDebounce()
+
+    // when: a view inside passes the left arrow key on as an action, while the application dispatches the key
+    dispatch(.arrowKey(in: window)) {
+      page.tryToPerform(#selector(NSResponder.moveLeft(_:)), with: nil)
+    }
+
+    // then: the navigation view goes back
+    expect(page.isDescendant(of: fixture.navigationView)).toEventually(beFalse())
+
+    // when: the action comes again on the first page, which has no back button
+    dispatch(.arrowKey(in: window)) {
+      fixture.navigationView.moveLeft(nil)
+    }
+
+    // then: the first page stays, and the action goes on to the views around
+    expect(fixture.root.isDescendant(of: fixture.navigationView)) == true
+  }
   #endif
 
   func test_back_withoutRouter() throws {
@@ -442,6 +535,33 @@ class NavigationViewBarTests: XCTestCase {
   }
 
   // MARK: - Helpers
+
+  #if canImport(AppKit)
+  /// Sends a key to a window as AppKit does: it offers the key to the views first, then gives it to the focused view.
+  ///
+  /// - Parameters:
+  ///   - event: The key event.
+  ///   - window: The window.
+  private func press(_ event: NSEvent, in window: NSWindow) {
+    dispatch(event) {
+      if !window.performKeyEquivalent(with: event) {
+        window.firstResponder?.keyDown(with: event)
+      }
+    }
+  }
+
+  /// Runs a block while the application dispatches a key event, so the event is the application's current event.
+  ///
+  /// - Parameters:
+  ///   - event: The key event.
+  ///   - block: The block.
+  private func dispatch(_ event: NSEvent, _ block: () -> Void) {
+    let application = NSApplication.shared
+    application.postEvent(event, atStart: true)
+    _ = application.nextEvent(matching: .keyDown, until: Date(timeIntervalSinceNow: 1), inMode: .default, dequeue: true)
+    block()
+  }
+  #endif
 
   /// Makes a page with a button on the right side of the bar.
   ///
@@ -504,6 +624,20 @@ private final class BarRouterFixture {
     }
   }
 }
+
+#if canImport(AppKit)
+/// A view that takes the keyboard focus and uses every key, such as a slider.
+private final class MockArrowKeyView: NSView {
+
+  private(set) var keyDownCount = 0
+
+  override var acceptsFirstResponder: Bool { true }
+
+  override func keyDown(with event: NSEvent) {
+    keyDownCount += 1
+  }
+}
+#endif
 
 private final class BarPage: BaseView, NavigationBarItemType {
 

@@ -42,12 +42,14 @@ extension NSEvent {
   ///   - character: The arrow key's character, such as `NSLeftArrowFunctionKey`.
   ///   - modifierFlags: The modifier keys that are down with the key.
   ///   - type: The type of the event.
+  ///   - isARepeat: Whether the event repeats a key held down.
   ///   - window: The window.
   /// - Returns: The event.
   static func arrowKey(_ keyCode: Int = kVK_LeftArrow,
                        character: Int = NSLeftArrowFunctionKey,
                        modifierFlags: NSEvent.ModifierFlags = [],
                        type: NSEvent.EventType = .keyDown,
+                       isARepeat: Bool = false,
                        in window: NSWindow?) -> NSEvent
   {
     let characters = String(utf16CodeUnits: [unichar(character)], count: 1)
@@ -60,7 +62,7 @@ extension NSEvent {
       context: nil,
       characters: characters,
       charactersIgnoringModifiers: characters,
-      isARepeat: false,
+      isARepeat: isARepeat,
       keyCode: UInt16(keyCode)
     )! // swiftlint:disable:this force_unwrapping
   }

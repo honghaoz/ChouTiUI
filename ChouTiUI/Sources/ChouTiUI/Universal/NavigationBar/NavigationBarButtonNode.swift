@@ -43,7 +43,7 @@ extension NavigationBarButtonItem {
 
   /// Makes the node that shows the button.
   ///
-  /// On macOS, the left arrow key also taps a back button, as in the old bar.
+  /// On macOS, the left arrow key also taps a back button, as in the old bar. The bar decides when the button gets it.
   ///
   /// - Parameters:
   ///   - scale: The scale of the display.
@@ -72,14 +72,14 @@ extension NavigationBarButtonItem {
   }
 
   #if canImport(AppKit)
-  /// Returns whether a key event goes back: the left arrow key with no modifier keys other than Caps Lock, unless the
-  /// user types in a text view, where the key moves the cursor.
+  /// Returns whether a key event goes back: a press of the left arrow key with no modifier keys other than Caps Lock.
+  /// A held key's repeats don't, so holding it goes back only once.
   ///
   /// - Parameter event: The key event.
   /// - Returns: Whether the event goes back.
   static func isBackKey(_ event: NSEvent) -> Bool {
     let modifierFlags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function, .capsLock])
-    return event.type == .keyDown && event.keyCode == UInt16(kVK_LeftArrow) && modifierFlags.isEmpty && !(event.window?.firstResponder is NSText)
+    return event.type == .keyDown && !event.isARepeat && event.keyCode == UInt16(kVK_LeftArrow) && modifierFlags.isEmpty
   }
   #endif
 

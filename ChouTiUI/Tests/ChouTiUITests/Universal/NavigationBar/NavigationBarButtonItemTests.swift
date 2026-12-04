@@ -374,16 +374,13 @@ class NavigationBarButtonItemTests: XCTestCase {
   }
 
   func test_isBackKey() throws {
-    // given: a window with a text field
+    // given: a window
     let view = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
-    let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 200, height: 24))
-    view.addSubview(field)
     let window = RouterTestWindow(view: view)
     defer { window.close() }
     let nsWindow = try view.window.unwrap()
-    nsWindow.makeFirstResponder(nil)
 
-    // then: only the left arrow key alone goes back
+    // then: only a press of the left arrow key alone goes back, not its repeats while it's held
     expect(NavigationBarButtonItem.isBackKey(.arrowKey(in: nsWindow))) == true
     expect(NavigationBarButtonItem.isBackKey(.arrowKey(type: .keyUp, in: nsWindow))) == false
     expect(NavigationBarButtonItem.isBackKey(.arrowKey(kVK_RightArrow, character: NSRightArrowFunctionKey, in: nsWindow))) == false
@@ -391,12 +388,7 @@ class NavigationBarButtonItemTests: XCTestCase {
       expect(NavigationBarButtonItem.isBackKey(.arrowKey(modifierFlags: modifierFlags, in: nsWindow))) == false
     }
     expect(NavigationBarButtonItem.isBackKey(.arrowKey(modifierFlags: .capsLock, in: nsWindow))) == true
-
-    // when: the user types in the text field
-    nsWindow.makeFirstResponder(field)
-
-    // then: the key moves the cursor instead
-    expect(NavigationBarButtonItem.isBackKey(.arrowKey(in: nsWindow))) == false
+    expect(NavigationBarButtonItem.isBackKey(.arrowKey(isARepeat: true, in: nsWindow))) == false
   }
   #endif
 
