@@ -59,7 +59,7 @@ class NavigationBarLayoutTests: XCTestCase {
 
   func test_side() {
     // given: a title that doesn't fit in the center
-    // then: it goes next to the side with more buttons
+    // then: it goes next to the buttons of the wider side, which is the right side if both are equal
     expect(makeLayout(titleWidth: 230).titlePlacement) == .afterLeading
     expect(makeLayout(titleWidth: 230).titleWidth) == 230
     expect(makeLayout(titleWidth: 230, shortLeadingWidth: 30, trailingWidth: 60).titlePlacement) == .beforeTrailing
