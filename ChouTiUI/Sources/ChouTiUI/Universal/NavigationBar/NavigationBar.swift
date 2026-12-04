@@ -158,6 +158,42 @@ public final class NavigationBar: BaseView {
     background.setNeedsRefresh(animated: false)
   }
 
+  // MARK: - Back Key
+
+  #if canImport(AppKit)
+  /// Lets the back button take the left arrow key when nothing in the window has the keyboard focus.
+  ///
+  /// AppKit offers a key to the window's views before the focused view gets it. A focused view, such as a text field or
+  /// a list that scrolls left and right, gets the key first: the navigation view presses the back button only if the
+  /// key's action comes up to it.
+  override public func performKeyEquivalent(with event: NSEvent) -> Bool {
+    if NavigationBarButtonItem.isBackKey(event), !isOutsideKeyboardFocus {
+      return false
+    }
+    return super.performKeyEquivalent(with: event)
+  }
+
+  /// Presses the back button with the left arrow key, if the bar shows one.
+  ///
+  /// - Parameter event: The key event.
+  /// - Returns: Whether the back button took the key.
+  func pressBackButton(with event: NSEvent) -> Bool {
+    super.performKeyEquivalent(with: event)
+  }
+
+  /// Whether no view at or inside the bar's place has the keyboard focus: the window has it, or a view around the bar,
+  /// so the key won't come up to the navigation view.
+  private var isOutsideKeyboardFocus: Bool {
+    guard let window else {
+      return false
+    }
+    guard let firstResponder = window.firstResponder, firstResponder !== window else {
+      return true
+    }
+    return (firstResponder as? NSView).map { isDescendant(of: $0) } ?? false
+  }
+  #endif
+
   // MARK: - Layout
 
   override public func layoutSubviews() {

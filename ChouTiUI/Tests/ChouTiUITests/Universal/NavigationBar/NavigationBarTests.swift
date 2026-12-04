@@ -28,6 +28,10 @@
 //  IN THE SOFTWARE.
 //
 
+#if canImport(AppKit)
+import Carbon.HIToolbox.Events
+#endif
+
 import ComposeUI
 @testable import ChouTi
 
@@ -234,6 +238,53 @@ class NavigationBarTests: XCTestCase {
 
     // then: the block is called
     expect(backCount) == 1
+  }
+
+  func test_backKey_keyboardFocus() throws {
+    // given: a bar that shows a pushed page, beside a text field, in a window
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    var backCount = 0
+    bar.onBack = { backCount += 1 }
+    bar.show(NavigationBarContent(title: "Settings"), of: BaseView(), backTitle: "Home", transition: .none)
+    let container = try bar.superview.unwrap()
+    let field = NSTextField(frame: CGRect(x: 0, y: 100, width: 200, height: 24))
+    container.addSubview(field)
+    let nsWindow = try bar.window.unwrap()
+
+    // when: press the left arrow key while the window has the focus, or a view around the bar
+    // then: the back button takes it as a shortcut
+    for focusedResponder in [nsWindow, container] as [NSResponder] {
+      nsWindow.makeFirstResponder(focusedResponder)
+      expect(nsWindow.performKeyEquivalent(with: .arrowKey(in: nsWindow))) == true
+    }
+    expect(backCount).toEventually(beEqual(to: 2))
+
+    // when: press it while the text field has the focus
+    nsWindow.makeFirstResponder(field)
+
+    // then: the back button leaves it to the text field
+    expect(nsWindow.performKeyEquivalent(with: .arrowKey(in: nsWindow))) == false
+
+    // when: the key comes up to the navigation view instead
+    // then: it presses the back button
+    expect(bar.pressBackButton(with: .arrowKey(in: nsWindow))) == true
+    expect(backCount).toEventually(beEqual(to: 3))
+
+    // then: other keys go through as before
+    expect(nsWindow.performKeyEquivalent(with: .arrowKey(kVK_RightArrow, character: NSRightArrowFunctionKey, in: nsWindow))) == false
+  }
+
+  func test_backKey_notInWindow() {
+    // given: a bar that shows a back button, and isn't in a window
+    let bar = NavigationBar()
+    bar.frame = CGRect(x: 0, y: 0, width: 320, height: NavigationBar.defaultHeight)
+    bar.show(NavigationBarContent(title: "Settings"), of: BaseView(), backTitle: "Home", transition: .none)
+    bar.layoutIfNeeded()
+    expect(bar.pressBackButton(with: .arrowKey(in: nil))) == true
+
+    // then: it takes no back key as a key equivalent
+    expect(bar.performKeyEquivalent(with: .arrowKey(in: nil))) == false
   }
   #endif
 

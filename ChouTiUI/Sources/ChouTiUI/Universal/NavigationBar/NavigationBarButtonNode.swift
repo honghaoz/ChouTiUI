@@ -30,6 +30,7 @@
 
 #if canImport(AppKit)
 import AppKit
+import Carbon.HIToolbox.Events
 #endif
 #if canImport(UIKit)
 import UIKit
@@ -42,22 +43,45 @@ extension NavigationBarButtonItem {
 
   /// Makes the node that shows the button.
   ///
+  /// On macOS, the left arrow key also taps a back button, as in the old bar. The bar decides when the button gets it.
+  ///
   /// - Parameters:
   ///   - scale: The scale of the display.
-  ///   - onTap: The block to call when the button is tapped, instead of the button's action.
+  ///   - isEnabled: Returns whether the button takes taps and keys now.
   /// - Returns: The node.
-  func makeNode(scale: DisplayScale, onTap: (() -> Void)? = nil) -> some ComposeNode {
-    ButtonNode(content: { makeContent(state: $0, scale: scale) }, onTap: onTap ?? action)
-      .onUpdate { renderable, _ in
-        #if canImport(AppKit)
-        renderable.view?.setAccessibilityLabel(accessibilityLabel)
-        #endif
-        #if canImport(UIKit)
-        renderable.view?.accessibilityLabel = accessibilityLabel
-        #endif
+  func makeNode(scale: DisplayScale, isEnabled: @escaping () -> Bool = { true }) -> some ComposeNode {
+    ButtonNode(content: { makeContent(state: $0, scale: scale) }, onTap: { [action] in
+      if isEnabled() {
+        action()
       }
-      .frame(size(at: scale))
+    })
+    #if canImport(AppKit)
+    .shouldPerformKeyEquivalent { [isBack] event in
+      isBack && isEnabled() && Self.isBackKey(event)
+    }
+    #endif
+    .onUpdate { renderable, _ in
+      #if canImport(AppKit)
+      renderable.view?.setAccessibilityLabel(accessibilityLabel)
+      #endif
+      #if canImport(UIKit)
+      renderable.view?.accessibilityLabel = accessibilityLabel
+      #endif
+    }
+    .frame(size(at: scale))
   }
+
+  #if canImport(AppKit)
+  /// Returns whether a key event goes back: a press of the left arrow key with no modifier keys other than Caps Lock.
+  /// A held key's repeats don't, so holding it goes back only once.
+  ///
+  /// - Parameter event: The key event.
+  /// - Returns: Whether the event goes back.
+  static func isBackKey(_ event: NSEvent) -> Bool {
+    let modifierFlags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function, .capsLock])
+    return event.type == .keyDown && !event.isARepeat && event.keyCode == UInt16(kVK_LeftArrow) && modifierFlags.isEmpty
+  }
+  #endif
 
   /// Makes the button's content.
   ///

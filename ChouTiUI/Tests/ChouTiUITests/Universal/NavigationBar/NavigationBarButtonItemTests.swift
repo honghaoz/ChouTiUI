@@ -28,6 +28,10 @@
 //  IN THE SOFTWARE.
 //
 
+#if canImport(AppKit)
+import Carbon.HIToolbox.Events
+#endif
+
 @testable import ChouTi
 @testable import ComposeUI
 
@@ -312,6 +316,79 @@ class NavigationBarButtonItemTests: XCTestCase {
     // then: it shows the normal state, and the action is called once
     expect(states.last).toEventually(beEqual(to: .normal))
     expect(tapCount) == 1
+  }
+
+  func test_node_isEnabled() throws {
+    // given: a view that shows a button that takes taps only when it's enabled
+    var tapCount = 0
+    var isEnabled = false
+    let item = NavigationBarButtonItem.title("Done", action: { tapCount += 1 })
+    let view = ComposeView { item.makeNode(scale: .mainScreen, isEnabled: { isEnabled }) }
+    view.frame = CGRect(x: 0, y: 0, width: 200, height: 50)
+    view.refresh(animated: false)
+    let button = try allSubviews(of: view).compactMap { $0 as? ButtonView }.first.unwrap()
+
+    // when: tap it while it's disabled
+    button.buttonTest.handlePress(with: .began)
+    button.buttonTest.handlePress(with: .ended)
+
+    // then: the action isn't called
+    expect(tapCount) == 0
+
+    // when: tap it once it's enabled
+    isEnabled = true
+    button.buttonTest.handlePress(with: .began)
+    button.buttonTest.handlePress(with: .ended)
+
+    // then: the action is called
+    expect(tapCount) == 1
+  }
+
+  func test_node_backKey() throws {
+    for (item, isBack) in [(NavigationBarButtonItem.back("Home", action: {}), true), (.title("Home", action: {}), false)] {
+      // given: a button in a window, whose action counts taps
+      var tapCount = 0
+      var isEnabled = true
+      let counted = isBack ? NavigationBarButtonItem.back(item.accessibilityLabel ?? "", action: { tapCount += 1 }) : .title("Home", action: { tapCount += 1 })
+      let view = ComposeView { counted.makeNode(scale: .mainScreen, isEnabled: { isEnabled }) }
+      view.frame = CGRect(x: 0, y: 0, width: 200, height: 50)
+      let window = RouterTestWindow(view: view)
+      defer { window.close() }
+      view.refresh(animated: false)
+
+      // when: press the left arrow key
+      let isHandled = try view.window.unwrap().performKeyEquivalent(with: .arrowKey(in: view.window))
+
+      // then: only a back button takes it, and taps itself after its pressed state shows
+      expect(isHandled) == isBack
+      expect(tapCount) == 0
+      expect(tapCount).toEventually(beEqual(to: isBack ? 1 : 0))
+
+      // when: press it while the button is disabled
+      isEnabled = false
+      let isHandledWhileDisabled = try view.window.unwrap().performKeyEquivalent(with: .arrowKey(in: view.window))
+
+      // then: the button doesn't take it
+      expect(isHandledWhileDisabled) == false
+    }
+  }
+
+  func test_isBackKey() throws {
+    // given: a window
+    let view = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    let window = RouterTestWindow(view: view)
+    defer { window.close() }
+    let nsWindow = try view.window.unwrap()
+
+    // then: only a press of the left arrow key alone goes back, not its repeats while it's held
+    expect(NavigationBarButtonItem.isBackKey(.arrowKey(in: nsWindow))) == true
+    expect(NavigationBarButtonItem.isBackKey(.arrowKey(type: .keyUp, in: nsWindow))) == false
+    expect(NavigationBarButtonItem.isBackKey(.arrowKey(kVK_RightArrow, character: NSRightArrowFunctionKey, in: nsWindow))) == false
+    for modifierFlags in [NSEvent.ModifierFlags.command, .option, .control, .shift] {
+      expect(NavigationBarButtonItem.isBackKey(.arrowKey(modifierFlags: modifierFlags, in: nsWindow))) == false
+    }
+    expect(NavigationBarButtonItem.isBackKey(.arrowKey(modifierFlags: .capsLock, in: nsWindow))) == true
+    expect(NavigationBarButtonItem.isBackKey(.arrowKey(isARepeat: true, in: nsWindow))) == false
   }
   #endif
 

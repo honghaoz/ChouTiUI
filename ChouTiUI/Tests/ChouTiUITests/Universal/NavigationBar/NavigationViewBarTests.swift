@@ -28,6 +28,10 @@
 //  IN THE SOFTWARE.
 //
 
+#if canImport(AppKit)
+import Carbon.HIToolbox.Events
+#endif
+
 import ComposeUI
 @testable import ChouTi
 
@@ -385,6 +389,146 @@ class NavigationViewBarTests: XCTestCase {
     expect(fixture.root.viewAppearance.value) == .viewDidDisappear
   }
 
+  #if canImport(AppKit)
+  func test_back_leftArrowKey() throws {
+    // given: a router on a navigation view with a bar
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let fixture = BarRouterFixture()
+    defer { fixture.close() }
+    let window = try fixture.navigationView.window.unwrap()
+
+    // when: press the left arrow key on the first page
+    // then: nothing takes it, since the first page has no back button
+    expect(window.performKeyEquivalent(with: .arrowKey(in: window))) == false
+
+    // when: push a page, and press the key
+    let page = BarPage(title: "Settings")
+    clock.advancePastDebounce()
+    fixture.router.push(page, animated: false)
+    clock.advancePastDebounce()
+    let isHandled = window.performKeyEquivalent(with: .arrowKey(in: window))
+
+    // then: the page is popped through the router
+    expect(isHandled) == true
+    expect(page.superview).toEventually(beNil())
+    expect(fixture.root.viewAppearance.value).toEventually(beEqual(to: .viewDidAppear))
+  }
+
+  func test_back_leftArrowKey_keyboardFocus() throws {
+    // given: a router with a pushed page that has a text field, a row that scrolls left and right, and a list that
+    // scrolls up and down
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let fixture = BarRouterFixture()
+    defer { fixture.close() }
+    let window = try fixture.navigationView.window.unwrap()
+    let page = BarPage(title: "Settings")
+    let field = NSTextField(frame: CGRect(x: 0, y: 70, width: 200, height: 24))
+    page.addSubview(field)
+    let row = ComposeView {
+      ColorNode(.blue).frame(width: 1000, height: 40)
+    }
+    row.frame = CGRect(x: 0, y: 410, width: 320, height: 40)
+    page.addSubview(row)
+    let list = ComposeView {
+      VStack {
+        for _ in 0 ..< 50 {
+          ColorNode(.red).frame(width: .flexible, height: 40)
+        }
+      }
+    }
+    list.frame = CGRect(x: 0, y: 100, width: 320, height: 300)
+    page.addSubview(list)
+    clock.advancePastDebounce()
+    fixture.router.push(page, animated: false)
+    row.refresh(animated: false)
+    list.refresh(animated: false)
+    clock.advancePastDebounce()
+
+    // when: press the left arrow key while the text field has the focus
+    window.makeFirstResponder(field)
+    press(.arrowKey(in: window), in: window)
+
+    // then: the text field keeps it, and the page doesn't go back, also after a pressed back button would tap
+    expect(window.firstResponder) === field.currentEditor()
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    expect(fixture.backCount) == 0
+
+    // when: press it while the row has the focus, scrolled to the middle
+    row.contentOffset = CGPoint(x: 200, y: 0)
+    window.makeFirstResponder(row.documentView)
+    press(.arrowKey(in: window), in: window)
+
+    // then: the row scrolls left, and the page doesn't go back
+    expect(row.contentOffset.x < 200).toEventually(beTrue())
+    expect(fixture.backCount) == 0
+
+    // when: press it while the row has the focus at its left edge
+    row.contentOffset = .zero
+    press(.arrowKey(in: window), in: window)
+
+    // then: the row keeps it, and the page doesn't go back
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    expect(fixture.backCount) == 0
+
+    // when: hold it while the list has the focus, which can't scroll left
+    window.makeFirstResponder(list.documentView)
+    press(.arrowKey(isARepeat: true, in: window), in: window)
+
+    // then: a repeat alone doesn't go back
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    expect(fixture.backCount) == 0
+
+    // when: press it
+    press(.arrowKey(in: window), in: window)
+
+    // then: the list passes it on, and the navigation view goes back through the bar's back button
+    expect(fixture.backCount).toEventually(beEqual(to: 1))
+    expect(page.isDescendant(of: fixture.navigationView)).toEventually(beFalse())
+
+    // when: the action comes on the first page, which has no back button
+    dispatch(.arrowKey(in: window)) {
+      fixture.navigationView.moveLeft(nil)
+    }
+
+    // then: the first page stays, and the action goes on to the views around
+    expect(fixture.root.isDescendant(of: fixture.navigationView)) == true
+  }
+
+  func test_back_leftArrowKey_sentByTheWindow() throws {
+    // given: a router with a pushed page that has a row that scrolls left and right, with the focus, scrolled to the
+    // middle
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let fixture = BarRouterFixture()
+    defer { fixture.close() }
+    let window = try fixture.navigationView.window.unwrap()
+    let page = BarPage(title: "Settings")
+    let row = ComposeView {
+      ColorNode(.blue).frame(width: 1000, height: 40)
+    }
+    row.frame = CGRect(x: 0, y: 100, width: 320, height: 40)
+    page.addSubview(row)
+    clock.advancePastDebounce()
+    fixture.router.push(page, animated: false)
+    row.refresh(animated: false)
+    clock.advancePastDebounce()
+    row.contentOffset = CGPoint(x: 200, y: 0)
+    window.makeFirstResponder(row.documentView)
+
+    // when: the row gets the left arrow key, which goes up from it before the window turns it into an action
+    let event = NSEvent.arrowKey(in: window)
+    dispatch(event) {
+      row.documentView?.keyDown(with: event)
+    }
+
+    // then: the page doesn't go back, since only the action does
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    expect(fixture.backCount) == 0
+  }
+  #endif
+
   func test_back_withoutRouter() throws {
     // given: a navigation view with a bar and a pushed page, without a router
     let bar = NavigationBar(cornerRadius: 0)
@@ -416,6 +560,37 @@ class NavigationViewBarTests: XCTestCase {
 
   // MARK: - Helpers
 
+  #if canImport(AppKit)
+  /// Presses a key as AppKit does: the window's views get it as a key equivalent first, then the window sends its
+  /// action from the focused view.
+  ///
+  /// The window turns a key that no view takes into its action only in a user's session, so tests send the action, as
+  /// the window does.
+  ///
+  /// - Parameters:
+  ///   - event: The key event.
+  ///   - window: The window.
+  private func press(_ event: NSEvent, in window: NSWindow) {
+    dispatch(event) {
+      if !window.performKeyEquivalent(with: event) {
+        window.firstResponder?.tryToPerform(#selector(NSResponder.moveLeft(_:)), with: nil)
+      }
+    }
+  }
+
+  /// Runs a block while the application dispatches a key event, so the event is the application's current event.
+  ///
+  /// - Parameters:
+  ///   - event: The key event.
+  ///   - block: The block.
+  private func dispatch(_ event: NSEvent, _ block: () -> Void) {
+    let application = NSApplication.shared
+    application.postEvent(event, atStart: true)
+    _ = application.nextEvent(matching: .keyDown, until: Date(timeIntervalSinceNow: 1), inMode: .default, dequeue: true)
+    block()
+  }
+  #endif
+
   /// Makes a page with a button on the right side of the bar.
   ///
   /// - Parameter title: The title.
@@ -440,6 +615,9 @@ private final class BarRouterFixture {
   let router: Router
   let navigationView: NavigationView
 
+  /// The number of times the bar's back button went back.
+  private(set) var backCount = 0
+
   private let window: RouterTestWindow
 
   init() {
@@ -451,6 +629,12 @@ private final class BarRouterFixture {
     navigationView = factory.navigationViews[0]
     hostingView.layoutIfNeeded()
     expect(root.viewAppearance.value) == .viewDidAppear
+
+    let onBack = navigationView.onBack
+    navigationView.onBack = { [weak self] in
+      self?.backCount += 1
+      onBack?()
+    }
   }
 
   func close() {
