@@ -161,13 +161,10 @@ class NavigationBarTests: XCTestCase {
     for scale in [1, 3, 2] as [CGFloat] {
       // when: the window is on a display with a scale
       window.displayScale = scale
-      bar.layoutIfNeeded()
-      background.refresh(animated: false)
 
-      // then: the line along the bottom edge is inside the bar, in whole pixels of that display
-      let line = try bottomLine(of: background).unwrap()
-      expect(abs(line.frame.maxY - 60) < 1e-6) == true
-      expect(abs(line.frame.height - DisplayScale(scale).halfPoint) < 1e-6) == true
+      // then: the line along the bottom edge updates, is inside the bar, and is in whole pixels of that display
+      expect(try self.bottomLine(of: background)?.frame.height).toEventually(beApproximatelyEqual(to: DisplayScale(scale).halfPoint, within: 1e-6))
+      expect(try self.bottomLine(of: background).unwrap().frame.maxY).to(beApproximatelyEqual(to: 60, within: 1e-6))
     }
   }
   #endif

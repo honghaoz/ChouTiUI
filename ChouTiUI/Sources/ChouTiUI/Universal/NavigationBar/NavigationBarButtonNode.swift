@@ -90,9 +90,9 @@ extension NavigationBarButtonItem {
   func size(at scale: DisplayScale) -> CGSize {
     var width: CGFloat
     switch content {
-    case .title(let title):
+    case .title:
       // a short title gets the width of the back button, so the button isn't too small
-      width = max(Self.width(of: title, scale: scale), Self.width(of: Constants.shortestTitle, scale: scale)) + Constants.titlePadding * 2
+      width = max(titleWidth, Constants.minTitleWidth).ceil(nearest: scale.pixel) + Constants.titlePadding * 2
     case .custom(let contentWidth, _):
       width = contentWidth
     }
@@ -133,7 +133,7 @@ extension NavigationBarButtonItem {
             .textAlignment(Constants.textAlignment)
             .fixedSize()
             // a label can be a bit wider than its text
-            .frame(width: .fixed(Self.width(of: title, scale: scale)), height: .flexible, alignment: Constants.labelAlignment)
+            .frame(width: .fixed(titleWidth.ceil(nearest: scale.pixel)), height: .flexible, alignment: Constants.labelAlignment)
             .offset(y: -NavigationBarStyle.buttonTitleOffset(at: scale))
         case .custom(_, let content):
           content(state)
@@ -202,22 +202,20 @@ extension NavigationBarButtonItem {
     #endif
   }
 
-  /// The width of a title, rounded up to whole pixels.
+  /// The width of a title.
   ///
-  /// - Parameters:
-  ///   - title: The title.
-  ///   - scale: The scale of the display.
+  /// - Parameter title: The title.
   /// - Returns: The width.
-  private static func width(of title: String, scale: DisplayScale) -> CGFloat {
-    title.size(withAttributes: [.font: NavigationBarStyle.buttonFont]).width.ceil(nearest: scale.pixel)
+  static func width(of title: String) -> CGFloat {
+    title.size(withAttributes: [.font: NavigationBarStyle.buttonFont]).width
   }
 
   // MARK: - Constants
 
   private enum Constants {
 
-    /// The title that a button is at least as wide as.
-    static let shortestTitle = "Back"
+    /// The width that a title has at least.
+    static let minTitleWidth = NavigationBarButtonItem.width(of: "Back")
 
     /// The space beside a title.
     static let titlePadding: CGFloat = 8
