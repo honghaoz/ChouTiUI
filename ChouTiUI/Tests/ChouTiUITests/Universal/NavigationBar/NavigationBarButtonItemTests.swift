@@ -115,6 +115,29 @@ class NavigationBarButtonItemTests: XCTestCase {
     }
   }
 
+  func test_content_backgroundColor() throws {
+    let cases: [(ButtonState, [Color])] = [
+      (.normal, [.whiteBlue(0.95), .whiteBlue(0.83)]),
+      (.hovered, [.whiteBlue(0.9), .whiteBlue(0.78)]),
+      (.pressed, [.whiteBlue(0.7), .whiteBlue(0.83)]),
+      (.selected, [.whiteBlue(0.95), .whiteBlue(0.83)]),
+      (.disabled, [.whiteBlue(0.95), .whiteBlue(0.83)]),
+    ]
+    for (state, colors) in cases {
+      // given: a view that shows a button
+      let item = NavigationBarButtonItem.title("Done", action: {})
+      let view = ComposeView { item.makeContent(state: state) }
+      let window = RouterTestWindow(view: view)
+      defer { window.close() }
+
+      // when: it renders
+      view.refresh(animated: false)
+
+      // then: the background has the colors of the state
+      expect(try backgroundColors(of: view), "\(state)") == colors.map(\.cgColor)
+    }
+  }
+
   func test_content_borderless() {
     // given: a view that shows a button without a border
     var states: [ButtonState] = []
@@ -178,6 +201,31 @@ class NavigationBarButtonItemTests: XCTestCase {
   }
 
   #if canImport(AppKit)
+  func test_node_hover() throws {
+    // given: a view that shows the button
+    let item = NavigationBarButtonItem.title("Done", action: {})
+    let view = ComposeView { item.makeNode() }
+    let window = RouterTestWindow(view: view)
+    defer { window.close() }
+    view.refresh(animated: false)
+    let mouseEventView = try allSubviews(of: view).compactMap { $0 as? ButtonView }.first.unwrap().buttonTest.mouseEventView
+    let normal = [Color.whiteBlue(0.95), .whiteBlue(0.83)].map(\.cgColor)
+    let hovered = [Color.whiteBlue(0.9), .whiteBlue(0.78)].map(\.cgColor)
+    expect(try backgroundColors(of: view)) == normal
+
+    // when: the mouse enters the button
+    mouseEventView.mouseEntered(with: NSEvent())
+
+    // then: the background is darker at once
+    expect(try backgroundColors(of: view)) == hovered
+
+    // when: the mouse exits the button
+    mouseEventView.mouseExited(with: NSEvent())
+
+    // then: the background is the normal one
+    expect(try backgroundColors(of: view)) == normal
+  }
+
   func test_node_press() throws {
     // given: a view that shows the button
     var tapCount = 0
@@ -212,6 +260,16 @@ class NavigationBarButtonItemTests: XCTestCase {
   #endif
 
   // MARK: - Helpers
+
+  /// The colors of a button's background.
+  ///
+  /// - Parameter view: The view that shows the button.
+  /// - Returns: The colors, from the top to the bottom.
+  private func backgroundColors(of view: View) throws -> [CGColor] {
+    let gradients = allLayers(of: view).compactMap { $0 as? CAGradientLayer }
+    let background = try gradients.first { !($0.superlayer is BorderLayer) }.unwrap()
+    return try (background.colors as? [CGColor]).unwrap()
+  }
 
   /// The layers of a view and its subviews, whether the subviews' layers are in the view's layer or not.
   ///

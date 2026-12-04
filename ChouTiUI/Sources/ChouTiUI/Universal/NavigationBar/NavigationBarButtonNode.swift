@@ -65,7 +65,7 @@ extension NavigationBarButtonItem {
     switch style {
     case .bordered:
       ZStack {
-        makeBackground(isPressed: state == .pressed)
+        makeBackground(state: state)
         makeLabel(state: state)
         makeInnerShadows(isPressed: state == .pressed)
       }
@@ -137,11 +137,11 @@ extension NavigationBarButtonItem {
 
   /// Makes the background with its border, and the light line below it.
   ///
-  /// - Parameter isPressed: Whether the button is pressed.
+  /// - Parameter state: The button's state.
   /// - Returns: The node.
-  private func makeBackground(isPressed: Bool) -> some ComposeNode {
+  private func makeBackground(state: ButtonState) -> some ComposeNode {
     let shape = shape
-    return UnifiedColorNode(LinearGradientColor([.whiteBlue(isPressed ? 0.7 : 0.95), .whiteBlue(0.83)]))
+    return UnifiedColorNode(Constants.backgroundColor(state: state))
       .onUpdate { renderable, _ in
         renderable.layer.shape = shape
       }
@@ -159,7 +159,7 @@ extension NavigationBarButtonItem {
         color: Constants.gray(0.97),
         opacity: 1,
         radius: 0,
-        offset: CGSize(width: 0, height: isPressed ? .point : .halfPoint),
+        offset: CGSize(width: 0, height: state == .pressed ? .point : .halfPoint),
         path: { shape.path(in: CGRect(origin: .zero, size: $0)) }
       )
   }
@@ -227,6 +227,23 @@ extension NavigationBarButtonItem {
     static let borderWidth: CGFloat = .halfPoint
     static let borderColor = LinearGradientColor([gray(0.4), gray(0.6)])
     #endif
+
+    /// The color of the background.
+    ///
+    /// - Parameter state: The button's state.
+    /// - Returns: The color.
+    static func backgroundColor(state: ButtonState) -> LinearGradientColor {
+      switch state {
+      case .hovered:
+        return LinearGradientColor([.whiteBlue(0.9), .whiteBlue(0.78)])
+      case .pressed:
+        return LinearGradientColor([.whiteBlue(0.7), .whiteBlue(0.83)])
+      case .normal,
+           .selected,
+           .disabled:
+        return LinearGradientColor([.whiteBlue(0.95), .whiteBlue(0.83)])
+      }
+    }
 
     /// Makes a gray.
     ///
