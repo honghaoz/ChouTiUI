@@ -145,7 +145,7 @@ extension NavigationBarButtonItem {
       .onUpdate { renderable, _ in
         renderable.layer.shape = shape
       }
-      .willRemove { renderable, _ in
+      .onRemove { renderable, _ in
         renderable.layer.shape = nil
       }
       .overlay {

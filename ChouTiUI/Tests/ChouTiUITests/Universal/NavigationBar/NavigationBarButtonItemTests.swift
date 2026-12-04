@@ -138,6 +138,24 @@ class NavigationBarButtonItemTests: XCTestCase {
     }
   }
 
+  func test_content_removal() throws {
+    // given: a view that shows a button, which fades out when it's removed
+    let item = NavigationBarButtonItem.title("Done", action: {})
+    let view = ComposeView { VStack { item.makeContent(state: .normal) }.transition(.opacity()) }
+    let window = RouterTestWindow(view: view)
+    defer { window.close() }
+    view.refresh(animated: false)
+    let background = try allLayers(of: view).first { $0.shape != nil }.unwrap()
+
+    // when: the button is removed with animation
+    view.setContent { Spacer() }
+    view.refresh(animated: true)
+
+    // then: the background keeps its shape while it fades out, and is back to normal afterwards
+    expect(background.shape) != nil
+    expect(background.shape).toEventually(beNil())
+  }
+
   func test_content_borderless() {
     // given: a view that shows a button without a border
     var states: [ButtonState] = []
