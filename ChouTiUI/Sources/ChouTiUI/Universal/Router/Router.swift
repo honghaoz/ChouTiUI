@@ -781,8 +781,9 @@ open class Router {
   /// - Returns: The presenting view.
   private func wrapRootViewInPresentingView(_ rootItem: RouterViewItemType) -> PresentingViewType {
     assertOnMainThread()
-    ChouTi.assert(rootItem.view.superview === hostingView)
-    rootItem.view.removeFromSuperview()
+    let rootView = rootItem.view
+    ChouTi.assert(rootView.superview === hostingView)
+    rootView.removeFromSuperview()
 
     let presentingView = viewFactory.makePresentingView(rootItem: rootItem)
     wrappingPresentingView = presentingView

@@ -146,8 +146,9 @@ public extension RouterViewItemType {
   ///
   /// - Parameter appearance: The appearance to set.
   internal func setViewAppearance(_ appearance: RouterViewItemAppearance) {
-    if itemAppearance.binding.value != appearance {
-      itemAppearance.binding.value = appearance
+    let binding = itemAppearance.binding
+    if binding.value != appearance {
+      binding.value = appearance
     }
   }
 

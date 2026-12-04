@@ -189,16 +189,17 @@ extension NavigationBarButtonItem {
     InnerShadowNode(color: Constants.gray(0.55), opacity: 1, radius: 1 + (isPressed ? 1 : 0), offset: CGSize(width: 0, height: 1), path: path)
     InnerShadowNode(color: Constants.gray(0.5), opacity: 0.3, radius: 1, offset: CGSize(width: 0, height: -1), path: path)
     #else
-    InnerShadowNode(color: Constants.gray(0.5), opacity: 1, radius: scale.halfPoint + (isPressed ? 1 : 0), offset: CGSize(width: 0, height: 1), path: path)
+    let halfPoint = scale.halfPoint
+    InnerShadowNode(color: Constants.gray(0.5), opacity: 1, radius: halfPoint + (isPressed ? 1 : 0), offset: CGSize(width: 0, height: 1), path: path)
     // the line along the top edge
     InnerShadowNode(
       color: Constants.gray(isPressed ? 0.5 : 0.6),
       opacity: 1,
       radius: isPressed ? 1 : 0,
-      offset: CGSize(width: 0, height: isPressed ? 1 + scale.halfPoint : 1),
+      offset: CGSize(width: 0, height: isPressed ? 1 + halfPoint : 1),
       path: path
     )
-    InnerShadowNode(color: Constants.gray(0.5), opacity: 0.3, radius: 1, offset: CGSize(width: 0, height: -scale.halfPoint), path: path)
+    InnerShadowNode(color: Constants.gray(0.5), opacity: 0.3, radius: 1, offset: CGSize(width: 0, height: -halfPoint), path: path)
     #endif
   }
 
