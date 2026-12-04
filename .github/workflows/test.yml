@@ -48,15 +48,15 @@ jobs:
       # the cache can restore SwiftPM clones from an older Package.resolved, and SwiftPM's checkouts borrow objects from
       # its clones, so a ref left in a checkout can point to an object its clone has since dropped. SwiftPM in Xcode 26
       # then fails to check out the new revision, and since caches save only on success, every rerun fails the same way.
-      # when resolving still fails after the retries for network errors, drop SwiftPM's caches and resolve from scratch.
+      # when resolving still fails after the retries for network errors, reset the build directory and resolve from
+      # scratch. the retry skips SwiftPM's shared cache instead of purging it, as other jobs on a self-hosted Mac use it.
       - name: Resolve packages
         working-directory: ChouTiUI
         run: |
           if ! ../scripts/retry.sh swift package resolve; then
-            echo "::warning::Resolving packages failed. Resolving again without SwiftPM's caches."
-            swift package purge-cache
+            echo "::warning::Resolving packages failed. Resolving again from scratch, without SwiftPM's shared cache."
             swift package reset
-            ../scripts/retry.sh swift package resolve
+            ../scripts/retry.sh swift package resolve --disable-dependency-cache
           fi
       - name: Test with Codecov
         run: make test-codecov -C ChouTiUI
