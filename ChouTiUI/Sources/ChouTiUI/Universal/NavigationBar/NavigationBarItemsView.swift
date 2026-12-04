@@ -211,11 +211,23 @@ final class NavigationBarItemsView: BaseView {
     view.setContent {
       HStack(spacing: Constants.gap) {
         for item in items {
-          item.makeNode()
+          item.makeNode(onTap: { [weak self] in self?.tap(item) })
         }
       }
     }
     view.setNeedsRefresh(animated: false)
+  }
+
+  /// Calls a button's action, unless the title and the buttons go away.
+  ///
+  /// A press that starts before they go away can still end with a tap, so hit testing alone doesn't stop it.
+  ///
+  /// - Parameter item: The button.
+  private func tap(_ item: NavigationBarButtonItem) {
+    guard !isLeaving else {
+      return
+    }
+    item.action()
   }
 
   /// The frame of the buttons on a side.

@@ -42,9 +42,10 @@ extension NavigationBarButtonItem {
 
   /// Makes the node that shows the button.
   ///
+  /// - Parameter onTap: The block to call when the button is tapped, instead of the button's action.
   /// - Returns: The node.
-  func makeNode() -> some ComposeNode {
-    ButtonNode(content: { makeContent(state: $0) }, onTap: action)
+  func makeNode(onTap: (() -> Void)? = nil) -> some ComposeNode {
+    ButtonNode(content: { makeContent(state: $0) }, onTap: onTap ?? action)
       .onUpdate { renderable, _ in
         #if canImport(AppKit)
         renderable.view?.setAccessibilityLabel(accessibilityLabel)

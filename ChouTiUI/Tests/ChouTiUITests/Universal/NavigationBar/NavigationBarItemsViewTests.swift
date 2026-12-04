@@ -28,8 +28,8 @@
 //  IN THE SOFTWARE.
 //
 
-import ComposeUI
 @testable import ChouTi
+@testable import ComposeUI
 
 import ChouTiTest
 import XCTest
@@ -347,6 +347,30 @@ class NavigationBarItemsViewTests: XCTestCase {
     expect(view.superview).toEventually(beNil())
   }
 
+  #if canImport(AppKit)
+  func test_tap() throws {
+    for isLeaving in [false, true] {
+      // given: items in a window, with a button that is pressed
+      var tapCount = 0
+      let (view, window) = makeViewInWindow(onTap: { tapCount += 1 })
+      defer { window.close() }
+      let (_, _, trailing) = try parts(of: view)
+      (trailing as? ComposeView)?.refresh(animated: false)
+      let button = try allSubviews(of: trailing).compactMap { $0 as? ButtonView }.first.unwrap()
+      button.buttonTest.handlePress(with: .began)
+
+      // when: the items go away before the press ends
+      if isLeaving {
+        view.animateOut(.pop)
+      }
+      button.buttonTest.handlePress(with: .ended)
+
+      // then: the action is called only if the items stay
+      expect(tapCount) == (isLeaving ? 0 : 1)
+    }
+  }
+  #endif
+
   // MARK: - Helpers
 
   private func makeView(_ content: NavigationBarContent, backTitle: String?) -> NavigationBarItemsView {
@@ -356,12 +380,16 @@ class NavigationBarItemsViewTests: XCTestCase {
     return view
   }
 
-  private func makeViewInWindow() -> (view: NavigationBarItemsView, window: RouterTestWindow) {
+  private func makeViewInWindow(onTap: @escaping () -> Void = {}) -> (view: NavigationBarItemsView, window: RouterTestWindow) {
     let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
     let window = RouterTestWindow(view: container)
-    let view = makeView(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]), backTitle: "Home")
+    let view = makeView(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: onTap)]), backTitle: "Home")
     container.addSubview(view)
     return (view, window)
+  }
+
+  private func allSubviews(of view: View) -> [View] {
+    [view] + view.subviews.flatMap { allSubviews(of: $0) }
   }
 
   private func parts(of view: NavigationBarItemsView) throws -> (title: View, leading: View, trailing: View) {
