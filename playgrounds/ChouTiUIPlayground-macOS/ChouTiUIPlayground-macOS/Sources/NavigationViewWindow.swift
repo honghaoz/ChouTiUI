@@ -34,10 +34,15 @@ import ChouTi
 
 import ChouTiUI
 
-/// A window that pushes and pops pages with a `NavigationView`.
+/// A window that pushes and pops pages with a `Router` on a `NavigationView`.
 class NavigationViewWindow: NSWindow {
 
+  private let router: Router
+
   init() {
+    let hostingView = BaseView()
+    router = Router(hostingView: hostingView, viewFactory: DemoViewFactory())
+
     super.init(
       contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
       styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -51,14 +56,23 @@ class NavigationViewWindow: NSWindow {
     isReleasedWhenClosed = false
     center()
 
-    let rootPage = DemoPage(title: "Root", color: .systemTeal)
-    let navigationView = NavigationView(rootItem: rootPage, bar: NavigationBar())
-    rootPage.navigationView = navigationView
-    contentView = navigationView
+    contentView = hostingView
+    router.start(navigationView: DemoPage(title: "Root", color: .systemTeal, router: router))
   }
 
   func show() {
     makeKeyAndOrderFront(nil)
+  }
+}
+
+private struct DemoViewFactory: RouterViewFactory {
+
+  func makePresentingView(rootItem: RouterViewItemType) -> PresentingViewType {
+    PresentingView(rootItem: rootItem)
+  }
+
+  func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationViewType {
+    NavigationView(rootItem: rootItem, bar: NavigationBar())
   }
 }
 
@@ -69,16 +83,16 @@ private final class DemoPage: BaseView, NavigationBarItemType {
     trailingItems: [.title("Push", action: { [weak self] in self?.push() })]
   ))
 
-  weak var navigationView: NavigationView?
+  private weak var router: Router?
 
   private let title: String
   private let depth: Int
   private let stackView = NSStackView()
 
-  init(title: String, color: NSColor, depth: Int = 0, navigationView: NavigationView? = nil) {
+  init(title: String, color: NSColor, depth: Int = 0, router: Router) {
     self.title = title
     self.depth = depth
-    self.navigationView = navigationView
+    self.router = router
 
     super.init(frame: .zero)
 
@@ -102,12 +116,15 @@ private final class DemoPage: BaseView, NavigationBarItemType {
   }
 
   @objc private func push() {
+    guard let router else {
+      return
+    }
     let colors: [NSColor] = [.systemYellow, .systemPink, .systemGreen]
-    let page = DemoPage(title: "Page \(depth + 1)", color: colors[depth % colors.count], depth: depth + 1, navigationView: navigationView)
-    navigationView?.push(page, animated: true, completion: nil)
+    let page = DemoPage(title: "Page \(depth + 1)", color: colors[depth % colors.count], depth: depth + 1, router: router)
+    router.push(page)
   }
 
   @objc private func pop() {
-    navigationView?.pop(animated: true, completion: nil)
+    router?.pop()
   }
 }

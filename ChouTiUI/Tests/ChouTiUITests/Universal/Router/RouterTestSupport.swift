@@ -351,6 +351,8 @@ final class MockNavigationView: BaseView, NavigationViewType {
 
   private(set) var items: [NavigationViewItemType]
 
+  var onBack: BlockVoid?
+
   private unowned let factory: MockRouterViewFactory
   private var pendingCompletions: [BlockVoid] = []
   private var appearanceCoordinator: RouterViewItemAppearanceCoordinator! // swiftlint:disable:this implicitly_unwrapped_optional

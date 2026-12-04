@@ -79,29 +79,6 @@ class NavigationViewBarTests: XCTestCase {
     expect(trailing.frame.size) == NavigationBarButtonItem.title("Done", action: {}).size
   }
 
-  func test_back_tappedTwice() throws {
-    // given: a navigation view with a bar and two pushed pages
-    let bar = NavigationBar(cornerRadius: 0)
-    let root = BarPage(title: "Home")
-    let navigationView = NavigationView(rootItem: root, bar: bar)
-    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
-    let window = RouterTestWindow(view: navigationView)
-    defer { window.close() }
-    let page = BarPage(title: "Settings")
-    let topPage = BarPage(title: "Sounds")
-    navigationView.push(page, animated: false, completion: nil)
-    navigationView.push(topPage, animated: false, completion: nil)
-
-    // when: the back button is tapped twice at once
-    bar.onBack?()
-    bar.onBack?()
-
-    // then: only the top page is popped
-    expect(topPage.superview).toEventually(beNil())
-    expect(page.isDescendant(of: navigationView)) == true
-    expect(root.isDescendant(of: navigationView)) == false
-  }
-
   func test_previousPageTitleChanges() throws {
     // given: a navigation view with a bar and a pushed page
     let bar = NavigationBar(cornerRadius: 0)
@@ -223,10 +200,177 @@ class NavigationViewBarTests: XCTestCase {
     expect(leading.frame.size) == NavigationBarButtonItem.back("Back", action: {}).size
   }
 
+  // MARK: - Back
+
+  func test_back_popsThroughRouter() throws {
+    // given: a router on a navigation view with a bar, and two pushed pages
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let fixture = BarRouterFixture()
+    defer { fixture.close() }
+    let page = BarPage(title: "Settings")
+    let topPage = BarPage(title: "Sounds")
+    clock.advancePastDebounce()
+    fixture.router.push(page, animated: false)
+    clock.advancePastDebounce()
+    fixture.router.push(topPage, animated: false)
+    expect(topPage.viewAppearance.value) == .viewDidAppear
+
+    // when: the back button is tapped twice at once
+    clock.advancePastDebounce()
+    fixture.bar.onBack?()
+    fixture.bar.onBack?()
+
+    // then: only the top page is popped
+    expect(topPage.viewAppearance.value) == .viewWillDisappear
+    expect(topPage.superview).toEventually(beNil())
+    expect(page.viewAppearance.value) == .viewDidAppear
+    expect(fixture.root.isDescendant(of: fixture.navigationView)) == false
+  }
+
+  func test_back_rightAfterPush() throws {
+    // given: a router on a navigation view with a bar
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let fixture = BarRouterFixture()
+    defer { fixture.close() }
+
+    // when: push a page, then tap the back button right away
+    let page = BarPage(title: "Settings")
+    clock.advancePastDebounce()
+    fixture.router.push(page, animated: false)
+    fixture.bar.onBack?()
+
+    // then: the tap is ignored, like a pop that comes too fast
+    expect(page.viewAppearance.value) == .viewDidAppear
+    expect(fixture.root.isDescendant(of: fixture.navigationView)) == false
+  }
+
+  func test_back_isRunningPop() throws {
+    // given: a router on a navigation view with a bar, and a pushed page
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let fixture = BarRouterFixture()
+    defer { fixture.close() }
+    let page = BarPage(title: "Settings")
+    clock.advancePastDebounce()
+    fixture.router.push(page, animated: false)
+
+    // when: the back button is tapped
+    clock.advancePastDebounce()
+    fixture.bar.onBack?()
+
+    // then: a presentation is ignored until the pop finishes
+    clock.advancePastDebounce()
+    expect(fixture.router.present(TestView(), animated: false)) == false
+    expect(fixture.root.viewAppearance.value).toEventually(beEqual(to: .viewDidAppear))
+    clock.advancePastDebounce()
+    expect(fixture.router.present(TestView(), animated: false)) == true
+  }
+
+  func test_back_duringPresentation() throws {
+    // given: a router that presents a view over a navigation view with a bar and a pushed page
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let fixture = BarRouterFixture()
+    defer { fixture.close() }
+    let page = BarPage(title: "Settings")
+    clock.advancePastDebounce()
+    fixture.router.push(page, animated: false)
+    clock.advancePastDebounce()
+    fixture.router.present(TestView(), animated: false)
+
+    // when: the back button is tapped
+    clock.advancePastDebounce()
+    fixture.bar.onBack?()
+
+    // then: the tap is ignored, and the page appears again after the dismissal
+    clock.advancePastDebounce()
+    fixture.router.dismiss(animated: false)
+    expect(page.viewAppearance.value).toEventually(beEqual(to: .viewDidAppear))
+    expect(fixture.root.viewAppearance.value) == .viewDidDisappear
+  }
+
+  func test_back_withoutRouter() throws {
+    // given: a navigation view with a bar and a pushed page, without a router
+    let bar = NavigationBar(cornerRadius: 0)
+    let root = BarPage(title: "Home")
+    let navigationView = NavigationView(rootItem: root, bar: bar)
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    let page = BarPage(title: "Settings")
+    navigationView.push(page, animated: false, completion: nil)
+
+    // when: the back button is tapped
+    bar.onBack?()
+
+    // then: nothing moves, since the navigation view doesn't pop by itself
+    expect(page.isDescendant(of: navigationView)) == true
+    expect(root.isDescendant(of: navigationView)) == false
+
+    // when: the back button is tapped once the block pops
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: false, completion: nil)
+    }
+    bar.onBack?()
+
+    // then: the page is popped
+    expect(page.superview) == nil
+    expect(root.isDescendant(of: navigationView)) == true
+  }
+
   // MARK: - Helpers
 
   private func itemsViews(in bar: NavigationBar) -> [NavigationBarItemsView] {
     bar.subviews.compactMap { $0 as? NavigationBarItemsView }
+  }
+}
+
+/// A router on a navigation view with a bar, in a window.
+@MainActor
+private final class BarRouterFixture {
+
+  let bar = NavigationBar(cornerRadius: 0)
+  let root = BarPage(title: "Home")
+  let router: Router
+  let navigationView: NavigationView
+
+  private let window: RouterTestWindow
+
+  init() {
+    let hostingView = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    window = RouterTestWindow(view: hostingView)
+    let factory = Factory(bar: bar)
+    router = Router(hostingView: hostingView, viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    router.start(navigationView: root)
+    navigationView = factory.navigationViews[0]
+    hostingView.layoutIfNeeded()
+    expect(root.viewAppearance.value) == .viewDidAppear
+  }
+
+  func close() {
+    window.close()
+  }
+
+  private final class Factory: RouterViewFactory {
+
+    private let bar: NavigationBar
+    private(set) var navigationViews: [NavigationView] = []
+
+    init(bar: NavigationBar) {
+      self.bar = bar
+    }
+
+    func makePresentingView(rootItem: RouterViewItemType) -> PresentingViewType {
+      PresentingView(rootItem: rootItem)
+    }
+
+    func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationViewType {
+      let navigationView = NavigationView(rootItem: rootItem, bar: bar)
+      navigationViews.append(navigationView)
+      return navigationView
+    }
   }
 }
 

@@ -59,9 +59,6 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// Observe the bar content of the top page, and of the previous page for the back button's title.
   private var barContentObservations: [BindingObservation] = []
 
-  /// Drops taps on the back button that come too fast, since they don't go through a router.
-  private let backDebouncer = LeadingDebouncer(interval: 0.25)
-
   // MARK: - Init
 
   /// Initialize a navigation view.
@@ -69,7 +66,7 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// - Parameters:
   ///   - rootItem: The first page, which can't be popped.
   ///   - bar: The navigation bar to show over the top of the pages. It shows the content of the pages that are
-  ///     `NavigationBarItemType`.
+  ///     `NavigationBarItemType`, and its back button calls `onBack`.
   public init(rootItem: NavigationViewItemType, bar: NavigationBar? = nil) {
     self.bar = bar
 
@@ -83,10 +80,7 @@ public final class NavigationView: BaseView, NavigationViewType {
     if let bar {
       addSubview(bar)
       bar.onBack = { [weak self] in
-        guard let self, self.backDebouncer.debounce() else {
-          return
-        }
-        self.pop(animated: true, completion: nil)
+        self?.onBack?()
       }
       updateBar()
     }
@@ -98,6 +92,12 @@ public final class NavigationView: BaseView, NavigationViewType {
   }
 
   // MARK: - NavigationViewType
+
+  /// The block that the bar's back button calls.
+  ///
+  /// A router sets it when it starts with the navigation view. Without a router, set it to pop the navigation view, or
+  /// the back button does nothing.
+  public var onBack: BlockVoid?
 
   public func push(_ item: NavigationViewItemType, animated: Bool = true, completion: BlockVoid?) {
     assertOnMainThread()

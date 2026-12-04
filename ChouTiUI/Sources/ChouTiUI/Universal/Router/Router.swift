@@ -362,6 +362,8 @@ open class Router {
 
   /// Start with a navigation view.
   ///
+  /// The router pops when the user asks the navigation view to go back, such as with the back button.
+  ///
   /// ⚠️ The `navigationView` is strongly retained by the router. The `navigationView` should not retain the router, otherwise, a retain cycle is created.
   ///
   /// - Parameter item: The root navigation view item.
@@ -372,6 +374,9 @@ open class Router {
     #endif
 
     let navigationView = viewFactory.makeNavigationView(rootItem: item)
+    navigationView.onBack = { [weak self] in
+      self?.back()
+    }
     routerState = .push(navigationView)
     setupRootView(navigationView)
 
@@ -475,6 +480,18 @@ open class Router {
       })
       return true
     }
+  }
+
+  /// Pops the top page when the user asks the navigation view to go back.
+  ///
+  /// It follows the rules of `pop(animated:completion:)`, but ignores the request quietly while the router presents a
+  /// view, since the request comes from the user.
+  private func back() {
+    guard case .push = routerState else {
+      logger?.debug("can't go back with state: \(routerState)")
+      return
+    }
+    pop(animated: true)
   }
 
   // MARK: - Present

@@ -405,6 +405,119 @@ class RouterTests: XCTestCase {
     expect(isPopCompleted) == true
   }
 
+  // MARK: - Back
+
+  func test_back() throws {
+    // given: a router that pushed a page
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let factory = MockRouterViewFactory()
+    let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    let root = PlainPage()
+    router.start(navigationView: root)
+    let navigationView = try factory.navigationViews.first.unwrap()
+    clock.advancePastDebounce()
+    router.push(PlainPage(), animated: false)
+    factory.completesImmediately = false
+
+    // when: the user asks the navigation view to go back
+    clock.advancePastDebounce()
+    navigationView.onBack?()
+
+    // then: the router pops, and ignores a presentation until the pop finishes
+    expect(navigationView.items.map(\.view)) == [root]
+    clock.advancePastDebounce()
+    expect(router.present(TestView(), animated: false)) == false
+    factory.completePendingTransitions()
+    clock.advancePastDebounce()
+    expect(router.present(TestView(), animated: false)) == true
+  }
+
+  func test_back_tooFast() throws {
+    // given: a router on a navigation view
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let factory = MockRouterViewFactory()
+    let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    router.start(navigationView: PlainPage())
+    let navigationView = try factory.navigationViews.first.unwrap()
+
+    // when: push a page, and go back right away
+    clock.advancePastDebounce()
+    router.push(PlainPage(), animated: false)
+    navigationView.onBack?()
+
+    // then: going back is ignored
+    expect(navigationView.items.count) == 2
+
+    // when: go back once the debounce interval passed
+    clock.advancePastDebounce()
+    navigationView.onBack?()
+
+    // then: the router pops
+    expect(navigationView.items.count) == 1
+  }
+
+  func test_back_whilePresenting() throws {
+    // given: a router that presents a view over a pushed page
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let factory = MockRouterViewFactory()
+    let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    router.start(navigationView: PlainPage())
+    let navigationView = try factory.navigationViews.first.unwrap()
+    clock.advancePastDebounce()
+    router.push(PlainPage(), animated: false)
+    clock.advancePastDebounce()
+    router.present(TestView(), animated: false)
+
+    // when: the user asks the navigation view to go back
+    clock.advancePastDebounce()
+    navigationView.onBack?()
+
+    // then: it is ignored
+    expect(navigationView.items.count) == 2
+
+    // when: the router presents a child router instead
+    clock.advancePastDebounce()
+    router.dismiss(animated: false)
+    let childRouter = Router(parentRouter: router)
+    childRouter.start(rootView: TestView())
+    clock.advancePastDebounce()
+    router.present(childRouter, animated: false)
+    clock.advancePastDebounce()
+    navigationView.onBack?()
+
+    // then: it is ignored too
+    expect(navigationView.items.count) == 2
+
+    // when: the child router is dismissed
+    clock.advancePastDebounce()
+    router.dismiss(animated: false)
+    clock.advancePastDebounce()
+    navigationView.onBack?()
+
+    // then: the router pops
+    expect(navigationView.items.count) == 1
+  }
+
+  func test_back_afterRouterIsGone() throws {
+    // given: a navigation view whose router is gone
+    let factory = MockRouterViewFactory()
+    var router: Router? = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    router?.start(navigationView: PlainPage())
+    let navigationView = try factory.navigationViews.first.unwrap()
+    weak var weakRouter = router
+    router = nil
+    expect(weakRouter) == nil
+
+    // when: the user asks the navigation view to go back
+    navigationView.onBack?()
+
+    // then: nothing happens
+    expect(navigationView.items.count) == 1
+  }
+
   // MARK: - Child Router
 
   func test_childRouter() throws {
