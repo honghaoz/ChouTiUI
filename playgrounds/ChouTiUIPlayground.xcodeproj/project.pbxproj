@@ -358,6 +358,8 @@
 		};
 		C0DE2000000000000000A903 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = C0DE2000000000000000A340 /* Supporting Files */;
+			baseConfigurationReferenceRelativePath = ChouTiUIPlayground.xcconfig;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -378,7 +380,6 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.chouti.ChouTiUIPlayground;
 				PRODUCT_NAME = ChouTiUIPlayground;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -389,6 +390,8 @@
 		};
 		C0DE2000000000000000A904 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = C0DE2000000000000000A340 /* Supporting Files */;
+			baseConfigurationReferenceRelativePath = ChouTiUIPlayground.xcconfig;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -409,7 +412,6 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.chouti.ChouTiUIPlayground;
 				PRODUCT_NAME = ChouTiUIPlayground;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -421,6 +423,8 @@
 		};
 		C0DE2000000000000000A905 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = C0DE2000000000000000A340 /* Supporting Files */;
+			baseConfigurationReferenceRelativePath = ChouTiUIPlayground.xcconfig;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -439,7 +443,6 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.chouti.ChouTiUIPlayground;
 				PRODUCT_NAME = ChouTiUIPlayground;
 				SDKROOT = macosx;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -449,6 +452,8 @@
 		};
 		C0DE2000000000000000A906 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = C0DE2000000000000000A340 /* Supporting Files */;
+			baseConfigurationReferenceRelativePath = ChouTiUIPlayground.xcconfig;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
@@ -467,7 +472,6 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = io.chouti.ChouTiUIPlayground;
 				PRODUCT_NAME = ChouTiUIPlayground;
 				SDKROOT = macosx;
 				SWIFT_EMIT_LOC_STRINGS = YES;
