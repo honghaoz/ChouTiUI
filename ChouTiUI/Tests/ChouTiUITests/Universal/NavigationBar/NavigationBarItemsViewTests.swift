@@ -165,7 +165,7 @@ class NavigationBarItemsViewTests: XCTestCase {
 
   func test_layout_zeroWidth() throws {
     // given: a view without a size
-    let view = NavigationBarItemsView(content: NavigationBarContent(title: "Home"), of: NSObject(), backTitle: nil, onBack: {})
+    let view = NavigationBarItemsView(content: NavigationBarContent(title: "Home"), of: BaseView(), backTitle: nil, onBack: {})
 
     // when: it lays out
     view.setNeedsLayout()
@@ -350,7 +350,7 @@ class NavigationBarItemsViewTests: XCTestCase {
   // MARK: - Helpers
 
   private func makeView(_ content: NavigationBarContent, backTitle: String?) -> NavigationBarItemsView {
-    let view = NavigationBarItemsView(content: content, of: NSObject(), backTitle: backTitle, onBack: {})
+    let view = NavigationBarItemsView(content: content, of: BaseView(), backTitle: backTitle, onBack: {})
     view.frame = CGRect(x: 0, y: 0, width: 320, height: NavigationBar.defaultHeight)
     view.layoutIfNeeded()
     return view

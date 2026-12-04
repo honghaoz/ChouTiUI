@@ -90,10 +90,10 @@ public final class NavigationBar: BaseView {
   ///
   /// - Parameters:
   ///   - content: The content.
-  ///   - page: The page. If its content goes away, it turns around.
+  ///   - pageView: The view of the page. If the page's content still goes away, it turns around.
   ///   - backTitle: The title of the previous page, or `nil` for the first page.
   ///   - transition: How to go from the old content to the new one.
-  func show(_ content: NavigationBarContent, of page: AnyObject, backTitle: String?, transition: Transition) {
+  func show(_ content: NavigationBarContent, of pageView: View, backTitle: String?, transition: Transition) {
     let hadShadow = self.content.hasShadow
     self.content = content
 
@@ -101,12 +101,12 @@ public final class NavigationBar: BaseView {
     let oldItems = items
     let allOldItems = subviews.compactMap { $0 as? NavigationBarItemsView }
     let newItems: NavigationBarItemsView
-    if isAnimated, let leavingItems = allOldItems.first(where: { $0 !== oldItems && $0.page === page }) {
+    if isAnimated, let leavingItems = allOldItems.first(where: { $0 !== oldItems && $0.pageView === pageView }) {
       newItems = leavingItems
       newItems.update(content)
       newItems.update(backTitle: backTitle)
     } else {
-      newItems = NavigationBarItemsView(content: content, of: page, backTitle: backTitle, onBack: { [weak self] in self?.onBack?() })
+      newItems = NavigationBarItemsView(content: content, of: pageView, backTitle: backTitle, onBack: { [weak self] in self?.onBack?() })
       if let lowestItems = allOldItems.first {
         insertSubview(newItems, belowSubview: lowestItems)
       } else {

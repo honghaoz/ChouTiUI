@@ -195,7 +195,7 @@ public final class NavigationView: BaseView, NavigationViewType {
     let previousPage = stackPages.dropLast().last
     let previousContent = previousPage.flatMap { barContent(of: $0) }
     let backTitle = previousPage.map { _ in previousContent?.value.title ?? "" }
-    bar.show(content?.value ?? NavigationBarContent(), of: page, backTitle: backTitle, transition: transition)
+    bar.show(content?.value ?? NavigationBarContent(), of: page.item.view, backTitle: backTitle, transition: transition)
     barContentObservations = [
       content?.observe { [weak bar] in bar?.update($0) },
       previousContent?.observe { [weak bar] in bar?.update(backTitle: $0.title) },

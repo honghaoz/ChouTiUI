@@ -41,8 +41,8 @@ import ChouTi
 /// The title and the buttons of one page on a navigation bar.
 final class NavigationBarItemsView: BaseView {
 
-  /// The page that the content is of.
-  private(set) weak var page: AnyObject?
+  /// The view of the page that the content is of.
+  private(set) weak var pageView: View?
 
   private var content: NavigationBarContent
   private var backTitle: String?
@@ -70,12 +70,12 @@ final class NavigationBarItemsView: BaseView {
   ///
   /// - Parameters:
   ///   - content: The content.
-  ///   - page: The page.
+  ///   - pageView: The view of the page.
   ///   - backTitle: The title of the previous page, or `nil` for the first page.
   ///   - onBack: The block to call when the back button is tapped.
-  init(content: NavigationBarContent, of page: AnyObject, backTitle: String?, onBack: @escaping () -> Void) {
+  init(content: NavigationBarContent, of pageView: View, backTitle: String?, onBack: @escaping () -> Void) {
     self.content = content
-    self.page = page
+    self.pageView = pageView
     self.backTitle = backTitle
     self.onBack = onBack
 
