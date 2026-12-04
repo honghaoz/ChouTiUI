@@ -95,7 +95,8 @@ public final class PresentingView: BaseView, PresentingViewType {
 
   public func present(_ item: RouterViewItemType, animated: Bool = true, completion: BlockVoid?) {
     assertOnMainThread()
-    guard item.view !== rootItem.view, !presentedPages.contains(where: { $0.item.view === item.view }) else {
+    let itemView = item.view
+    guard itemView !== rootItem.view, !presentedPages.contains(where: { $0.item.view === itemView }) else {
       ChouTi.assertFailure("the item is already presented")
       completion?()
       return
@@ -103,7 +104,7 @@ public final class PresentingView: BaseView, PresentingViewType {
 
     let oldTopItem = topItem
     let page: ContainerPage
-    if let index = pages.firstIndex(where: { $0.item.view === item.view }) {
+    if let index = pages.firstIndex(where: { $0.item.view === itemView }) {
       // it still slides down, so it turns around in place
       page = pages.remove(at: index)
       page.item = item
@@ -184,11 +185,12 @@ public final class PresentingView: BaseView, PresentingViewType {
       visibleViews.insert(page.hostView, at: 0)
       isCovered = isCovered || (!page.isLeaving && !page.slides.isSliding)
     }
+    let rootView = rootItem.view
     if !isCovered {
-      visibleViews.insert(rootItem.view, at: 0)
+      visibleViews.insert(rootView, at: 0)
     }
 
-    updateSubviews(of: [rootItem.view] + pages.map(\.hostView), visible: visibleViews, willAdd: { $0.frame = bounds })
+    updateSubviews(of: [rootView] + pages.map(\.hostView), visible: visibleViews, willAdd: { $0.frame = bounds })
   }
 
   // MARK: - Layout
@@ -196,8 +198,9 @@ public final class PresentingView: BaseView, PresentingViewType {
   override public func layoutSubviews() {
     super.layoutSubviews()
 
-    if rootItem.view.superview === self {
-      rootItem.view.frame = bounds
+    let rootView = rootItem.view
+    if rootView.superview === self {
+      rootView.frame = bounds
     }
     for page in pages where page.hostView.superview === self {
       page.hostView.frame = frame(of: page)

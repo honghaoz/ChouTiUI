@@ -101,7 +101,8 @@ public final class NavigationView: BaseView, NavigationViewType {
 
   public func push(_ item: NavigationViewItemType, animated: Bool = true, completion: BlockVoid?) {
     assertOnMainThread()
-    guard !stackPages.contains(where: { $0.item.view === item.view }) else {
+    let itemView = item.view
+    guard !stackPages.contains(where: { $0.item.view === itemView }) else {
       ChouTi.assertFailure("the page is already in the stack")
       completion?()
       return
@@ -109,7 +110,7 @@ public final class NavigationView: BaseView, NavigationViewType {
 
     let coveredPage = topPage
     let page: ContainerPage
-    if let index = pages.firstIndex(where: { $0.item.view === item.view }) {
+    if let index = pages.firstIndex(where: { $0.item.view === itemView }) {
       // it still slides out, so it turns around in place
       page = pages.remove(at: index)
       page.item = item
@@ -133,14 +134,18 @@ public final class NavigationView: BaseView, NavigationViewType {
 
     let page = topPage
     page.isLeaving = true
+    let newTopPage = topPage
     updateBar(animated ? .pop : .none)
-    transition(page, over: topPage, from: page.item, to: topPage.item, animated: animated, completion: completion)
+    transition(page, over: newTopPage, from: page.item, to: newTopPage.item, animated: animated, completion: completion)
   }
 
   // MARK: - Transition
 
   /// The top page of the stack, which always has the first page.
-  private var topPage: ContainerPage { stackPages[stackPages.count - 1] }
+  private var topPage: ContainerPage {
+    let stackPages = stackPages
+    return stackPages[stackPages.count - 1]
+  }
 
   /// Slides a page, and the page below it, to where they belong now.
   ///

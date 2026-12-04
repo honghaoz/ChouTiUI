@@ -78,6 +78,8 @@ final class PageHostView: BaseView {
     if pageView.superview === clipView {
       pageView.frame = clipView.bounds
     }
+
+    let shadowCornerRadius = shadowCornerRadius
     unsafeLayer.shadowPath = CGPath(roundedRect: bounds, cornerWidth: shadowCornerRadius, cornerHeight: shadowCornerRadius, transform: nil)
   }
 
