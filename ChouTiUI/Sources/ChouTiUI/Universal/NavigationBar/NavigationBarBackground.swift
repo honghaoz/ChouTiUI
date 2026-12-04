@@ -62,14 +62,14 @@ enum NavigationBarBackground {
         )
       }
 
-      UnifiedColorNode(LinearGradientColor([.whiteBlue(0.96), .whiteBlue(0.83), .whiteBlue(0.86)], [0, 0.95, 1]))
+      UnifiedColorNode(Constants.color)
 
       ColorNode(Color(patternImage: NavigationBarTexture.image))
         .onUpdate { renderable, _ in
           renderable.layer.opacity = Constants.textureOpacity
-          renderable.layer.compositingFilter = "hardLightBlendMode"
+          renderable.layer.compositingFilter = Constants.textureBlendMode
         }
-        .willRemove { renderable, _ in
+        .onRemove { renderable, _ in
           renderable.layer.opacity = 1
           renderable.layer.compositingFilter = nil
         }
@@ -85,7 +85,7 @@ enum NavigationBarBackground {
         )
       }
 
-      ColorNode(Color.blackBlue(0.425))
+      ColorNode(Constants.lineColor)
         .frame(width: .flexible, height: .fixed(.halfPoint))
         .frame(width: .flexible, height: .flexible, alignment: .bottom)
     }
@@ -95,7 +95,13 @@ enum NavigationBarBackground {
 
   private enum Constants {
 
+    static let color = LinearGradientColor([.whiteBlue(0.96), .whiteBlue(0.83), .whiteBlue(0.86)], [0, 0.95, 1])
+
     static let textureOpacity: Float = 0.1
+    static let textureBlendMode = "hardLightBlendMode"
+
+    /// The color of the line along the bottom edge.
+    static let lineColor = Color.blackBlue(0.425)
 
     #if canImport(UIKit)
     static let shadowOpacity: CGFloat = 0.333

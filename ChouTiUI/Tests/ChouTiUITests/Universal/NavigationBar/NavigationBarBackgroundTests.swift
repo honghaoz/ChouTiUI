@@ -81,8 +81,35 @@ class NavigationBarBackgroundTests: XCTestCase {
     expect(texture.compositingFilter) == nil
   }
 
+  func test_texture_removal() throws {
+    // given: a background that fades out when it's removed
+    let view = ComposeView {
+      VStack { NavigationBarBackground.make(cornerRadius: 0, hasShadow: false) }.transition(.opacity())
+    }
+    view.frame = CGRect(x: 0, y: 0, width: 320, height: 50)
+    let window = RouterTestWindow(view: view)
+    defer { window.close() }
+    view.refresh(animated: false)
+    let texture = try layers(of: view).first { $0.compositingFilter != nil }.unwrap()
+
+    // when: the background is removed with animation
+    view.setContent { Spacer() }
+    view.refresh(animated: true)
+
+    // then: the texture stays blended while it fades out, and the layer is back to normal afterwards
+    expect(texture.compositingFilter) != nil
+    expect(texture.compositingFilter).toEventually(beNil())
+    expect(texture.opacity) == 1
+  }
+
   // MARK: - Helpers
 
+  /// Makes a view that shows a background.
+  ///
+  /// - Parameters:
+  ///   - cornerRadius: The radius of the top corners.
+  ///   - hasShadow: Whether the bar has a shadow below it.
+  /// - Returns: The view.
   private func makeView(cornerRadius: CGFloat, hasShadow: Bool) -> ComposeView {
     let view = ComposeView {
       NavigationBarBackground.make(cornerRadius: cornerRadius, hasShadow: hasShadow)
@@ -97,13 +124,23 @@ class NavigationBarBackgroundTests: XCTestCase {
   /// - Parameter view: The view.
   /// - Returns: The layers.
   private func layers(of view: ComposeView) -> [CALayer] {
+    /// The layers inside a layer that have no sublayers.
+    ///
+    /// - Parameter layer: The layer.
+    /// - Returns: The layers, or the layer itself if it has no sublayers.
     func leaves(of layer: CALayer) -> [CALayer] {
       let sublayers = layer.sublayers ?? []
       return sublayers.isEmpty ? [layer] : sublayers.flatMap { leaves(of: $0) }
     }
+
+    /// A view with all views inside it.
+    ///
+    /// - Parameter view: The view.
+    /// - Returns: The views.
     func views(of view: View) -> [View] {
       [view] + view.subviews.flatMap { views(of: $0) }
     }
+
     let viewLayers = views(of: view).compactMap { $0.layer as CALayer? }
     let layers = viewLayers.flatMap { leaves(of: $0) }.filter { layer in !viewLayers.contains { $0 === layer } }
     var ids: Set<ObjectIdentifier> = []

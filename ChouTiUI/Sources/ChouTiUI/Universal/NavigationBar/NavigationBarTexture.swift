@@ -79,7 +79,9 @@ enum NavigationBarTexture {
   static func makePixels() -> [UInt8] {
     var state = Constants.seed
 
-    /// Returns the next number from 0 up to 1, with the SplitMix64 algorithm.
+    /// Makes the next number with the SplitMix64 algorithm.
+    ///
+    /// - Returns: A number from 0 up to 1.
     func next() -> Double {
       state &+= 0x9E3779B97F4A7C15
       var bits = state
