@@ -12,10 +12,7 @@ update-packages: # Update Swift package dependencies.
 	@scripts/swift-package/update-packages.sh \
 		. \
 		ChouTiUI \
-		playgrounds/ChouTiUIPlayground-macOS/ChouTiUIPlayground-macOS.xcodeproj \
-		playgrounds/ChouTiUIPlayground-macOS-dev/ChouTiUIPlayground-macOS.xcodeproj \
-		playgrounds/ChouTiUIPlayground-iOS/ChouTiUIPlayground-iOS.xcodeproj \
-		playgrounds/ChouTiUIPlayground-iOS-dev/ChouTiUIPlayground-iOS.xcodeproj
+		playgrounds/ChouTiUIPlayground.xcodeproj
 
 .PHONY: build
 build: # Build the package.
@@ -24,11 +21,11 @@ build: # Build the package.
 
 .PHONY: build-playground-macOS
 build-playground-macOS: # Build the macOS playground.
-	@./scripts/xcodebuild/build-project.sh --project "./playgrounds/ChouTiUIPlayground-macOS/ChouTiUIPlayground-macOS.xcodeproj" --scheme "ChouTiUIPlayground-macOS" --configuration "Release" --os "macOS"
+	@./scripts/xcodebuild/build-project.sh --project "./playgrounds/ChouTiUIPlayground.xcodeproj" --scheme "ChouTiUIPlayground-AppKit" --configuration "Release" --os "macOS"
 
 .PHONY: build-playground-iOS
 build-playground-iOS: # Build the iOS playground.
-	@./scripts/xcodebuild/build-project.sh --project "./playgrounds/ChouTiUIPlayground-iOS/ChouTiUIPlayground-iOS.xcodeproj" --scheme "ChouTiUIPlayground-iOS" --configuration "Release" --os "iOS"
+	@./scripts/xcodebuild/build-project.sh --project "./playgrounds/ChouTiUIPlayground.xcodeproj" --scheme "ChouTiUIPlayground-UIKit" --configuration "Release" --os "iOS"
 
 .PHONY: format
 format: # Format the code.
