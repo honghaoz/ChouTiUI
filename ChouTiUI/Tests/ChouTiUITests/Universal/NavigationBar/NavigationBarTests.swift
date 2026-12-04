@@ -276,10 +276,14 @@ class NavigationBarTests: XCTestCase {
   }
 
   func test_backKey_notInWindow() {
-    // given: a bar that isn't in a window
+    // given: a bar that shows a back button, and isn't in a window
     let bar = NavigationBar()
+    bar.frame = CGRect(x: 0, y: 0, width: 320, height: NavigationBar.defaultHeight)
+    bar.show(NavigationBarContent(title: "Settings"), of: BaseView(), backTitle: "Home", transition: .none)
+    bar.layoutIfNeeded()
+    expect(bar.pressBackButton(with: .arrowKey(in: nil))) == true
 
-    // then: it takes no back key
+    // then: it takes no back key as a key equivalent
     expect(bar.performKeyEquivalent(with: .arrowKey(in: nil))) == false
   }
   #endif
