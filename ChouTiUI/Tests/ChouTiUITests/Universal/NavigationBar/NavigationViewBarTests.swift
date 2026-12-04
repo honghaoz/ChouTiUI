@@ -164,14 +164,14 @@ class NavigationViewBarTests: XCTestCase {
     root.navigationBarContent.value.title = "Inbox"
 
     // then: the back button still shows the page in between
-    expect(try itemsViews(in: bar).first.unwrap().subviews[1].frame.size) == NavigationBarButtonItem.back("Settings", action: {}).size
+    expect(try itemsViews(in: bar).first.unwrap().subviews[0].frame.size) == NavigationBarButtonItem.back("Settings", action: {}).size
 
     // when: pop to the page in between, and the title of the first page changes again
     navigationView.pop(animated: false, completion: nil)
     root.navigationBarContent.value.title = "Favorites"
 
     // then: the back button shows it
-    expect(try itemsViews(in: bar).first.unwrap().subviews[1].frame.size) == NavigationBarButtonItem.back("Favorites", action: {}).size
+    expect(try itemsViews(in: bar).first.unwrap().subviews[0].frame.size) == NavigationBarButtonItem.back("Favorites", action: {}).size
   }
 
   func test_contentChangesInViewWillAppear() throws {
@@ -182,6 +182,7 @@ class NavigationViewBarTests: XCTestCase {
     let window = RouterTestWindow(view: navigationView)
     defer { window.close() }
     navigationView.updateViewAppearance(to: .viewDidAppear)
+    navigationView.layoutIfNeeded()
     let page = BarPage(title: "Settings")
     let observation = page.viewAppearance.observe { [weak page] in
       if $0 == .viewWillAppear {
@@ -197,7 +198,11 @@ class NavigationViewBarTests: XCTestCase {
     expect(itemsViews(in: bar).count) == 2
     let items = try itemsViews(in: bar).first.unwrap()
     expect(items.subviews[1].isHidden) == false
-    expect(items.subviews[2].unsafeLayer.animation(forKey: "position")) != nil
+    for part in [items.subviews[1], items.subviews[2]] {
+      let slide = try (part.unsafeLayer.animation(forKey: "position") as? CASpringAnimation).unwrap()
+      expect(try (slide.fromValue as? CGPoint).unwrap().x > 0) == true
+      expect((part.unsafeLayer.animation(forKey: "opacity") as? CAKeyframeAnimation)?.values as? [Float]) == [0, 0, 1]
+    }
   }
 
   func test_turnAround() throws {

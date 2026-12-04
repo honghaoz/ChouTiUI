@@ -186,7 +186,11 @@ class NavigationBarTests: XCTestCase {
     // then: the same view shows it, and its animations go on
     expect(itemsViews(in: bar).first) === items
     expect(items.subviews[1].isHidden) == false
-    expect(items.subviews[2].unsafeLayer.animation(forKey: "position")) != nil
+    for part in [items.subviews[1], items.subviews[2]] {
+      let slide = try (part.unsafeLayer.animation(forKey: "position") as? CASpringAnimation).unwrap()
+      expect(try (slide.fromValue as? CGPoint).unwrap().x > 0) == true
+      expect((part.unsafeLayer.animation(forKey: "opacity") as? CAKeyframeAnimation)?.values as? [Float]) == [0, 0, 1]
+    }
   }
 
   #if canImport(AppKit)
