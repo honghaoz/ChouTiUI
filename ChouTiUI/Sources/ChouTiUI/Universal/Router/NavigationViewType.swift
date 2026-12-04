@@ -56,4 +56,9 @@ public protocol NavigationViewType: View, RouterViewItemType {
   ///   - completion: The block to call once the pop finishes, or right away if there is nothing to pop. It must always
   ///     be called exactly once, on the main thread.
   func pop(animated: Bool, completion: BlockVoid?)
+
+  /// The block to call when the user asks to go back, such as with the back button.
+  ///
+  /// The navigation view must not pop by itself. Its router sets the block, and pops when it can.
+  var onBack: BlockVoid? { get set }
 }

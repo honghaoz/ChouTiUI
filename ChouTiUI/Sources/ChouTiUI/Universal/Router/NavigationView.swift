@@ -53,18 +53,37 @@ public final class NavigationView: BaseView, NavigationViewType {
 
   private var appearanceCoordinator: RouterViewItemAppearanceCoordinator! // swiftlint:disable:this implicitly_unwrapped_optional
 
+  /// The navigation bar, over the top of the pages.
+  private let bar: NavigationBar?
+
+  /// Observe the bar content of the top page, and of the previous page for the back button's title.
+  private var barContentObservations: [BindingObservation] = []
+
   // MARK: - Init
 
   /// Initialize a navigation view.
   ///
-  /// - Parameter rootItem: The first page, which can't be popped.
-  public init(rootItem: NavigationViewItemType) {
+  /// - Parameters:
+  ///   - rootItem: The first page, which can't be popped.
+  ///   - bar: The navigation bar to show over the top of the pages. It shows the content of the pages that are
+  ///     `NavigationBarItemType`, and its back button calls `onBack`.
+  public init(rootItem: NavigationViewItemType, bar: NavigationBar? = nil) {
+    self.bar = bar
+
     super.init(frame: .zero)
 
     clipsToBounds = true
     pages = [ContainerPage(item: rootItem, cornerRadius: 0)]
     appearanceCoordinator = RouterViewItemAppearanceCoordinator(container: self, item: rootItem)
     updateHierarchy()
+
+    if let bar {
+      addSubview(bar)
+      bar.onBack = { [weak self] in
+        self?.onBack?()
+      }
+      updateBar()
+    }
   }
 
   @available(*, unavailable)
@@ -73,6 +92,12 @@ public final class NavigationView: BaseView, NavigationViewType {
   }
 
   // MARK: - NavigationViewType
+
+  /// The block that the bar's back button calls.
+  ///
+  /// A router sets it when it starts with the navigation view. Without a router, set it to pop the navigation view, or
+  /// the back button does nothing.
+  public var onBack: BlockVoid?
 
   public func push(_ item: NavigationViewItemType, animated: Bool = true, completion: BlockVoid?) {
     assertOnMainThread()
@@ -94,9 +119,8 @@ public final class NavigationView: BaseView, NavigationViewType {
       page.hostView.frame = bounds.translate(dx: bounds.width)
     }
     pages.append(page)
-    if subviews.last !== page.hostView {
-      addSubview(page.hostView)
-    }
+    moveToTop(page.hostView)
+    updateBar()
     transition(page, over: coveredPage, from: coveredPage.item, to: item, animated: animated, completion: completion)
   }
 
@@ -109,6 +133,7 @@ public final class NavigationView: BaseView, NavigationViewType {
 
     let page = topPage
     page.isLeaving = true
+    updateBar()
     transition(page, over: topPage, from: page.item, to: topPage.item, animated: animated, completion: completion)
   }
 
@@ -155,6 +180,33 @@ public final class NavigationView: BaseView, NavigationViewType {
     }
   }
 
+  // MARK: - Bar
+
+  /// Shows the top page's content in the bar, and follows its changes.
+  private func updateBar() {
+    guard let bar else {
+      return
+    }
+
+    let content = barContent(of: topPage)
+    let previousPage = stackPages.dropLast().last
+    let previousContent = previousPage.flatMap { barContent(of: $0) }
+    let backTitle = previousPage.map { _ in previousContent?.value.title ?? "" }
+    bar.show(content?.value ?? NavigationBarContent(), backTitle: backTitle)
+    barContentObservations = [
+      content?.observe { [weak bar] in bar?.update($0) },
+      previousContent?.observe { [weak bar] in bar?.update(backTitle: $0.title) },
+    ].compactMap { $0 }
+  }
+
+  /// The bar content of a page.
+  ///
+  /// - Parameter page: The page.
+  /// - Returns: The bar content, or `nil` if the page has none.
+  private func barContent(of page: ContainerPage) -> Binding<NavigationBarContent>? {
+    (page.item as? NavigationBarItemType)?.navigationBarContent
+  }
+
   // MARK: - Hierarchy
 
   /// Adds the pages that can be seen, and removes the others.
@@ -176,6 +228,26 @@ public final class NavigationView: BaseView, NavigationViewType {
     updateSubviews(of: pages.map(\.hostView), visible: visibleViews, willAdd: { $0.frame = coveredFrame })
   }
 
+  /// Moves a page's view over the other pages, and under the bar.
+  ///
+  /// - Parameter hostView: The page's view.
+  private func moveToTop(_ hostView: View) {
+    guard let bar else {
+      if subviews.last !== hostView {
+        addSubview(hostView)
+      }
+      return
+    }
+    if subviews.dropLast().last !== hostView {
+      #if canImport(AppKit)
+      addSubview(hostView, positioned: .below, relativeTo: bar)
+      #endif
+      #if canImport(UIKit)
+      insertSubview(hostView, belowSubview: bar)
+      #endif
+    }
+  }
+
   // MARK: - Layout
 
   override public func layoutSubviews() {
@@ -184,6 +256,7 @@ public final class NavigationView: BaseView, NavigationViewType {
     for page in pages where page.hostView.superview === self {
       page.hostView.frame = frame(of: page)
     }
+    bar?.frame = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: NavigationBar.defaultHeight)
   }
 
   /// The frame that a page is in, or slides to.

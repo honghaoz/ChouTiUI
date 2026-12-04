@@ -28,36 +28,90 @@
 //  IN THE SOFTWARE.
 //
 
+import Combine
 import UIKit
 
 import ChouTi
 
 import ChouTiUI
 
-/// A view controller that pushes and pops pages with a `NavigationView`.
-class NavigationDemoViewController: UIViewController {
+/// A view controller that pushes and pops pages with a `Router` on a `NavigationView`.
+class NavigationDemoViewController: UIViewController, RouterAppearanceSource {
+
+  private let hostingView = BaseView()
+  private var router: Router?
+
+  private let appearanceSubject = CurrentValueSubject<RouterViewItemAppearance, Never>(.viewDidDisappear)
+
+  var viewAppearancePublisher: AnyPublisher<RouterViewItemAppearance, Never> { appearanceSubject.eraseToAnyPublisher() }
 
   override func viewDidLoad() {
     super.viewDidLoad()
 
-    let rootPage = DemoPage(title: "Root", color: .systemTeal)
-    let navigationView = NavigationView(rootItem: rootPage)
-    rootPage.navigationView = navigationView
-    view.addSubview(navigationView)
-    navigationView.makeFullSizeInSuperView()
+    view.backgroundColor = .black
+    view.addSubview(hostingView)
+
+    let router = Router(hostingView: hostingView, viewFactory: DemoViewFactory(), appearanceSource: self)
+    router.start(navigationView: DemoPage(title: "Root", color: .systemTeal, router: router))
+    self.router = router
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+
+    // below the round corners of the sheet
+    hostingView.frame = view.bounds.inset(by: UIEdgeInsets(top: 48, left: 0, bottom: 0, right: 0))
+  }
+
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    appearanceSubject.send(.viewWillAppear)
+  }
+
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    appearanceSubject.send(.viewDidAppear)
+  }
+
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    appearanceSubject.send(.viewWillDisappear)
+  }
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    appearanceSubject.send(.viewDidDisappear)
   }
 }
 
-private final class DemoPage: BaseView, NavigationViewItemType {
+private struct DemoViewFactory: RouterViewFactory {
 
-  weak var navigationView: NavigationView?
+  func makePresentingView(rootItem: RouterViewItemType) -> PresentingViewType {
+    PresentingView(rootItem: rootItem)
+  }
 
+  func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationViewType {
+    NavigationView(rootItem: rootItem, bar: NavigationBar())
+  }
+}
+
+private final class DemoPage: BaseView, NavigationBarItemType {
+
+  private(set) lazy var navigationBarContent = Binding<NavigationBarContent>(wrappedValue: NavigationBarContent(
+    title: title,
+    trailingItems: [.title("Push", action: { [weak self] in self?.push() })]
+  ))
+
+  private weak var router: Router?
+
+  private let title: String
   private let depth: Int
   private let stackView = UIStackView()
 
-  init(title: String, color: UIColor, depth: Int = 0, navigationView: NavigationView? = nil) {
+  init(title: String, color: UIColor, depth: Int = 0, router: Router) {
+    self.title = title
     self.depth = depth
-    self.navigationView = navigationView
+    self.router = router
 
     super.init(frame: .zero)
 
@@ -95,12 +149,15 @@ private final class DemoPage: BaseView, NavigationViewItemType {
   }
 
   @objc private func push() {
+    guard let router else {
+      return
+    }
     let colors: [UIColor] = [.systemYellow, .systemPink, .systemGreen]
-    let page = DemoPage(title: "Page \(depth + 1)", color: colors[depth % colors.count], depth: depth + 1, navigationView: navigationView)
-    navigationView?.push(page, animated: true, completion: nil)
+    let page = DemoPage(title: "Page \(depth + 1)", color: colors[depth % colors.count], depth: depth + 1, router: router)
+    router.push(page)
   }
 
   @objc private func pop() {
-    navigationView?.pop(animated: true, completion: nil)
+    router?.pop()
   }
 }

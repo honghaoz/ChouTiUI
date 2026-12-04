@@ -111,6 +111,13 @@ public final class NavigationBar: BaseView {
     }
   }
 
+  /// Shows another title of the previous page in the back button.
+  ///
+  /// - Parameter backTitle: The title of the previous page.
+  func update(backTitle: String) {
+    items?.update(backTitle: backTitle)
+  }
+
   private func updateBackground() {
     background.setContent { [cornerRadius, hasShadow = content.hasShadow] in
       NavigationBarBackground.make(cornerRadius: cornerRadius, hasShadow: hasShadow)
