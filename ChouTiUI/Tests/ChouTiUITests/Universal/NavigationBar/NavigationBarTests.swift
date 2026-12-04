@@ -134,15 +134,15 @@ class NavigationBarTests: XCTestCase {
     // then: the same view shows it
     expect(itemsViews(in: bar).map { $0 === items }) == [true]
     expect(title.frame.width > titleWidth) == true
-    expect(leading.frame.size) == content.leadingItems[0].size(at: .mainScreen)
-    expect(trailing.frame.size) == content.trailingItems[0].size(at: .mainScreen)
+    expect(leading.frame.size) == content.leadingItems[0].size(at: leading.displayScale)
+    expect(trailing.frame.size) == content.trailingItems[0].size(at: trailing.displayScale)
 
     // when: update it again
     bar.update(NavigationBarContent(title: "Settings"))
 
     // then: the back button is there again
     expect(title.frame.width) == titleWidth
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size(at: .mainScreen)
+    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size(at: leading.displayScale)
     expect(trailing.isHidden) == true
   }
 
