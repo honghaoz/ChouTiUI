@@ -347,6 +347,21 @@ class NavigationBarItemsViewTests: XCTestCase {
     expect(view.superview).toEventually(beNil())
   }
 
+  func test_deallocates() {
+    // given: items with buttons on both sides, laid out
+    weak var weakView: NavigationBarItemsView?
+    autoreleasepool {
+      let view = makeView(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]), backTitle: "Home")
+      for case let part as ComposeView in view.subviews {
+        part.refresh(animated: false)
+      }
+      weakView = view
+    }
+
+    // then: they are freed once nothing else keeps them
+    expect(weakView) == nil
+  }
+
   #if canImport(AppKit)
   func test_tap() throws {
     for isLeaving in [false, true] {

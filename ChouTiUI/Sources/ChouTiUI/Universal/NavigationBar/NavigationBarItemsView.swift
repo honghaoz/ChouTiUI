@@ -208,10 +208,11 @@ final class NavigationBarItemsView: BaseView {
   ///   - view: The view.
   private func setItems(_ items: [NavigationBarButtonItem], in view: ComposeView) {
     view.isHidden = items.isEmpty
+    let tap: (NavigationBarButtonItem) -> Void = { [weak self] item in self?.tap(item) } // the view keeps the content, so the content can't keep this view
     view.setContent {
       HStack(spacing: Constants.gap) {
         for item in items {
-          item.makeNode(onTap: { [weak self] in self?.tap(item) })
+          item.makeNode(onTap: { tap(item) })
         }
       }
     }
