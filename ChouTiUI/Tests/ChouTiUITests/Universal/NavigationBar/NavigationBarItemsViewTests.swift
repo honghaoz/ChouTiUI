@@ -411,21 +411,43 @@ class NavigationBarItemsViewTests: XCTestCase {
       expect(tapCount) == (isLeaving ? 0 : 1)
     }
   }
+
+  func test_backKey() throws {
+    for isLeaving in [false, true] {
+      // given: the items of a pushed page in a window
+      var backCount = 0
+      let (view, window) = makeViewInWindow(onBack: { backCount += 1 })
+      defer { window.close() }
+      for case let part as ComposeView in view.subviews {
+        part.refresh(animated: false)
+      }
+
+      // when: press the left arrow key, after the items go away or not
+      if isLeaving {
+        view.animateOut(.pop)
+      }
+      let isHandled = try view.window.unwrap().performKeyEquivalent(with: .arrowKey(in: view.window))
+
+      // then: the back button takes it only if the items stay
+      expect(isHandled) == !isLeaving
+      expect(backCount).toEventually(beEqual(to: isLeaving ? 0 : 1))
+    }
+  }
   #endif
 
   // MARK: - Helpers
 
-  private func makeView(_ content: NavigationBarContent, backTitle: String?) -> NavigationBarItemsView {
-    let view = NavigationBarItemsView(content: content, of: BaseView(), backTitle: backTitle, onBack: {})
+  private func makeView(_ content: NavigationBarContent, backTitle: String?, onBack: @escaping () -> Void = {}) -> NavigationBarItemsView {
+    let view = NavigationBarItemsView(content: content, of: BaseView(), backTitle: backTitle, onBack: onBack)
     view.frame = CGRect(x: 0, y: 0, width: 320, height: NavigationBar.defaultHeight)
     view.layoutIfNeeded()
     return view
   }
 
-  private func makeViewInWindow(onTap: @escaping () -> Void = {}) -> (view: NavigationBarItemsView, window: RouterTestWindow) {
+  private func makeViewInWindow(onTap: @escaping () -> Void = {}, onBack: @escaping () -> Void = {}) -> (view: NavigationBarItemsView, window: RouterTestWindow) {
     let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
     let window = RouterTestWindow(view: container)
-    let view = makeView(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: onTap)]), backTitle: "Home")
+    let view = makeView(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: onTap)]), backTitle: "Home", onBack: onBack)
     container.addSubview(view)
     return (view, window)
   }

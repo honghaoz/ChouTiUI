@@ -385,6 +385,33 @@ class NavigationViewBarTests: XCTestCase {
     expect(fixture.root.viewAppearance.value) == .viewDidDisappear
   }
 
+  #if canImport(AppKit)
+  func test_back_leftArrowKey() throws {
+    // given: a router on a navigation view with a bar
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let fixture = BarRouterFixture()
+    defer { fixture.close() }
+    let window = try fixture.navigationView.window.unwrap()
+
+    // when: press the left arrow key on the first page
+    // then: nothing takes it, since the first page has no back button
+    expect(window.performKeyEquivalent(with: .arrowKey(in: window))) == false
+
+    // when: push a page, and press the key
+    let page = BarPage(title: "Settings")
+    clock.advancePastDebounce()
+    fixture.router.push(page, animated: false)
+    clock.advancePastDebounce()
+    let isHandled = window.performKeyEquivalent(with: .arrowKey(in: window))
+
+    // then: the page is popped through the router
+    expect(isHandled) == true
+    expect(page.superview).toEventually(beNil())
+    expect(fixture.root.viewAppearance.value).toEventually(beEqual(to: .viewDidAppear))
+  }
+  #endif
+
   func test_back_withoutRouter() throws {
     // given: a navigation view with a bar and a pushed page, without a router
     let bar = NavigationBar(cornerRadius: 0)

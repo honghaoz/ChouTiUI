@@ -225,27 +225,17 @@ final class NavigationBarItemsView: BaseView {
   ///   - view: The view.
   private func setItems(_ items: [NavigationBarButtonItem], in view: ComposeView) {
     view.isHidden = items.isEmpty
-    let tap: (NavigationBarButtonItem) -> Void = { [weak self] item in self?.tap(item) } // the view keeps the content, so the content can't keep this view
+    // a press that starts before the buttons go away can still end with a tap, so hit testing alone doesn't stop it.
+    // the view keeps the content, so the content can't keep this view.
+    let isEnabled = { [weak self] in self?.isLeaving == false }
     view.setContent { view in
       HStack(spacing: Constants.gap) {
         for item in items {
-          item.makeNode(scale: view.displayScale, onTap: { tap(item) })
+          item.makeNode(scale: view.displayScale, isEnabled: isEnabled)
         }
       }
     }
     view.setNeedsRefresh(animated: false)
-  }
-
-  /// Calls a button's action, unless the title and the buttons go away.
-  ///
-  /// A press that starts before they go away can still end with a tap, so hit testing alone doesn't stop it.
-  ///
-  /// - Parameter item: The button.
-  private func tap(_ item: NavigationBarButtonItem) {
-    guard !isLeaving else {
-      return
-    }
-    item.action()
   }
 
   /// The frame of the buttons on a side.
