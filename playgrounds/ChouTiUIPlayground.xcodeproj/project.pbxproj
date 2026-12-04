@@ -18,6 +18,19 @@
 		C0DE2000000000000000F002 /* ChouTiUIPlayground.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ChouTiUIPlayground.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		C0DE2000000000000000A701 /* Exceptions for "UIKit" folder in "ChouTiUIPlayground-UIKit" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			platformFiltersByRelativePath = {
+				LaunchScreen.storyboard = (ios, xros, );
+				Main.storyboard = (ios, xros, );
+				tvOS/LaunchScreen.storyboard = (tvos, );
+				tvOS/Main.storyboard = (tvos, );
+			};
+			target = C0DE2000000000000000E001 /* ChouTiUIPlayground-UIKit */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		C0DE2000000000000000A312 /* UIKit */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
@@ -31,6 +44,9 @@
 		};
 		C0DE2000000000000000A321 /* UIKit */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C0DE2000000000000000A701 /* Exceptions for "UIKit" folder in "ChouTiUIPlayground-UIKit" target */,
+			);
 			path = UIKit;
 			sourceTree = "<group>";
 		};
@@ -382,9 +398,13 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_NAME = ChouTiUIPlayground;
 				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator xros xrsimulator";
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = "1,2,3,7";
+				TVOS_DEPLOYMENT_TARGET = 16.0;
+				XROS_DEPLOYMENT_TARGET = 1.0;
 			};
 			name = Debug;
 		};
@@ -414,10 +434,14 @@
 				MARKETING_VERSION = 1.0;
 				PRODUCT_NAME = ChouTiUIPlayground;
 				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator xros xrsimulator";
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = "1,2,3,7";
+				TVOS_DEPLOYMENT_TARGET = 16.0;
 				VALIDATE_PRODUCT = YES;
+				XROS_DEPLOYMENT_TARGET = 1.0;
 			};
 			name = Release;
 		};
