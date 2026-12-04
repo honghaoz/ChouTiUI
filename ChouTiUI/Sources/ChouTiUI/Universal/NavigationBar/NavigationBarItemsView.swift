@@ -36,10 +36,13 @@ import UIKit
 #endif
 
 import ChouTi
-import ComposeUI
+@_spi(Private) import ComposeUI
 
 /// The title and the buttons of one page on a navigation bar.
 final class NavigationBarItemsView: BaseView {
+
+  /// The view of the page that the content is of.
+  private(set) weak var pageView: View?
 
   private var content: NavigationBarContent
   private var backTitle: String?
@@ -55,16 +58,24 @@ final class NavigationBarItemsView: BaseView {
   /// Whether the back button in the leading view is short, or `nil` before the first layout.
   private var usesShortBackTitle: Bool?
 
+  /// Whether the title and the buttons go away.
+  private var isLeaving = false
+
+  /// The number of moves away that haven't ended.
+  private var pendingLeaveCount = 0
+
   // MARK: - Init
 
   /// Initialize a view for the content of a page.
   ///
   /// - Parameters:
   ///   - content: The content.
+  ///   - pageView: The view of the page.
   ///   - backTitle: The title of the previous page, or `nil` for the first page.
   ///   - onBack: The block to call when the back button is tapped.
-  init(content: NavigationBarContent, backTitle: String?, onBack: @escaping () -> Void) {
+  init(content: NavigationBarContent, of pageView: View, backTitle: String?, onBack: @escaping () -> Void) {
     self.content = content
+    self.pageView = pageView
     self.backTitle = backTitle
     self.onBack = onBack
 
@@ -74,7 +85,7 @@ final class NavigationBarItemsView: BaseView {
       view.clippingBehavior = .never
     }
     showContent()
-    for view in [titleView, leadingView, trailingView] {
+    for view in [leadingView, trailingView, titleView] {
       addSubview(view)
     }
   }
@@ -98,8 +109,8 @@ final class NavigationBarItemsView: BaseView {
 
   /// Shows another title of the previous page in the back button.
   ///
-  /// - Parameter backTitle: The title of the previous page.
-  func update(backTitle: String) {
+  /// - Parameter backTitle: The title of the previous page, or `nil` for the first page.
+  func update(backTitle: String?) {
     guard self.backTitle != backTitle else {
       return
     }
@@ -197,14 +208,27 @@ final class NavigationBarItemsView: BaseView {
   ///   - view: The view.
   private func setItems(_ items: [NavigationBarButtonItem], in view: ComposeView) {
     view.isHidden = items.isEmpty
+    let tap: (NavigationBarButtonItem) -> Void = { [weak self] item in self?.tap(item) } // the view keeps the content, so the content can't keep this view
     view.setContent {
       HStack(spacing: Constants.gap) {
         for item in items {
-          item.makeNode()
+          item.makeNode(onTap: { tap(item) })
         }
       }
     }
     view.setNeedsRefresh(animated: false)
+  }
+
+  /// Calls a button's action, unless the title and the buttons go away.
+  ///
+  /// A press that starts before they go away can still end with a tap, so hit testing alone doesn't stop it.
+  ///
+  /// - Parameter item: The button.
+  private func tap(_ item: NavigationBarButtonItem) {
+    guard !isLeaving else {
+      return
+    }
+    item.action()
   }
 
   /// The frame of the buttons on a side.
@@ -247,13 +271,113 @@ final class NavigationBarItemsView: BaseView {
     #endif
   }
 
+  // MARK: - Animation
+
+  /// Animates the title and the buttons to their places. If they go away, they come back.
+  ///
+  /// - Parameter transition: The transition.
+  func animateIn(_ transition: NavigationBar.Transition) {
+    let isPush = transition == .push
+    let delay = Constants.fadeDuration * 0.25
+    let duration = Constants.fadeDuration * 0.75
+    animate(titleView, from: isPush ? bounds.width : titleBesideBackX, delay: 0, duration: duration)
+    animate(leadingView, from: isPush ? centeredX(leadingView) : outsideLeftX(leadingView), delay: delay, duration: duration)
+    animate(trailingView, from: isPush ? outsideRightX(trailingView) : centeredX(trailingView), delay: delay, duration: duration)
+    setLeaving(false)
+  }
+
+  /// Animates the title and the buttons away, and removes this view.
+  ///
+  /// - Parameter transition: The transition.
+  func animateOut(_ transition: NavigationBar.Transition) {
+    let isPush = transition == .push
+    let duration = Constants.fadeDuration * 0.75
+    let title = titleView.frame
+    animate(titleView, to: isPush ? titleBesideBackX : bounds.width + (bounds.width - title.width) / 2, duration: duration)
+    animate(leadingView, to: isPush ? outsideLeftX(leadingView) : centeredX(leadingView) - leadingView.frame.minX, duration: duration)
+    animate(trailingView, to: isPush ? centeredX(trailingView) : outsideRightX(trailingView), duration: Constants.fadeDuration * 0.5)
+    setLeaving(true)
+  }
+
+  /// Sets whether the title and the buttons go away. They don't take taps then.
+  ///
+  /// - Parameter isLeaving: Whether they go away.
+  private func setLeaving(_ isLeaving: Bool) {
+    self.isLeaving = isLeaving
+    #if canImport(AppKit)
+    ignoreHitTest = isLeaving
+    #endif
+    #if canImport(UIKit)
+    isUserInteractionEnabled = !isLeaving
+    #endif
+  }
+
+  private var titleBesideBackX: CGFloat { Constants.edgeInset + Constants.titlePadding }
+
+  /// The left edge of a view in the center of the bar.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The left edge.
+  private func centeredX(_ view: View) -> CGFloat {
+    (bounds.width - view.frame.width) / 2
+  }
+
+  /// The left edge of a view that is out of the bar on the left side.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The left edge.
+  private func outsideLeftX(_ view: View) -> CGFloat {
+    -view.frame.width - view.frame.minX
+  }
+
+  /// The left edge of a view that is out of the bar on the right side.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The left edge.
+  private func outsideRightX(_ view: View) -> CGFloat {
+    bounds.width + (bounds.width - view.frame.maxX)
+  }
+
+  /// Moves a view to where it is, and fades it in.
+  ///
+  /// - Parameters:
+  ///   - view: The view.
+  ///   - x: The left edge to start from.
+  ///   - delay: The delay of the fade.
+  ///   - duration: The duration of the fade.
+  private func animate(_ view: View, from x: CGFloat, delay: TimeInterval, duration: TimeInterval) {
+    PageTransition.slide(view.unsafeLayer, from: CGPoint(x: x - view.frame.minX, y: 0))
+    PageTransition.fade(view.unsafeLayer, from: 0, to: 1, delay: delay, duration: duration, curve: .easeOut)
+  }
+
+  /// Moves a view away, and fades it out.
+  ///
+  /// - Parameters:
+  ///   - view: The view.
+  ///   - x: The left edge to end at.
+  ///   - duration: The duration of the fade.
+  private func animate(_ view: View, to x: CGFloat, duration: TimeInterval) {
+    pendingLeaveCount += 1
+    PageTransition.slideAway(view.unsafeLayer, to: CGPoint(x: x - view.frame.minX, y: 0), end: { [weak self] in self?.leaveDidEnd() })
+    PageTransition.fade(view.unsafeLayer, to: 0, duration: duration, curve: .easeOut)
+  }
+
+  private func leaveDidEnd() {
+    pendingLeaveCount -= 1
+    if pendingLeaveCount == 0, isLeaving {
+      removeFromSuperview()
+    }
+  }
+
   // MARK: - Constants
 
   private enum Constants {
 
     static let edgeInset: CGFloat = Sizing.iOS.navigationBarButtonEdgeInsets
     static let gap: CGFloat = Sizing.iOS.navigationBarButtonEdgeInsets
+    static let titlePadding: CGFloat = 8
     static let shortBackTitle = "Back"
+    static let fadeDuration: TimeInterval = 0.3
 
     #if os(macOS)
     /// The height of the window's title bar, which the bar covers too.

@@ -41,6 +41,14 @@ import ComposeUI
 /// The navigation bar of a navigation view, in the iOS 6 style.
 public final class NavigationBar: BaseView {
 
+  /// How the bar goes from one content to another.
+  enum Transition {
+
+    case none
+    case push
+    case pop
+  }
+
   /// The default height of a navigation bar.
   public nonisolated static var defaultHeight: CGFloat { Sizing.navigationBarHeight }
 
@@ -82,24 +90,49 @@ public final class NavigationBar: BaseView {
   ///
   /// - Parameters:
   ///   - content: The content.
+  ///   - pageView: The view of the page. If the page's content still goes away, it turns around.
   ///   - backTitle: The title of the previous page, or `nil` for the first page.
-  func show(_ content: NavigationBarContent, backTitle: String?) {
+  ///   - transition: How to go from the old content to the new one.
+  func show(_ content: NavigationBarContent, of pageView: View, backTitle: String?, transition: Transition) {
+    layoutIfNeeded() // the old items move from their places at the bar's size
+
     let hadShadow = self.content.hasShadow
     self.content = content
 
-    items?.removeFromSuperview()
-    let newItems = NavigationBarItemsView(content: content, backTitle: backTitle, onBack: { [weak self] in self?.onBack?() })
+    let isAnimated = transition != .none && window != nil
+    let oldItems = items
+    let allOldItems = subviews.compactMap { $0 as? NavigationBarItemsView }
+    let newItems: NavigationBarItemsView
+    if isAnimated, let leavingItems = allOldItems.first(where: { $0 !== oldItems && $0.pageView === pageView }) {
+      newItems = leavingItems
+      newItems.update(content)
+      newItems.update(backTitle: backTitle)
+    } else {
+      newItems = NavigationBarItemsView(content: content, of: pageView, backTitle: backTitle, onBack: { [weak self] in self?.onBack?() })
+      if let lowestItems = allOldItems.first {
+        insertSubview(newItems, belowSubview: lowestItems)
+      } else {
+        addSubview(newItems)
+      }
+    }
     items = newItems
     newItems.frame = bounds
-    addSubview(newItems)
     newItems.layoutIfNeeded()
 
     if hadShadow != content.hasShadow {
       updateBackground()
     }
+
+    guard isAnimated, let oldItems else {
+      allOldItems.forEach { $0.removeFromSuperview() } // also the ones that still leave
+      return
+    }
+    bringSubviewToFront(oldItems) // the items that leave are on top
+    newItems.animateIn(transition)
+    oldItems.animateOut(transition)
   }
 
-  /// Shows other content of the same page.
+  /// Shows other content of the same page. It doesn't stop the animations that bring the page in.
   ///
   /// - Parameter content: The content.
   func update(_ content: NavigationBarContent) {

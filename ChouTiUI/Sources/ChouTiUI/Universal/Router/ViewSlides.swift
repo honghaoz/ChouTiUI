@@ -36,16 +36,12 @@ import UIKit
 #endif
 
 import ChouTi
-@_spi(Private) import ComposeUI
 
 /// The slides of a view that a container view, such as a presenting view, moves between places.
 ///
 /// The slides add up, so a view that turns around continues from where it is.
 @MainActor
 final class ViewSlides {
-
-  /// The duration of the slides, which run until the spring settles so that they don't jump at the end.
-  nonisolated static let duration: TimeInterval = Constants.spring.settlingDuration()
 
   /// A slide, which is the key of its animation.
   typealias Slide = String
@@ -95,20 +91,8 @@ final class ViewSlides {
       return false
     }
 
-    layer.animate(
-      key: slide,
-      keyPath: "position",
-      timing: Constants.timing,
-      from: { CGPoint(x: oldOrigin.x - $0.frame.origin.x, y: oldOrigin.y - $0.frame.origin.y) },
-      to: { _ in .zero },
-      model: { $0.position },
-      updateAnimation: {
-        $0.isAdditive = true
-        // begins once it's on screen, so a page that is slow to lay out doesn't skip the start of the slide
-        $0.beginTime = 0
-        $0.delegate = AnimationDelegate(animationDidStop: { _, _ in self.end(slide) })
-      }
-    )
+    let offset = CGPoint(x: oldOrigin.x - layer.frame.origin.x, y: oldOrigin.y - layer.frame.origin.y)
+    PageTransition.slide(layer, from: offset, key: slide, end: { self.end(slide) })
     return true
   }
 
@@ -156,12 +140,6 @@ final class ViewSlides {
   // MARK: - Constants
 
   private enum Constants {
-
     static let slideKey = "io.chouti.ViewSlides.slide"
-
-    /// The spring of the slides.
-    static let spring = SpringDescriptor(mass: 3, stiffness: 1000, damping: 500)
-
-    static let timing = AnimationTiming(timing: .spring(spring, duration: ViewSlides.duration))
   }
 }

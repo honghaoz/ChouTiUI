@@ -584,7 +584,7 @@ class NavigationViewTests: XCTestCase {
 
     // then: its shadow fades back in
     expect(pageLayer.shadowOpacity) == 0.3
-    expect((pageLayer.animation(forKey: "shadowOpacity") as? CABasicAnimation)?.toValue as? Float) == 0.3
+    expect((pageLayer.animation(forKey: "shadowOpacity") as? CAKeyframeAnimation)?.values?.last as? Float) == 0.3
   }
 
   func test_layout_beforeAppearance() {

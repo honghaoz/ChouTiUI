@@ -28,8 +28,8 @@
 //  IN THE SOFTWARE.
 //
 
-import ComposeUI
 @testable import ChouTi
+@testable import ComposeUI
 
 import ChouTiTest
 import XCTest
@@ -165,7 +165,7 @@ class NavigationBarItemsViewTests: XCTestCase {
 
   func test_layout_zeroWidth() throws {
     // given: a view without a size
-    let view = NavigationBarItemsView(content: NavigationBarContent(title: "Home"), backTitle: nil, onBack: {})
+    let view = NavigationBarItemsView(content: NavigationBarContent(title: "Home"), of: BaseView(), backTitle: nil, onBack: {})
 
     // when: it lays out
     view.setNeedsLayout()
@@ -175,18 +175,241 @@ class NavigationBarItemsViewTests: XCTestCase {
     expect(try parts(of: view).title.frame.size) == .zero
   }
 
+  func test_animateIn() throws {
+    for (transition, isPush) in [(NavigationBar.Transition.push, true), (.pop, false)] {
+      // given: items in a window
+      let (view, window) = makeViewInWindow()
+      defer { window.close() }
+
+      // when: animate them in
+      view.animateIn(transition)
+
+      // then: the title comes from the right for a push, and from the back button for a pop
+      let (title, leading, trailing) = try parts(of: view)
+      expect(offset(of: title) > 0) == isPush
+      expect(offset(of: leading) > 0) == isPush
+      expect(offset(of: trailing) > 0) == isPush
+      for part in [title, leading, trailing] {
+        expect(part.unsafeLayer.animation(forKey: "opacity")) != nil
+      }
+    }
+  }
+
+  func test_animateIn_fade() throws {
+    // given: items in a window
+    let (view, window) = makeViewInWindow()
+    defer { window.close() }
+
+    // when: animate them in
+    view.animateIn(.push)
+
+    // then: they fade in, the buttons after a delay
+    let (title, leading, trailing) = try parts(of: view)
+    for (part, delay, duration) in [(title, 0, 0.225), (leading, 0.075, 0.3), (trailing, 0.075, 0.3)] {
+      let fade = try (part.unsafeLayer.animation(forKey: "opacity") as? CAKeyframeAnimation).unwrap()
+      expect(fade.values as? [Float]) == [0, 0, 1]
+      expect(fade.duration).to(beApproximatelyEqual(to: duration, within: 1e-9))
+      expect(try fade.keyTimes.unwrap()[1].doubleValue * fade.duration).to(beApproximatelyEqual(to: delay, within: 1e-9))
+    }
+  }
+
+  func test_animateOut() throws {
+    for transition in [NavigationBar.Transition.push, .pop] {
+      // given: items in a window
+      let (view, window) = makeViewInWindow()
+      defer { window.close() }
+      let (title, leading, trailing) = try parts(of: view)
+      let frames = [title, leading, trailing].map(\.frame)
+
+      // when: animate them out
+      view.animateOut(transition)
+
+      // then: they start from where they are
+      for part in [title, leading, trailing] {
+        expect(try offset(of: part) + away(of: part)) == 0
+      }
+
+      // then: a push takes them to the left, and a pop to the right
+      let width = view.bounds.width
+      switch transition {
+      case .push:
+        expect(try endX(of: title)) == Sizing.iOS.navigationBarButtonEdgeInsets + 8
+        expect(try endX(of: leading)) == -leading.frame.width - leading.frame.minX
+        expect(try endX(of: trailing)) == (width - trailing.frame.width) / 2
+      case .pop:
+        expect(try endX(of: title)) == width + (width - title.frame.width) / 2
+        expect(try endX(of: leading)) == (width - leading.frame.width) / 2 - leading.frame.minX
+        expect(try endX(of: trailing)) == width + (width - trailing.frame.maxX)
+      case .none:
+        break
+      }
+
+      // then: their frames stay, also when the view lays out again
+      expect([title, leading, trailing].map(\.frame)) == frames
+      view.setNeedsLayout()
+      view.layoutIfNeeded()
+      expect([title, leading, trailing].map(\.frame)) == frames
+
+      // then: the view is removed once the animations end
+      expect(view.superview) != nil
+      expect(view.superview).toEventually(beNil())
+    }
+  }
+
+  func test_animateOut_fade() throws {
+    for transition in [NavigationBar.Transition.push, .pop] {
+      // given: items in a window
+      let (view, window) = makeViewInWindow()
+      defer { window.close() }
+
+      // when: animate them out
+      view.animateOut(transition)
+
+      // then: they fade out, and are transparent before their moves end
+      let (title, leading, trailing) = try parts(of: view)
+      for (part, duration) in [(title, 0.225), (leading, 0.225), (trailing, 0.15)] {
+        let fade = try (part.unsafeLayer.animation(forKey: "opacity") as? CAKeyframeAnimation).unwrap()
+        expect(fade.values as? [Float]) == [1, 1, 0]
+        expect(fade.duration).to(beApproximatelyEqual(to: duration, within: 1e-9))
+        expect(part.unsafeLayer.opacity) == 0
+        expect(fade.duration < PageTransition.slideDuration) == true
+      }
+    }
+  }
+
+  func test_turnAround() throws {
+    // given: items in a window that go away
+    let (view, window) = makeViewInWindow()
+    defer { window.close() }
+    view.animateOut(.push)
+    let (title, leading, trailing) = try parts(of: view)
+    let parts = [title, leading, trailing]
+    let aways = try parts.map { try away(of: $0) }
+
+    // when: animate them in again
+    view.animateIn(.pop)
+
+    // then: they come back from where they were sent, and fade in from the start
+    for (part, away) in zip(parts, aways) {
+      let layer = part.unsafeLayer
+      expect(layer.animation(forKey: "page-transition-away")) == nil
+      let slides = try layer.animationKeys().unwrap().compactMap { layer.animation(forKey: $0) as? CASpringAnimation }
+      expect(slides.map { ($0.fromValue as? CGPoint)?.x }) == [-away, away]
+      expect((layer.animation(forKey: "opacity") as? CAKeyframeAnimation)?.values as? [Float]) == [0, 0, 1]
+    }
+
+    // then: they take taps again
+    #if canImport(AppKit)
+    expect(view.ignoreHitTest) == false
+    #endif
+    #if canImport(UIKit)
+    expect(view.isUserInteractionEnabled) == true
+    #endif
+
+    // then: they are still there once all animations end
+    expect(parts.allSatisfy { $0.unsafeLayer.animationKeys() == nil }).toEventually(beTrue())
+    expect(view.superview) != nil
+  }
+
+  func test_turnAround_afterPop() throws {
+    // given: items in a window that a pop sends away
+    let (view, window) = makeViewInWindow()
+    defer { window.close() }
+    view.animateOut(.pop)
+    let (title, leading, trailing) = try parts(of: view)
+
+    // when: a push brings them back
+    view.animateIn(.push)
+
+    // then: they come back from where the items of any pushed page start
+    let froms = [320 - title.frame.minX, (320 - leading.frame.width) / 2 - leading.frame.minX, 2 * 320 - trailing.frame.maxX - trailing.frame.minX]
+    for (part, from) in zip([title, leading, trailing], froms) {
+      let layer = part.unsafeLayer
+      expect(layer.animation(forKey: "page-transition-away")) == nil
+      let slides = try layer.animationKeys().unwrap().compactMap { layer.animation(forKey: $0) as? CASpringAnimation }
+      expect(slides.count) == 2
+      expect((slides.last?.fromValue as? CGPoint)?.x) == from
+    }
+  }
+
+  func test_turnAround_twice() throws {
+    // given: items in a window that went away and come back
+    let (view, window) = makeViewInWindow()
+    defer { window.close() }
+    view.animateOut(.push)
+    view.animateIn(.pop)
+
+    // when: animate them out again
+    view.animateOut(.push)
+
+    // then: they are removed once the animations end
+    expect(view.superview) != nil
+    expect(view.superview).toEventually(beNil())
+  }
+
+  func test_deallocates() {
+    // given: items with buttons on both sides, laid out
+    weak var weakView: NavigationBarItemsView?
+    autoreleasepool {
+      let view = makeView(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]), backTitle: "Home")
+      for case let part as ComposeView in view.subviews {
+        part.refresh(animated: false)
+      }
+      weakView = view
+    }
+
+    // then: they are freed once nothing else keeps them
+    expect(weakView) == nil
+  }
+
+  #if canImport(AppKit)
+  func test_tap() throws {
+    for isLeaving in [false, true] {
+      // given: items in a window, with a button that is pressed
+      var tapCount = 0
+      let (view, window) = makeViewInWindow(onTap: { tapCount += 1 })
+      defer { window.close() }
+      let (_, _, trailing) = try parts(of: view)
+      (trailing as? ComposeView)?.refresh(animated: false)
+      let button = try allSubviews(of: trailing).compactMap { $0 as? ButtonView }.first.unwrap()
+      button.buttonTest.handlePress(with: .began)
+
+      // when: the items go away before the press ends
+      if isLeaving {
+        view.animateOut(.pop)
+      }
+      button.buttonTest.handlePress(with: .ended)
+
+      // then: the action is called only if the items stay
+      expect(tapCount) == (isLeaving ? 0 : 1)
+    }
+  }
+  #endif
+
   // MARK: - Helpers
 
   private func makeView(_ content: NavigationBarContent, backTitle: String?) -> NavigationBarItemsView {
-    let view = NavigationBarItemsView(content: content, backTitle: backTitle, onBack: {})
+    let view = NavigationBarItemsView(content: content, of: BaseView(), backTitle: backTitle, onBack: {})
     view.frame = CGRect(x: 0, y: 0, width: 320, height: NavigationBar.defaultHeight)
     view.layoutIfNeeded()
     return view
   }
 
+  private func makeViewInWindow(onTap: @escaping () -> Void = {}) -> (view: NavigationBarItemsView, window: RouterTestWindow) {
+    let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    let window = RouterTestWindow(view: container)
+    let view = makeView(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: onTap)]), backTitle: "Home")
+    container.addSubview(view)
+    return (view, window)
+  }
+
+  private func allSubviews(of view: View) -> [View] {
+    [view] + view.subviews.flatMap { allSubviews(of: $0) }
+  }
+
   private func parts(of view: NavigationBarItemsView) throws -> (title: View, leading: View, trailing: View) {
     expect(view.subviews.count) == 3
-    return (view.subviews[0], view.subviews[1], view.subviews[2])
+    return (view.subviews[2], view.subviews[0], view.subviews[1])
   }
 
   /// The alignment of the text in a view.
@@ -200,5 +423,29 @@ class NavigationBarItemsViewTests: XCTestCase {
     (view as? ComposeView)?.refresh(animated: false)
     let text = try views(of: view).compactMap { $0 as? TextLabelView }.first.unwrap().attributedString
     return (text.attribute(.paragraphStyle, at: 0, effectiveRange: nil) as? NSParagraphStyle)?.alignment
+  }
+
+  /// How far a view goes away.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The horizontal offset.
+  private func away(of view: View) throws -> CGFloat {
+    try ((view.unsafeLayer.animation(forKey: "page-transition-away") as? CABasicAnimation)?.toValue as? CGPoint).unwrap().x
+  }
+
+  /// The left edge that a view's move ends at.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The left edge.
+  private func endX(of view: View) throws -> CGFloat {
+    try view.frame.minX + away(of: view)
+  }
+
+  /// The horizontal offset that a view's move starts from.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The offset.
+  private func offset(of view: View) -> CGFloat {
+    ((view.unsafeLayer.animation(forKey: "position") as? CABasicAnimation)?.fromValue as? CGPoint)?.x ?? 0
   }
 }

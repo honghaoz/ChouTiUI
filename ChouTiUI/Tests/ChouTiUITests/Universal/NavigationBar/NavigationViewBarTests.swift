@@ -60,8 +60,9 @@ class NavigationViewBarTests: XCTestCase {
 
     // then: the bar is still over the pages, and shows the page's content
     expect(navigationView.subviews.last) === bar
-    expect(itemsViews(in: bar).count) == 1
+    expect(itemsViews(in: bar).count) == 2
     expect(itemsViews(in: bar).first) !== rootItems
+    expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
 
     // when: the page's content changes
     let pageItems = try itemsViews(in: bar).first.unwrap()
@@ -69,7 +70,7 @@ class NavigationViewBarTests: XCTestCase {
 
     // then: the bar updates
     expect(itemsViews(in: bar).map { $0 === pageItems }) == [true]
-    let trailing = try pageItems.subviews.last.unwrap()
+    let trailing = pageItems.subviews[1]
     expect(trailing.frame.size) == NavigationBarButtonItem.title("Done", action: {}).size
 
     // when: the covered page's content changes
@@ -77,6 +78,71 @@ class NavigationViewBarTests: XCTestCase {
 
     // then: the bar doesn't
     expect(trailing.frame.size) == NavigationBarButtonItem.title("Done", action: {}).size
+  }
+
+  func test_pushAndPop_itemsLeaveFromWhereTheyAre() throws {
+    // given: a navigation view with a bar, and a pushed page with buttons on both sides
+    let bar = NavigationBar(cornerRadius: 0)
+    let navigationView = NavigationView(rootItem: BarPage(title: "Home"), bar: bar)
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    navigationView.push(makePage(title: "Settings"), animated: false, completion: nil)
+    navigationView.layoutIfNeeded()
+
+    for isPush in [true, false] {
+      let items = try itemsViews(in: bar).last.unwrap()
+      let frames = items.subviews.map(\.frame)
+      expect(frames.count) == 3
+
+      // when: push another page, or pop it
+      if isPush {
+        navigationView.push(makePage(title: "Sounds"), animated: true, completion: nil)
+      } else {
+        navigationView.pop(animated: true, completion: nil)
+      }
+      navigationView.layoutIfNeeded()
+
+      // then: the buttons and the title that leave are where they were, and only animations move them
+      expect(items.superview) === bar
+      expect(items.subviews.map(\.frame)) == frames
+      for part in items.subviews {
+        let slide = try ((part.unsafeLayer.animation(forKey: "position") as? CABasicAnimation)?.fromValue as? CGPoint).unwrap()
+        let away = try ((part.unsafeLayer.animation(forKey: "page-transition-away") as? CABasicAnimation)?.toValue as? CGPoint).unwrap()
+        expect(slide.x + away.x) == 0
+        expect(away.x < 0) == isPush
+      }
+      expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
+    }
+  }
+
+  func test_push_beforeLayout() throws {
+    // given: a navigation view with a bar in a window, before its first layout
+    let bar = NavigationBar(cornerRadius: 0)
+    let navigationView = NavigationView(rootItem: BarPage(title: "Home"), bar: bar)
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    let rootItems = try itemsViews(in: bar).first.unwrap()
+
+    // when: push a page
+    navigationView.push(makePage(title: "Settings"), animated: true, completion: nil)
+
+    // then: the bar has its size, and both pages' items have it too
+    let frame = CGRect(x: 0, y: 0, width: 320, height: NavigationBar.defaultHeight)
+    expect(bar.frame) == frame
+    expect(itemsViews(in: bar).map(\.frame)) == [frame, frame]
+
+    // then: the leaving title moves from where it is, beside the back button
+    let title = rootItems.subviews[2]
+    expect(abs(title.frame.midX - 160) <= 1) == true
+    let away = try ((title.unsafeLayer.animation(forKey: "page-transition-away") as? CABasicAnimation)?.toValue as? CGPoint).unwrap().x
+    expect(title.frame.minX + away) == Sizing.iOS.navigationBarButtonEdgeInsets + 8
+
+    // then: the new title slides in from the right edge
+    let newTitle = try itemsViews(in: bar).first.unwrap().subviews[2]
+    let slide = try ((newTitle.unsafeLayer.animation(forKey: "position") as? CABasicAnimation)?.fromValue as? CGPoint).unwrap().x
+    expect(newTitle.frame.minX + slide) == 320
   }
 
   func test_previousPageTitleChanges() throws {
@@ -88,7 +154,7 @@ class NavigationViewBarTests: XCTestCase {
     let page = BarPage(title: "Settings")
     navigationView.push(page, animated: false, completion: nil)
     navigationView.layoutIfNeeded()
-    let leading = try itemsViews(in: bar).first.unwrap().subviews[1]
+    let leading = try itemsViews(in: bar).first.unwrap().subviews[0]
     expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size
 
     // when: the previous page's title changes
@@ -127,14 +193,14 @@ class NavigationViewBarTests: XCTestCase {
     root.navigationBarContent.value.title = "Inbox"
 
     // then: the back button still shows the page in between
-    expect(try itemsViews(in: bar).first.unwrap().subviews[1].frame.size) == NavigationBarButtonItem.back("Settings", action: {}).size
+    expect(try itemsViews(in: bar).first.unwrap().subviews[0].frame.size) == NavigationBarButtonItem.back("Settings", action: {}).size
 
     // when: pop to the page in between, and the title of the first page changes again
     navigationView.pop(animated: false, completion: nil)
     root.navigationBarContent.value.title = "Favorites"
 
     // then: the back button shows it
-    expect(try itemsViews(in: bar).first.unwrap().subviews[1].frame.size) == NavigationBarButtonItem.back("Favorites", action: {}).size
+    expect(try itemsViews(in: bar).first.unwrap().subviews[0].frame.size) == NavigationBarButtonItem.back("Favorites", action: {}).size
   }
 
   func test_contentChangesInViewWillAppear() throws {
@@ -145,6 +211,7 @@ class NavigationViewBarTests: XCTestCase {
     let window = RouterTestWindow(view: navigationView)
     defer { window.close() }
     navigationView.updateViewAppearance(to: .viewDidAppear)
+    navigationView.layoutIfNeeded()
     let page = BarPage(title: "Settings")
     let observation = page.viewAppearance.observe { [weak page] in
       if $0 == .viewWillAppear {
@@ -156,12 +223,18 @@ class NavigationViewBarTests: XCTestCase {
     // when: push the page
     navigationView.push(page, animated: true, completion: nil)
 
-    // then: the bar shows the new content
-    let items = try itemsViews(in: bar).last.unwrap()
-    expect(items.subviews[2].isHidden) == false
+    // then: the bar shows the new content, and still animates to it
+    expect(itemsViews(in: bar).count) == 2
+    let items = try itemsViews(in: bar).first.unwrap()
+    expect(items.subviews[1].isHidden) == false
+    for part in [items.subviews[1], items.subviews[2]] {
+      let slide = try (part.unsafeLayer.animation(forKey: "position") as? CASpringAnimation).unwrap()
+      expect(try (slide.fromValue as? CGPoint).unwrap().x > 0) == true
+      expect((part.unsafeLayer.animation(forKey: "opacity") as? CAKeyframeAnimation)?.values as? [Float]) == [0, 0, 1]
+    }
   }
 
-  func test_turnAround() {
+  func test_turnAround() throws {
     // given: a navigation view with a bar that is popping a page
     let bar = NavigationBar(cornerRadius: 0)
     let navigationView = NavigationView(rootItem: BarPage(title: "Home"), bar: bar)
@@ -170,13 +243,34 @@ class NavigationViewBarTests: XCTestCase {
     defer { window.close() }
     let page = BarPage(title: "Settings")
     navigationView.push(page, animated: false, completion: nil)
+    let pageItems = try itemsViews(in: bar).first.unwrap()
     navigationView.pop(animated: true, completion: nil)
+    let rootItems = try itemsViews(in: bar).first.unwrap()
+    expect(itemsViews(in: bar).last) === pageItems
 
     // when: push it again
+    page.navigationBarContent.value.trailingItems = [.title("Done", action: {})]
     navigationView.push(page, animated: true, completion: nil)
+
+    // then: the page's items come back with its new content, under the ones that leave
+    expect(itemsViews(in: bar).count) == 2
+    expect(itemsViews(in: bar).first) === pageItems
+    expect(itemsViews(in: bar).last) === rootItems
+    expect(pageItems.subviews[1].frame.size) == NavigationBarButtonItem.title("Done", action: {}).size
 
     // then: the bar is still over the pages
     expect(navigationView.subviews.last) === bar
+
+    // when: pop it again
+    navigationView.pop(animated: true, completion: nil)
+
+    // then: the first page's items come back
+    expect(itemsViews(in: bar).first) === rootItems
+    expect(itemsViews(in: bar).last) === pageItems
+
+    // then: only they are left once the animations end
+    expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
+    expect(itemsViews(in: bar).first) === rootItems
   }
 
   func test_plainPages() throws {
@@ -187,7 +281,7 @@ class NavigationViewBarTests: XCTestCase {
 
     // then: the first page has no back button
     navigationView.layoutIfNeeded()
-    expect(try itemsViews(in: bar).first.unwrap().subviews[1].isHidden) == true
+    expect(try itemsViews(in: bar).first.unwrap().subviews[0].isHidden) == true
 
     // when: push a page
     navigationView.push(PlainPage(), animated: false, completion: nil)
@@ -195,7 +289,7 @@ class NavigationViewBarTests: XCTestCase {
 
     // then: the bar has one view for it, with a back button
     expect(itemsViews(in: bar).count) == 1
-    let leading = try itemsViews(in: bar).first.unwrap().subviews[1]
+    let leading = try itemsViews(in: bar).first.unwrap().subviews[0]
     expect(leading.isHidden) == false
     expect(leading.frame.size) == NavigationBarButtonItem.back("Back", action: {}).size
   }
@@ -321,6 +415,16 @@ class NavigationViewBarTests: XCTestCase {
   }
 
   // MARK: - Helpers
+
+  /// Makes a page with a button on the right side of the bar.
+  ///
+  /// - Parameter title: The title.
+  /// - Returns: The page.
+  private func makePage(title: String) -> BarPage {
+    let page = BarPage(title: title)
+    page.navigationBarContent.value.trailingItems = [.title("Done", action: {})]
+    return page
+  }
 
   private func itemsViews(in bar: NavigationBar) -> [NavigationBarItemsView] {
     bar.subviews.compactMap { $0 as? NavigationBarItemsView }
