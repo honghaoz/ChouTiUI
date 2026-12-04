@@ -41,7 +41,8 @@ import ChouTi
 /// A router that shows pages in a hosting view: it presents and dismisses views, and pushes and pops navigation pages.
 ///
 /// A router starts with a root view or a navigation page. It makes the container views it needs with a
-/// `RouterViewFactory`, and tells the pages when they appear and disappear.
+/// `RouterViewFactory`, `DefaultRouterViewFactory` unless it's given another one, and tells the pages when they appear
+/// and disappear.
 ///
 /// Example:
 /// ```swift
@@ -60,7 +61,7 @@ import ChouTi
 ///   }
 /// }
 ///
-/// let router = Router(hostingView: viewController.view, viewFactory: MyRouterViewFactory())
+/// let router = Router(hostingView: viewController.view)
 /// router.start(navigationView: HomePage(router: router))
 /// ```
 @MainActor
@@ -189,13 +190,14 @@ open class Router {
   ///
   /// - Parameters:
   ///   - hostingView: The hosting or container view the router manages. Strongly retained by the router.
-  ///   - viewFactory: The factory that makes the presenting and navigation views. Child routers use it too.
+  ///   - viewFactory: The factory that makes the presenting and navigation views. Child routers use it too. The default
+  ///     one makes a `PresentingView`, and a `NavigationView` with a `NavigationBar`.
   ///   - appearanceSource: The source of the hosting view's appearance events. When it's `nil`, the router uses the
   ///     hosting view's view controller on iOS, which should conform to `RouterAppearanceSource`, and follows whether the
   ///     hosting view is in a window on macOS. The router keeps only the source's publisher, not the source, so keep the
   ///     source alive as long as the router.
   public init(hostingView: View,
-              viewFactory: RouterViewFactory,
+              viewFactory: RouterViewFactory = DefaultRouterViewFactory(),
               appearanceSource: RouterAppearanceSource? = nil)
   {
     self.routerState = .uninitialized

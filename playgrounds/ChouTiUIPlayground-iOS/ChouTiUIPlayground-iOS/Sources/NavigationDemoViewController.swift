@@ -51,7 +51,7 @@ class NavigationDemoViewController: UIViewController, RouterAppearanceSource {
     view.backgroundColor = .black
     view.addSubview(hostingView)
 
-    let router = Router(hostingView: hostingView, viewFactory: DemoViewFactory(), appearanceSource: self)
+    let router = Router(hostingView: hostingView, appearanceSource: self)
     router.start(navigationView: DemoPage(title: "Root", color: .systemTeal, router: router))
     self.router = router
   }
@@ -81,17 +81,6 @@ class NavigationDemoViewController: UIViewController, RouterAppearanceSource {
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     appearanceSubject.send(.viewDidDisappear)
-  }
-}
-
-private struct DemoViewFactory: RouterViewFactory {
-
-  func makePresentingView(rootItem: RouterViewItemType) -> PresentingViewType {
-    PresentingView(rootItem: rootItem)
-  }
-
-  func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationViewType {
-    NavigationView(rootItem: rootItem, bar: NavigationBar())
   }
 }
 
