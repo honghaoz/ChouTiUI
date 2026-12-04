@@ -109,15 +109,34 @@ final class ViewSlides {
     return true
   }
 
+  /// Moves the view along with another view that slides. The move isn't a slide, so it has no end.
+  ///
+  /// - Parameters:
+  ///   - frame: The frame to move to.
+  ///   - animated: Whether to animate the move. A move without animation also stops the earlier ones.
+  func moveAlong(to frame: CGRect, animated: Bool) {
+    count += 1
+    let isAnimated = move("\(Constants.slideKey)-\(count)", to: frame, animated: animated)
+    if !isAnimated {
+      removeAnimations()
+    }
+  }
+
   /// Ends all slides in the order that they began, and removes their animations, so the view is where it belongs.
   func endAll() {
     let slides = slides
     self.slides = []
-    for (slide, _) in slides {
-      view.unsafeLayer.removeAnimation(forKey: slide)
-    }
+    removeAnimations()
     for (_, end) in slides {
       end()
+    }
+  }
+
+  /// Removes the animations of all slides and moves.
+  private func removeAnimations() {
+    let layer = view.unsafeLayer
+    for key in layer.animationKeys() ?? [] where key.hasPrefix(Constants.slideKey) {
+      layer.removeAnimation(forKey: key)
     }
   }
 

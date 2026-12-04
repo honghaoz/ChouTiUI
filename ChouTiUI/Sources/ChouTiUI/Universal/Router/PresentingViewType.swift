@@ -56,7 +56,8 @@ public protocol PresentingViewType: View, RouterViewItemType {
   ///
   /// It can be called during a presentation, and from an item's appearance event. The presentation of an item completes
   /// before its dismissal does, unless both begin in the same instant, or an event of that presentation dismisses the item
-  /// without animation. A router's calls are never in the same instant.
+  /// without animation. A router's calls are never in the same instant, and a call without animation from an event in the
+  /// same instant isn't supported.
   ///
   /// - Parameters:
   ///   - animated: Whether to animate the dismissal.

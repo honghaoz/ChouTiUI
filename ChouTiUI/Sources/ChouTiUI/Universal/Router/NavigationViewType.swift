@@ -39,6 +39,9 @@ public protocol NavigationViewType: View, RouterViewItemType {
 
   /// Pushes a page onto the stack.
   ///
+  /// It can be called during other pushes and pops, also with the page that is being popped. A call without animation from
+  /// a page's appearance event in the same instant isn't supported. A router's calls are never in the same instant.
+  ///
   /// - Parameters:
   ///   - item: The page to push.
   ///   - animated: Whether to animate the push.

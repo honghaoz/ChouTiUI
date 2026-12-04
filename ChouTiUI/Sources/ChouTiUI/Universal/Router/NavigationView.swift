@@ -1,0 +1,211 @@
+//
+//  NavigationView.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/3/26.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+#if canImport(AppKit)
+import AppKit
+#endif
+#if canImport(UIKit)
+import UIKit
+#endif
+
+import ChouTi
+
+/// A navigation view that slides a pushed page in from the right, and slides it out to pop it.
+///
+/// Pushes and pops can overlap, and a page turns around in place when it is popped while it still slides in, or pushed
+/// again while it still slides out.
+///
+/// Only the pages that can be seen are in the view. A covered page leaves the view once the page over it is in place.
+public final class NavigationView: BaseView, NavigationViewType {
+
+  /// The pages in the stack and the popped pages that still slide out, from the bottom to the top.
+  private var pages: [ContainerPage] = []
+
+  /// The pages in the stack, from the bottom to the top.
+  private var stackPages: [ContainerPage] { pages.filter { !$0.isLeaving } }
+
+  private var appearanceCoordinator: RouterViewItemAppearanceCoordinator! // swiftlint:disable:this implicitly_unwrapped_optional
+
+  // MARK: - Init
+
+  /// Initialize a navigation view.
+  ///
+  /// - Parameter rootItem: The first page, which can't be popped.
+  public init(rootItem: NavigationViewItemType) {
+    super.init(frame: .zero)
+
+    clipsToBounds = true
+    pages = [ContainerPage(item: rootItem, cornerRadius: 0)]
+    appearanceCoordinator = RouterViewItemAppearanceCoordinator(container: self, item: rootItem)
+    updateHierarchy()
+  }
+
+  @available(*, unavailable)
+  public required init?(coder: NSCoder) {
+    fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
+  }
+
+  // MARK: - NavigationViewType
+
+  public func push(_ item: NavigationViewItemType, animated: Bool = true, completion: BlockVoid?) {
+    assertOnMainThread()
+    guard !stackPages.contains(where: { $0.item.view === item.view }) else {
+      ChouTi.assertFailure("the page is already in the stack")
+      completion?()
+      return
+    }
+
+    let coveredPage = topPage
+    let page: ContainerPage
+    if let index = pages.firstIndex(where: { $0.item.view === item.view }) {
+      // it still slides out, so it turns around in place
+      page = pages.remove(at: index)
+      page.item = item
+      page.isLeaving = false
+    } else {
+      page = ContainerPage(item: item, cornerRadius: 0)
+      page.hostView.frame = bounds.translate(dx: bounds.width)
+    }
+    pages.append(page)
+    if subviews.last !== page.hostView {
+      addSubview(page.hostView)
+    }
+    transition(page, over: coveredPage, from: coveredPage.item, to: item, animated: animated, completion: completion)
+  }
+
+  public func pop(animated: Bool = true, completion: BlockVoid?) {
+    assertOnMainThread()
+    guard stackPages.count > 1 else {
+      completion?()
+      return
+    }
+
+    let page = topPage
+    page.isLeaving = true
+    transition(page, over: topPage, from: page.item, to: topPage.item, animated: animated, completion: completion)
+  }
+
+  // MARK: - Transition
+
+  /// The top page of the stack, which always has the first page.
+  private var topPage: ContainerPage { stackPages[stackPages.count - 1] }
+
+  /// Slides a page, and the page below it, to where they belong now.
+  ///
+  /// - Parameters:
+  ///   - page: The page to slide.
+  ///   - pageBelow: The page below it.
+  ///   - leavingItem: The item that the transition hides.
+  ///   - arrivingItem: The item that the transition shows.
+  ///   - animated: Whether to animate the slides.
+  ///   - completion: The block to call once the slides end.
+  private func transition(_ page: ContainerPage,
+                          over pageBelow: ContainerPage,
+                          from leavingItem: RouterViewItemType,
+                          to arrivingItem: RouterViewItemType,
+                          animated: Bool,
+                          completion: BlockVoid?)
+  {
+    let slide = page.slides.begin(end: { [weak self, appearanceCoordinator] in
+      self?.updateHierarchy()
+      appearanceCoordinator?.end(from: leavingItem, to: arrivingItem)
+      completion?()
+    })
+    updateHierarchy()
+
+    let isAnimated = page.slides.move(slide, to: frame(of: page), animated: animated)
+    pageBelow.slides.moveAlong(to: frame(of: pageBelow), animated: animated)
+
+    // the pages have their sizes before their observers run
+    layoutIfNeeded()
+
+    // the pages are where they belong by now, since an observer can begin another transition
+    appearanceCoordinator.begin(from: leavingItem, to: arrivingItem)
+    if !isAnimated {
+      page.slides.endAll()
+    }
+  }
+
+  // MARK: - Hierarchy
+
+  /// Adds the pages that can be seen, and removes the others.
+  private func updateHierarchy() {
+    for page in pages where page.isLeaving && !page.slides.isSliding {
+      page.hostView.removePageView()
+      page.hostView.removeFromSuperview()
+    }
+    pages.removeAll { $0.isLeaving && !$0.slides.isSliding }
+
+    // from the top down, a page in the stack covers the pages below it once it's in place
+    var visibleViews: [View] = []
+    var isCovered = false
+    for page in pages.reversed() where page.isLeaving || !isCovered {
+      visibleViews.insert(page.hostView, at: 0)
+      isCovered = isCovered || (!page.isLeaving && !page.slides.isSliding)
+    }
+    // a page that comes back slides in from under the page over it
+    updateSubviews(of: pages.map(\.hostView), visible: visibleViews, willAdd: { $0.frame = coveredFrame })
+  }
+
+  // MARK: - Layout
+
+  override public func layoutSubviews() {
+    super.layoutSubviews()
+
+    for page in pages where page.hostView.superview === self {
+      page.hostView.frame = frame(of: page)
+    }
+  }
+
+  /// The frame that a page is in, or slides to.
+  ///
+  /// A page that slides in fills the view, so it slides relative to the view's left edge. A page that slides out keeps
+  /// its width beyond the view, so it slides relative to the view's right edge.
+  ///
+  /// - Parameter page: The page.
+  /// - Returns: The frame.
+  private func frame(of page: ContainerPage) -> CGRect {
+    if page.isLeaving {
+      return CGRect(x: bounds.maxX + Constants.overshoot, y: bounds.minY, width: page.hostView.frame.width, height: bounds.height)
+    }
+    return page === topPage ? bounds : coveredFrame
+  }
+
+  /// The frame of a page that is under another one.
+  private var coveredFrame: CGRect { bounds.translate(dx: -bounds.width / 3) }
+
+  // MARK: - Constants
+
+  private enum Constants {
+
+    /// How far beyond the view's right edge a popped page goes, so that its shadow can't be seen.
+    static let overshoot: CGFloat = 16
+  }
+}

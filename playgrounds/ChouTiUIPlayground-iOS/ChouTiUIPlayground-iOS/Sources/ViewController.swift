@@ -68,6 +68,7 @@ class ViewController: UIViewController {
     }
 
     addPresentingViewButton()
+    addNavigationViewButton()
     addLayerWithShape()
     testBorderMetalLayer()
 
@@ -91,6 +92,23 @@ class ViewController: UIViewController {
 
   @objc private func showPresentingView() {
     present(PresentingViewController(), animated: true)
+  }
+
+  private func addNavigationViewButton() {
+    let button = UIButton(type: .system)
+    button.setTitle("Navigation View", for: .normal)
+    button.addTarget(self, action: #selector(showNavigationView), for: .touchUpInside)
+    button.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(button)
+
+    NSLayoutConstraint.activate([
+      button.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      button.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -56),
+    ])
+  }
+
+  @objc private func showNavigationView() {
+    present(NavigationDemoViewController(), animated: true)
   }
 
   private func addLayerWithShape() {

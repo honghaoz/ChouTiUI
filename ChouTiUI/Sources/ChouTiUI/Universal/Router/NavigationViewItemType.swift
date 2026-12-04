@@ -33,10 +33,9 @@ import ChouTi
 /// A page that a navigation view can push.
 public protocol NavigationViewItemType: RouterViewItemType {
 
-  /// The id that tells this page apart from the other pages in a navigation view.
+  /// The id of the page.
   ///
-  /// A navigation view matches pages by id when pushes and pops overlap. For example, pushing a page again while it
-  /// still animates out takes it back only if it keeps its id.
+  /// `NavigationView` doesn't use it, it tells pages apart by their views. A container view of an app can use it.
   ///
   /// The default value is a unique MachTimeId string, stored on the item's view.
   var navigationId: String { get }

@@ -51,10 +51,10 @@ public final class PresentingView: BaseView, PresentingViewType {
   private let cornerRadius: CGFloat
 
   /// The presented pages and the dismissed pages that still slide down, from the bottom to the top.
-  private var pages: [PresentedPage] = []
+  private var pages: [ContainerPage] = []
 
   /// The presented pages, from the bottom to the top.
-  private var presentedPages: [PresentedPage] { pages.filter { !$0.isLeaving } }
+  private var presentedPages: [ContainerPage] { pages.filter { !$0.isLeaving } }
 
   private var appearanceCoordinator: RouterViewItemAppearanceCoordinator! // swiftlint:disable:this implicitly_unwrapped_optional
 
@@ -102,14 +102,14 @@ public final class PresentingView: BaseView, PresentingViewType {
     }
 
     let oldTopItem = topItem
-    let page: PresentedPage
+    let page: ContainerPage
     if let index = pages.firstIndex(where: { $0.item.view === item.view }) {
       // it still slides down, so it turns around in place
       page = pages.remove(at: index)
       page.item = item
       page.isLeaving = false
     } else {
-      page = PresentedPage(item: item, cornerRadius: cornerRadius)
+      page = ContainerPage(item: item, cornerRadius: cornerRadius)
       page.hostView.frame = bounds.translate(dy: bounds.height)
     }
     pages.append(page)
@@ -142,7 +142,7 @@ public final class PresentingView: BaseView, PresentingViewType {
   ///   - arrivingItem: The item that the transition shows.
   ///   - animated: Whether to animate the slide.
   ///   - completion: The block to call once the slide ends.
-  private func transition(_ page: PresentedPage,
+  private func transition(_ page: ContainerPage,
                           from leavingItem: RouterViewItemType,
                           to arrivingItem: RouterViewItemType,
                           animated: Bool,
@@ -188,28 +188,7 @@ public final class PresentingView: BaseView, PresentingViewType {
       visibleViews.insert(rootItem.view, at: 0)
     }
 
-    for view in [rootItem.view] + pages.map(\.hostView) where view.superview === self && !visibleViews.contains(view) {
-      view.removeFromSuperview()
-    }
-
-    // from the bottom up, a view that comes back goes right above the one below it
-    var viewBelow: View?
-    for view in visibleViews {
-      if view.superview !== self {
-        view.frame = bounds
-        #if canImport(AppKit)
-        addSubview(view, positioned: viewBelow == nil ? .below : .above, relativeTo: viewBelow)
-        #endif
-        #if canImport(UIKit)
-        if let viewBelow {
-          insertSubview(view, aboveSubview: viewBelow)
-        } else {
-          insertSubview(view, at: 0)
-        }
-        #endif
-      }
-      viewBelow = view
-    }
+    updateSubviews(of: [rootItem.view] + pages.map(\.hostView), visible: visibleViews, willAdd: { $0.frame = bounds })
   }
 
   // MARK: - Layout
@@ -232,7 +211,7 @@ public final class PresentingView: BaseView, PresentingViewType {
   ///
   /// - Parameter page: The page.
   /// - Returns: The frame.
-  private func frame(of page: PresentedPage) -> CGRect {
+  private func frame(of page: ContainerPage) -> CGRect {
     guard page.isLeaving else {
       return bounds
     }
@@ -245,95 +224,5 @@ public final class PresentingView: BaseView, PresentingViewType {
 
     /// How far below the view's bottom edge a dismissed page goes, so that its shadow can't be seen.
     static let overshoot: CGFloat = 16
-  }
-}
-
-// MARK: - Presented Page
-
-/// A page that a presenting view presents.
-@MainActor
-private final class PresentedPage {
-
-  var item: RouterViewItemType
-
-  /// The view that slides, which has the item's view in it.
-  let hostView: PresentedPageHostView
-
-  /// The slides of the host view.
-  let slides: ViewSlides
-
-  /// Whether the page was dismissed, and still slides down.
-  var isLeaving: Bool = false
-
-  init(item: RouterViewItemType, cornerRadius: CGFloat) {
-    self.item = item
-    let hostView = PresentedPageHostView(pageView: item.view, cornerRadius: cornerRadius)
-    self.hostView = hostView
-    self.slides = ViewSlides(view: hostView)
-  }
-}
-
-// MARK: - Presented Page Host View
-
-/// A view that shows a page with rounded corners and a shadow.
-private final class PresentedPageHostView: BaseView {
-
-  private let pageView: View
-  private let cornerRadius: CGFloat
-
-  /// Clips the page to the rounded corners, so that the shadow of this view isn't clipped.
-  private let clipView = BaseView()
-
-  init(pageView: View, cornerRadius: CGFloat) {
-    self.pageView = pageView
-    self.cornerRadius = cornerRadius
-
-    super.init(frame: .zero)
-
-    let layer = unsafeLayer
-    layer.shadowColor = Color.black.cgColor
-    layer.shadowOpacity = Constants.shadowOpacity
-    layer.shadowRadius = Constants.shadowRadius
-    layer.shadowOffset = .zero
-
-    clipView.unsafeLayer.cornerRadius = cornerRadius
-    clipView.unsafeLayer.cornerCurve = .continuous
-    clipView.unsafeLayer.masksToBounds = true
-    addSubview(clipView)
-    clipView.addSubview(pageView)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) {
-    fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
-  }
-
-  override func layoutSubviews() {
-    super.layoutSubviews()
-
-    clipView.frame = bounds
-    if pageView.superview === clipView {
-      pageView.frame = clipView.bounds
-    }
-    unsafeLayer.shadowPath = CGPath(roundedRect: bounds, cornerWidth: shadowCornerRadius, cornerHeight: shadowCornerRadius, transform: nil)
-  }
-
-  /// The corner radius of the shadow, which can't be more than half of a side.
-  private var shadowCornerRadius: CGFloat {
-    max(0, min(cornerRadius, bounds.width / 2, bounds.height / 2))
-  }
-
-  /// Lets the page's view go, so that another view can have it.
-  func removePageView() {
-    if pageView.superview === clipView {
-      pageView.removeFromSuperview()
-    }
-  }
-
-  // MARK: - Constants
-
-  private enum Constants {
-    static let shadowOpacity: Float = 0.3
-    static let shadowRadius: CGFloat = 8
   }
 }
