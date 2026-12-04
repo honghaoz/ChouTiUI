@@ -142,6 +142,8 @@ public final class NavigationView: BaseView, NavigationViewType {
 
     let isAnimated = page.slides.move(slide, to: frame(of: page), animated: animated)
     pageBelow.slides.moveAlong(to: frame(of: pageBelow), animated: animated)
+    // a popped page ends right at the view's edge, where its shadow must not be seen anymore
+    page.hostView.setShadowVisible(!page.isLeaving, animated: isAnimated)
 
     // the pages have their sizes before their observers run
     layoutIfNeeded()
@@ -193,19 +195,11 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// - Returns: The frame.
   private func frame(of page: ContainerPage) -> CGRect {
     if page.isLeaving {
-      return CGRect(x: bounds.maxX + Constants.overshoot, y: bounds.minY, width: page.hostView.frame.width, height: bounds.height)
+      return CGRect(x: bounds.maxX, y: bounds.minY, width: page.hostView.frame.width, height: bounds.height)
     }
     return page === topPage ? bounds : coveredFrame
   }
 
   /// The frame of a page that is under another one.
   private var coveredFrame: CGRect { bounds.translate(dx: -bounds.width / 3) }
-
-  // MARK: - Constants
-
-  private enum Constants {
-
-    /// How far beyond the view's right edge a popped page goes, so that its shadow can't be seen.
-    static let overshoot: CGFloat = 16
-  }
 }

@@ -89,6 +89,36 @@ class PageHostViewTests: XCTestCase {
     expect(pageView.frame) == CGRect(x: 1, y: 2, width: 3, height: 4)
   }
 
+  func test_setShadowVisible() throws {
+    // given: a host view
+    let hostView = PageHostView(pageView: BaseView(), cornerRadius: 0)
+    let layer = hostView.unsafeLayer
+
+    // when: show the shadow, which is visible already
+    hostView.setShadowVisible(true, animated: true)
+
+    // then: nothing changes
+    expect(layer.shadowOpacity) == 0.3
+    expect(layer.animation(forKey: "shadowOpacity")) == nil
+
+    // when: hide the shadow with animation
+    hostView.setShadowVisible(false, animated: true)
+
+    // then: it fades out for as long as a slide
+    expect(layer.shadowOpacity) == 0
+    let animation = try (layer.animation(forKey: "shadowOpacity") as? CABasicAnimation).unwrap()
+    expect(animation.fromValue as? Float) == 0.3
+    expect(animation.toValue as? Float) == 0
+    expect(animation.duration) == ViewSlides.duration
+
+    // when: show the shadow without animation
+    hostView.setShadowVisible(true, animated: false)
+
+    // then: it's visible at once
+    expect(layer.shadowOpacity) == 0.3
+    expect(layer.animation(forKey: "shadowOpacity")) == nil
+  }
+
   func test_removePageView() {
     // given: a host view
     let pageView = BaseView()

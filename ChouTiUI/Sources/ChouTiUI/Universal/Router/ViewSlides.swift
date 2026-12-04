@@ -44,6 +44,9 @@ import ChouTi
 @MainActor
 final class ViewSlides {
 
+  /// The duration of the slides, which run until the spring settles so that they don't jump at the end.
+  nonisolated static let duration: TimeInterval = Constants.spring.settlingDuration()
+
   /// A slide, which is the key of its animation.
   typealias Slide = String
 
@@ -159,7 +162,6 @@ final class ViewSlides {
     /// The spring of the slides.
     static let spring = SpringDescriptor(mass: 3, stiffness: 1000, damping: 500)
 
-    /// The timing of the slides, which run until the spring settles so that they don't jump at the end.
-    static let timing = AnimationTiming(timing: .spring(spring, duration: spring.settlingDuration()))
+    static let timing = AnimationTiming(timing: .spring(spring, duration: ViewSlides.duration))
   }
 }
