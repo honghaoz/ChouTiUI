@@ -57,15 +57,18 @@ enum NavigationBarStyle {
   }()
 
   /// How far the titles of buttons are moved up from the center, so they are where the legacy bar draws them.
-  static let buttonTitleOffset: CGFloat = {
+  ///
+  /// - Parameter scale: The scale of the display.
+  /// - Returns: The offset.
+  static func buttonTitleOffset(at scale: DisplayScale) -> CGFloat {
     #if os(iOS)
-    return .pixel
+    return scale.pixel
     #elseif os(macOS)
-    return -.pixel
+    return -scale.pixel
     #else
     return 0
     #endif
-  }()
+  }
 
   /// The shadow under the titles, which makes them look engraved.
   ///

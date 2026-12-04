@@ -73,14 +73,7 @@ public extension Screen {
   /// - on 2x devices -> The size of half point is 0.5
   /// - on 3x devices -> The size of half point is 0.66666
   var halfPoint: CGFloat {
-    switch scale {
-    case 3:
-      return pixelSize * 2
-    case 2:
-      return pixelSize
-    default:
-      return pixelSize
-    }
+    DisplayScale(scale).halfPoint
   }
 
   /// Check if the screen is 3x scale.

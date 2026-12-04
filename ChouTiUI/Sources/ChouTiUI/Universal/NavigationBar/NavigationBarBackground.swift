@@ -47,18 +47,20 @@ enum NavigationBarBackground {
   /// - Parameters:
   ///   - cornerRadius: The radius of the top corners that the highlight along the top edge follows.
   ///   - hasShadow: Whether the bar has a shadow below it.
+  ///   - scale: The scale of the display.
   /// - Returns: The content.
   @ComposeContentBuilder
-  static func make(cornerRadius: CGFloat, hasShadow: Bool) -> ComposeContent {
+  static func make(cornerRadius: CGFloat, hasShadow: Bool, scale: DisplayScale) -> ComposeContent {
     ZStack {
       if hasShadow {
+        let shadowRadius = Constants.shadowRadius(at: scale)
         DropShadowNode(
           color: .blackBlue,
           opacity: Constants.shadowOpacity,
-          radius: Constants.shadowRadius,
-          offset: CGSize(width: 0, height: Constants.shadowOffset),
+          radius: shadowRadius,
+          offset: CGSize(width: 0, height: Constants.shadowOffset(at: scale)),
           // wider than the bar, so the shadow doesn't fade at the sides
-          path: { CGPath(rect: CGRect(origin: .zero, size: $0).insetBy(dx: -Constants.shadowRadius - 2, dy: 0), transform: nil) }
+          path: { CGPath(rect: CGRect(origin: .zero, size: $0).insetBy(dx: -shadowRadius - 2, dy: 0), transform: nil) }
         )
       }
 
@@ -86,7 +88,7 @@ enum NavigationBarBackground {
       }
 
       ColorNode(Constants.lineColor)
-        .frame(width: .flexible, height: .fixed(.halfPoint))
+        .frame(width: .flexible, height: .fixed(scale.halfPoint))
         .frame(width: .flexible, height: .flexible, alignment: .bottom)
     }
   }
@@ -105,12 +107,22 @@ enum NavigationBarBackground {
 
     #if canImport(UIKit)
     static let shadowOpacity: CGFloat = 0.333
-    static let shadowRadius: CGFloat = 1 + .pixel
-    static let shadowOffset: CGFloat = .pixel
+    static func shadowRadius(at scale: DisplayScale) -> CGFloat {
+      1 + scale.pixel
+    }
+
+    static func shadowOffset(at scale: DisplayScale) -> CGFloat {
+      scale.pixel
+    }
     #else
     static let shadowOpacity: CGFloat = 0.25
-    static let shadowRadius: CGFloat = 1
-    static let shadowOffset: CGFloat = 1 + .halfPoint
+    static func shadowRadius(at scale: DisplayScale) -> CGFloat {
+      1
+    }
+
+    static func shadowOffset(at scale: DisplayScale) -> CGFloat {
+      1 + scale.halfPoint
+    }
     #endif
   }
 }

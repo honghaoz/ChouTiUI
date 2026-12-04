@@ -37,12 +37,15 @@ import ChouTi
 /// It is only for the size of a button, which is always wide enough for the arrow and the corners.
 struct NavigationBackButtonShape: Shape {
 
+  /// The scale of the display.
+  let scale: DisplayScale
+
   // MARK: - Shape
 
   func path(in rect: CGRect) -> CGPath {
     let cornerRadius = Constants.cornerRadius
     let arrowCornerRadius = cornerRadius + Constants.arrowCornerRadiusIncrease
-    let arrowWidth = (rect.height * Constants.arrowWidthRatio).round(nearest: .pixel)
+    let arrowWidth = (rect.height * Constants.arrowWidthRatio).round(nearest: scale.pixel)
     ChouTi.assert(rect.width > arrowWidth + cornerRadius + arrowCornerRadius && rect.height >= arrowCornerRadius * 2, "too small for a back button")
     let body = CGRect(x: rect.minX + arrowWidth, y: rect.minY, width: rect.width - arrowWidth, height: rect.height)
 

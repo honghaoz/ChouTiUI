@@ -75,8 +75,9 @@ public struct NavigationBarButtonItem {
   /// The name of the button for VoiceOver.
   let accessibilityLabel: String?
 
-  /// The size of the button.
-  let size: CGSize
+  /// The width of the title before it's rounded to whole pixels, or 0 for custom content. It's measured only once,
+  /// since a layout needs it often.
+  let titleWidth: CGFloat
 
   /// Initialize a button.
   ///
@@ -92,7 +93,12 @@ public struct NavigationBarButtonItem {
     self.action = action
     self.isBack = isBack
     self.accessibilityLabel = accessibilityLabel
-    size = Self.size(of: content, isBack: isBack)
+    switch content {
+    case .title(let title):
+      titleWidth = Self.width(of: title)
+    case .custom:
+      titleWidth = 0
+    }
   }
 
   /// Makes a button with a text.
