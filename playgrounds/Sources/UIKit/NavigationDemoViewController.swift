@@ -31,8 +31,6 @@
 import Combine
 import UIKit
 
-import ChouTi
-
 import ChouTiUI
 
 /// A view controller that pushes and pops pages with a `Router` on a `NavigationView`.
@@ -52,7 +50,7 @@ class NavigationDemoViewController: UIViewController, RouterAppearanceSource {
     view.addSubview(hostingView)
 
     let router = Router(hostingView: hostingView, appearanceSource: self)
-    router.start(navigationView: DemoPage(title: "Root", color: .systemTeal, router: router))
+    router.start(navigationView: NavigationDemoPage(title: "Root", color: .systemTeal, router: router))
     self.router = router
   }
 
@@ -81,72 +79,5 @@ class NavigationDemoViewController: UIViewController, RouterAppearanceSource {
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     appearanceSubject.send(.viewDidDisappear)
-  }
-}
-
-private final class DemoPage: BaseView, NavigationBarItemType {
-
-  private(set) lazy var navigationBarContent = Binding<NavigationBarContent>(wrappedValue: NavigationBarContent(
-    title: title,
-    trailingItems: [.title("Push", action: { [weak self] in self?.push() })]
-  ))
-
-  private weak var router: Router?
-
-  private let title: String
-  private let depth: Int
-  private let stackView = UIStackView()
-
-  init(title: String, color: UIColor, depth: Int = 0, router: Router) {
-    self.title = title
-    self.depth = depth
-    self.router = router
-
-    super.init(frame: .zero)
-
-    backgroundColor = color
-
-    let label = UILabel()
-    label.text = title
-    let pushButton = UIButton(type: .system)
-    pushButton.setTitle("Push", for: .normal)
-    pushButton.addTarget(self, action: #selector(push), for: .touchUpInside)
-    let popButton = UIButton(type: .system)
-    popButton.setTitle("Pop", for: .normal)
-    popButton.addTarget(self, action: #selector(pop), for: .touchUpInside)
-    popButton.isEnabled = depth > 0
-
-    stackView.axis = .vertical
-    stackView.alignment = .center
-    stackView.spacing = 12
-    for view in [label, pushButton, popButton] {
-      stackView.addArrangedSubview(view)
-    }
-    addSubview(stackView)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) {
-    fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
-  }
-
-  override func layoutSubviews() {
-    super.layoutSubviews()
-
-    let size = stackView.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
-    stackView.frame = CGRect(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
-  }
-
-  @objc private func push() {
-    guard let router else {
-      return
-    }
-    let colors: [UIColor] = [.systemYellow, .systemPink, .systemGreen]
-    let page = DemoPage(title: "Page \(depth + 1)", color: colors[depth % colors.count], depth: depth + 1, router: router)
-    router.push(page)
-  }
-
-  @objc private func pop() {
-    router?.pop()
   }
 }

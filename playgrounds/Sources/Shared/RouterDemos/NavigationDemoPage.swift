@@ -1,0 +1,82 @@
+//
+//  NavigationDemoPage.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/4/26.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+import Foundation
+
+import ChouTi
+import ComposeUI
+
+import ChouTiUI
+
+/// A page that pushes and pops pages with a `Router` on a `NavigationView`, from its buttons and its navigation bar.
+final class NavigationDemoPage: BaseView, NavigationBarItemType {
+
+  private(set) lazy var navigationBarContent = Binding<NavigationBarContent>(wrappedValue: NavigationBarContent(
+    title: title,
+    trailingItems: [.title("Push", action: { [weak self] in self?.push() })]
+  ))
+
+  private weak var router: Router?
+
+  private let title: String
+  private let depth: Int
+
+  init(title: String, color: Color, depth: Int = 0, router: Router) {
+    self.title = title
+    self.depth = depth
+    self.router = router
+
+    super.init(frame: .zero)
+
+    let pageView = RouterDemoPageView(title: title, color: color, buttons: [
+      RouterDemoPageView.Button("Push", action: { [weak self] in self?.push() }),
+      RouterDemoPageView.Button("Pop", isEnabled: depth > 0, action: { [weak self] in self?.pop() }),
+    ])
+    addSubview(pageView)
+    pageView.makeFullSizeInSuperView()
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
+  }
+
+  private func push() {
+    guard let router else {
+      return
+    }
+    let page = NavigationDemoPage(title: "Page \(depth + 1)", color: RouterDemoPageView.color(depth: depth), depth: depth + 1, router: router)
+    router.push(page)
+  }
+
+  private func pop() {
+    router?.pop()
+  }
+}

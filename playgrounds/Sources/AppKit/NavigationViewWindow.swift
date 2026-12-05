@@ -30,8 +30,6 @@
 
 import AppKit
 
-import ChouTi
-
 import ChouTiUI
 
 /// A window that pushes and pops pages with a `Router` on a `NavigationView`.
@@ -57,63 +55,10 @@ class NavigationViewWindow: NSWindow {
     center()
 
     contentView = hostingView
-    router.start(navigationView: DemoPage(title: "Root", color: .systemTeal, router: router))
+    router.start(navigationView: NavigationDemoPage(title: "Root", color: .systemTeal, router: router))
   }
 
   func show() {
     makeKeyAndOrderFront(nil)
-  }
-}
-
-private final class DemoPage: BaseView, NavigationBarItemType {
-
-  private(set) lazy var navigationBarContent = Binding<NavigationBarContent>(wrappedValue: NavigationBarContent(
-    title: title,
-    trailingItems: [.title("Push", action: { [weak self] in self?.push() })]
-  ))
-
-  private weak var router: Router?
-
-  private let title: String
-  private let depth: Int
-  private let stackView = NSStackView()
-
-  init(title: String, color: NSColor, depth: Int = 0, router: Router) {
-    self.title = title
-    self.depth = depth
-    self.router = router
-
-    super.init(frame: .zero)
-
-    unsafeLayer.backgroundColor = color.cgColor
-
-    let pushButton = NSButton(title: "Push", target: self, action: #selector(push))
-    let popButton = NSButton(title: "Pop", target: self, action: #selector(pop))
-    popButton.isEnabled = depth > 0
-    stackView.orientation = .vertical
-    for view in [NSTextField(labelWithString: title), pushButton, popButton] {
-      stackView.addArrangedSubview(view)
-    }
-    addSubview(stackView)
-  }
-
-  override func layoutSubviews() {
-    super.layoutSubviews()
-
-    let size = stackView.fittingSize
-    stackView.frame = CGRect(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
-  }
-
-  @objc private func push() {
-    guard let router else {
-      return
-    }
-    let colors: [NSColor] = [.systemYellow, .systemPink, .systemGreen]
-    let page = DemoPage(title: "Page \(depth + 1)", color: colors[depth % colors.count], depth: depth + 1, router: router)
-    router.push(page)
-  }
-
-  @objc private func pop() {
-    router?.pop()
   }
 }

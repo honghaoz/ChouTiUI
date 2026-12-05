@@ -30,8 +30,6 @@
 
 import AppKit
 
-import ChouTi
-
 import ChouTiUI
 
 /// A window that presents and dismisses pages with a `PresentingView`.
@@ -49,7 +47,7 @@ class PresentingViewWindow: NSWindow {
     isReleasedWhenClosed = false
     center()
 
-    let rootPage = DemoPage(title: "Root", color: .systemTeal)
+    let rootPage = PresentingDemoPage(title: "Root", color: .systemTeal)
     let presentingView = PresentingView(rootItem: rootPage)
     rootPage.presentingView = presentingView
     contentView = presentingView
@@ -57,48 +55,5 @@ class PresentingViewWindow: NSWindow {
 
   func show() {
     makeKeyAndOrderFront(nil)
-  }
-}
-
-private final class DemoPage: BaseView, RouterViewItemType {
-
-  weak var presentingView: PresentingView?
-
-  private let depth: Int
-  private let stackView = NSStackView()
-
-  init(title: String, color: NSColor, depth: Int = 0, presentingView: PresentingView? = nil) {
-    self.depth = depth
-    self.presentingView = presentingView
-
-    super.init(frame: .zero)
-
-    unsafeLayer.backgroundColor = color.cgColor
-
-    let presentButton = NSButton(title: "Present", target: self, action: #selector(present))
-    let dismissButton = NSButton(title: "Dismiss", target: self, action: #selector(dismiss))
-    dismissButton.isEnabled = depth > 0
-    stackView.orientation = .vertical
-    for view in [NSTextField(labelWithString: title), presentButton, dismissButton] {
-      stackView.addArrangedSubview(view)
-    }
-    addSubview(stackView)
-  }
-
-  override func layoutSubviews() {
-    super.layoutSubviews()
-
-    let size = stackView.fittingSize
-    stackView.frame = CGRect(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2, width: size.width, height: size.height)
-  }
-
-  @objc private func present() {
-    let colors: [NSColor] = [.systemYellow, .systemPink, .systemGreen]
-    let page = DemoPage(title: "Page \(depth + 1)", color: colors[depth % colors.count], depth: depth + 1, presentingView: presentingView)
-    presentingView?.present(page, animated: true, completion: nil)
-  }
-
-  @objc private func dismiss() {
-    presentingView?.dismiss(animated: true, completion: nil)
   }
 }

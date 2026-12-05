@@ -32,6 +32,11 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		C0DE2000000000000000A311 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
 		C0DE2000000000000000A312 /* UIKit */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = UIKit;
@@ -112,6 +117,7 @@
 		C0DE2000000000000000A310 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
+				C0DE2000000000000000A311 /* Shared */,
 				C0DE2000000000000000A312 /* UIKit */,
 				C0DE2000000000000000A313 /* AppKit */,
 			);
@@ -143,6 +149,7 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
+				C0DE2000000000000000A311 /* Shared */,
 				C0DE2000000000000000A312 /* UIKit */,
 				C0DE2000000000000000A321 /* UIKit */,
 				C0DE2000000000000000A330 /* Resources */,
@@ -169,6 +176,7 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
+				C0DE2000000000000000A311 /* Shared */,
 				C0DE2000000000000000A313 /* AppKit */,
 				C0DE2000000000000000A322 /* AppKit */,
 				C0DE2000000000000000A330 /* Resources */,
