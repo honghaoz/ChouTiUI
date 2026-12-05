@@ -412,6 +412,35 @@ class NavigationBarItemsViewTests: XCTestCase {
     }
   }
 
+  func test_holdsPressedLook() throws {
+    // given: items in a window, with a button that holds its pressed look after a tap
+    let item = NavigationBarButtonItem.custom(
+      holdsPressedLook: true,
+      content: { state in
+        ColorNode(state == .pressed ? .blue : .red)
+      },
+      action: {}
+    )
+    let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    let window = RouterTestWindow(view: container)
+    defer { window.close() }
+    let view = makeView(NavigationBarContent(title: "Settings", trailingItems: [item]), backTitle: nil)
+    container.addSubview(view)
+    let trailing = try (parts(of: view).trailing as? ComposeView).unwrap()
+    trailing.refresh(animated: false)
+    let button = try allSubviews(of: trailing).compactMap { $0 as? ButtonView }.first.unwrap()
+    button.refresh(animated: false)
+
+    // when: tap it, then the items show again
+    button.buttonTest.handlePress(with: .began)
+    button.buttonTest.handlePress(with: .ended)
+    trailing.refresh(animated: false)
+
+    // then: it still looks pressed, until a moment later
+    expect(self.shownColor(of: button)) == Color.blue.cgColor
+    expect(self.shownColor(of: button)).toEventually(beEqual(to: Color.red.cgColor))
+  }
+
   func test_backKey() throws {
     for isLeaving in [false, true] {
       // given: the items of a pushed page in a window
@@ -436,6 +465,24 @@ class NavigationBarItemsViewTests: XCTestCase {
   #endif
 
   // MARK: - Helpers
+
+  /// The background color of the first layer in a button that has one, which is its content's.
+  ///
+  /// - Parameter button: The button.
+  /// - Returns: The color.
+  private func shownColor(of button: ButtonView) -> CGColor? {
+    /// The background colors of a layer and the layers below it.
+    ///
+    /// - Parameter layer: The layer.
+    /// - Returns: The colors.
+    func colors(in layer: CALayer) -> [CGColor] {
+      [layer.backgroundColor].compactMap { $0 } + (layer.sublayers ?? []).flatMap { colors(in: $0) }
+    }
+    return ([button] + allSubviews(of: button)).flatMap { view -> [CGColor] in
+      let layer: CALayer? = view.layer
+      return layer.map { colors(in: $0) } ?? []
+    }.first
+  }
 
   private func makeView(_ content: NavigationBarContent, backTitle: String?, onBack: @escaping () -> Void = {}) -> NavigationBarItemsView {
     let view = NavigationBarItemsView(content: content, of: BaseView(), backTitle: backTitle, onBack: onBack)
