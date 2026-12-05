@@ -143,16 +143,11 @@ class LayerShapeWindow: NSWindow {
       }
 
       HStack {
-        ViewNode(make: { _ in
-          let button = NSButton(title: "Resize", target: nil, action: nil)
+        ViewNode.button("Resize") { button in
           button.addAction {
             ShapeDemoLayer.resizeTrigger.value = ()
           }
-          button.wantsLayer = true
-          button.sizeToFit()
-          return button
-        })
-        .fixedSize()
+        }
       }
     }
     .frame(width: .flexible, height: Constants.toolbarHeight)

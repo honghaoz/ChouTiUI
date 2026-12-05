@@ -622,38 +622,23 @@ class LayerBorderWindow: NSWindow {
       }
 
       HStack {
-        ViewNode(make: { _ in
-          let button = NSButton(title: "Resize", target: nil, action: nil)
+        ViewNode.button("Resize") { button in
           button.addAction {
             BorderLayerDemoLayer.inset.value = CGFloat(Int.random(in: 5 ... 30))
           }
-          button.wantsLayer = true
-          button.sizeToFit()
-          return button
-        })
-        .fixedSize()
+        }
 
-        ViewNode(make: { _ in
-          let button = NSButton(title: "Increase Size", target: nil, action: nil)
+        ViewNode.button("Increase Size") { button in
           button.addAction {
             BorderLayerDemoLayer.inset.value -= 10
           }
-          button.wantsLayer = true
-          button.sizeToFit()
-          return button
-        })
-        .fixedSize()
+        }
 
-        ViewNode(make: { _ in
-          let button = NSButton(title: "Decrease Size", target: nil, action: nil)
+        ViewNode.button("Decrease Size") { button in
           button.addAction {
             BorderLayerDemoLayer.inset.value += 10
           }
-          button.wantsLayer = true
-          button.sizeToFit()
-          return button
-        })
-        .fixedSize()
+        }
       }
     }
     .frame(width: .flexible, height: Constants.toolbarHeight)

@@ -120,17 +120,12 @@ class LayerBorderShapeChangeWindow: NSWindow {
 
         HStack(spacing: 8) {
           for shape in DemoShape.allCases {
-            ViewNode(make: { [weak self] _ in
-              let button = NSButton(title: shape.title, target: nil, action: nil)
+            ViewNode.button(shape.title) { [weak self] button in
               button.bezelStyle = .rounded
               button.addAction { [weak self] in
                 self?.selectedShape = shape
               }
-              button.wantsLayer = true
-              button.sizeToFit()
-              return button
-            })
-            .fixedSize()
+            }
           }
         }
       }
@@ -141,41 +136,26 @@ class LayerBorderShapeChangeWindow: NSWindow {
           .textColor(.secondaryLabelColor)
 
         HStack(spacing: 8) {
-          ViewNode(make: { _ in
-            let button = NSButton(title: "Larger", target: nil, action: nil)
+          ViewNode.button("Larger") { button in
             button.bezelStyle = .rounded
             button.addAction {
               BorderLayerShapeChangeDemoLayer.inset.value -= 16
             }
-            button.wantsLayer = true
-            button.sizeToFit()
-            return button
-          })
-          .fixedSize()
+          }
 
-          ViewNode(make: { _ in
-            let button = NSButton(title: "Smaller", target: nil, action: nil)
+          ViewNode.button("Smaller") { button in
             button.bezelStyle = .rounded
             button.addAction {
               BorderLayerShapeChangeDemoLayer.inset.value += 16
             }
-            button.wantsLayer = true
-            button.sizeToFit()
-            return button
-          })
-          .fixedSize()
+          }
 
-          ViewNode(make: { _ in
-            let button = NSButton(title: "Random Size", target: nil, action: nil)
+          ViewNode.button("Random Size") { button in
             button.bezelStyle = .rounded
             button.addAction {
               BorderLayerShapeChangeDemoLayer.inset.value = CGFloat(Int.random(in: 8 ... 48))
             }
-            button.wantsLayer = true
-            button.sizeToFit()
-            return button
-          })
-          .fixedSize()
+          }
         }
       }
 

@@ -124,8 +124,7 @@ class ViewController: NSViewController {
       }
 
       HStack(spacing: 4) {
-        ViewNode(make: { _ in
-          let button = NSButton(title: "Layer Background", target: nil, action: nil)
+        ViewNode.button("Layer Background") { button in
           let windowBox = WeakBox<LayerBackgroundWindow>(nil)
           button.addAction {
             windowBox.object?.close()
@@ -134,14 +133,9 @@ class ViewController: NSViewController {
             newWindow.show()
             windowBox.object = newWindow
           }
-          button.wantsLayer = true
-          button.sizeToFit()
-          return button
-        })
-        .fixedSize()
+        }
 
-        ViewNode(make: { _ in
-          let button = NSButton(title: "Layer Shape", target: nil, action: nil)
+        ViewNode.button("Layer Shape") { button in
           let windowBox = WeakBox<LayerShapeWindow>(nil)
           button.addAction {
             windowBox.object?.close()
@@ -150,14 +144,9 @@ class ViewController: NSViewController {
             newWindow.show()
             windowBox.object = newWindow
           }
-          button.wantsLayer = true
-          button.sizeToFit()
-          return button
-        })
-        .fixedSize()
+        }
 
-        ViewNode(make: { _ in
-          let button = NSButton(title: "Layer Border", target: nil, action: nil)
+        ViewNode.button("Layer Border") { button in
           let windowBox = WeakBox<LayerBorderWindow>(nil)
           button.addAction {
             windowBox.object?.close()
@@ -166,14 +155,9 @@ class ViewController: NSViewController {
             newWindow.show()
             windowBox.object = newWindow
           }
-          button.wantsLayer = true
-          button.sizeToFit()
-          return button
-        })
-        .fixedSize()
+        }
 
-        ViewNode(make: { _ in
-          let button = NSButton(title: "Layer Border Offset", target: nil, action: nil)
+        ViewNode.button("Layer Border Offset") { button in
           let windowBox = WeakBox<LayerBorderOffsetWindow>(nil)
           button.addAction {
             windowBox.object?.close()
@@ -182,14 +166,9 @@ class ViewController: NSViewController {
             newWindow.show()
             windowBox.object = newWindow
           }
-          button.wantsLayer = true
-          button.sizeToFit()
-          return button
-        })
-        .fixedSize()
+        }
 
-        ViewNode(make: { _ in
-          let button = NSButton(title: "Layer Border Shape", target: nil, action: nil)
+        ViewNode.button("Layer Border Shape") { button in
           let windowBox = WeakBox<LayerBorderShapeChangeWindow>(nil)
           button.addAction {
             windowBox.object?.close()
@@ -198,14 +177,9 @@ class ViewController: NSViewController {
             newWindow.show()
             windowBox.object = newWindow
           }
-          button.wantsLayer = true
-          button.sizeToFit()
-          return button
-        })
-        .fixedSize()
+        }
 
-        ViewNode(make: { _ in
-          let button = NSButton(title: "Traffic Lights", target: nil, action: nil)
+        ViewNode.button("Traffic Lights") { button in
           let windowBox = WeakBox<AquaTrafficLightButtonsWindow>(nil)
           button.addAction {
             windowBox.object?.close()
@@ -214,14 +188,9 @@ class ViewController: NSViewController {
             newWindow.show()
             windowBox.object = newWindow
           }
-          button.wantsLayer = true
-          button.sizeToFit()
-          return button
-        })
-        .fixedSize()
+        }
 
-        ViewNode(make: { _ in
-          let button = NSButton(title: "Presenting View", target: nil, action: nil)
+        ViewNode.button("Presenting View") { button in
           let windowBox = WeakBox<PresentingViewWindow>(nil)
           button.addAction {
             windowBox.object?.close()
@@ -230,14 +199,9 @@ class ViewController: NSViewController {
             newWindow.show()
             windowBox.object = newWindow
           }
-          button.wantsLayer = true
-          button.sizeToFit()
-          return button
-        })
-        .fixedSize()
+        }
 
-        ViewNode(make: { _ in
-          let button = NSButton(title: "Navigation View", target: nil, action: nil)
+        ViewNode.button("Navigation View") { button in
           let windowBox = WeakBox<NavigationViewWindow>(nil)
           button.addAction {
             windowBox.object?.close()
@@ -246,14 +210,9 @@ class ViewController: NSViewController {
             newWindow.show()
             windowBox.object = newWindow
           }
-          button.wantsLayer = true
-          button.sizeToFit()
-          return button
-        })
-        .fixedSize()
+        }
 
-        ViewNode(make: { _ in
-          let button = NSButton(title: "Window Radius", target: nil, action: nil)
+        ViewNode.button("Window Radius") { button in
           var demo: WindowCornerRadiusDemo?
           button.addAction {
             demo?.close()
@@ -262,11 +221,7 @@ class ViewController: NSViewController {
             newDemo.show()
             demo = newDemo
           }
-          button.wantsLayer = true
-          button.sizeToFit()
-          return button
-        })
-        .fixedSize()
+        }
       }
     }
     .frame(width: .flexible, height: 38)
