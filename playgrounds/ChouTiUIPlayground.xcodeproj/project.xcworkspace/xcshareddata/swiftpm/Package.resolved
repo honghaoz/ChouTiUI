@@ -1,0 +1,24 @@
+{
+  "originHash" : "9b5c4876bc8aa4bdfb9f2a18f9656677af99ed52979873e085ddb48e7b9cc61c",
+  "pins" : [
+    {
+      "identity" : "chouti",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/honghaoz/ChouTi",
+      "state" : {
+        "branch" : "master",
+        "revision" : "02f333f611d8ff7ffdb529f94328d60934ed8d56"
+      }
+    },
+    {
+      "identity" : "composeui",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/honghaoz/ComposeUI",
+      "state" : {
+        "branch" : "master",
+        "revision" : "cf54a4f1421431c3b7ec56853c87480cb3b206fc"
+      }
+    }
+  ],
+  "version" : 3
+}

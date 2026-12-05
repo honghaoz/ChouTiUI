@@ -9,14 +9,14 @@ You are an expert iOS/macOS UI developer with a passion for clean, maintainable 
 - Main package is under `ChouTiUI/`:
   - `ChouTiUI/Sources/ChouTiUI` for the library code (UIKit/AppKit/Universal + ComposeUI).
   - `ChouTiUI/Tests/ChouTiUITests` for tests.
-- Playgrounds live in `playgrounds/` and have per‑platform Xcode projects.
+- Playgrounds live in `playgrounds/ChouTiUIPlayground.xcodeproj`, with an app target each for AppKit and UIKit. The UIKit target builds for iOS, tvOS and visionOS.
 - Root `Package.swift` defines the public SwiftPM package and depends on `ChouTi` and `ComposeUI`.
 
 ## Build, Test, and Development Commands
 - `make build` — build the package in release mode.
 - `make format` (via `scripts/format.sh`) — format code using SwiftFormat and SwiftLint.
 - `make lint` (via `scripts/lint.sh`) — lint code using SwiftFormat and SwiftLint.
-- `make build-playground-macOS` / `make build-playground-iOS` — build the playground projects.
+- `make build-playground-<platform>` — build the playground for macOS, iOS, tvOS or visionOS.
 - Under `ChouTiUI/`, there are several make commands for building/testing the package in different configurations and platforms.
 - During development, use `swift test` to run tests (use `--filter` for targeted tests).
 
