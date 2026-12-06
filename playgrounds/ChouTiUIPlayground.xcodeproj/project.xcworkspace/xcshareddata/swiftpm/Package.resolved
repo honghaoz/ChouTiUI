@@ -7,7 +7,7 @@
       "location" : "https://github.com/honghaoz/ChouTi",
       "state" : {
         "branch" : "master",
-        "revision" : "02f333f611d8ff7ffdb529f94328d60934ed8d56"
+        "revision" : "b36ee1c8ef4ca04b5cc92c5856da7789fa1a4222"
       }
     },
     {
@@ -16,7 +16,7 @@
       "location" : "https://github.com/honghaoz/ComposeUI",
       "state" : {
         "branch" : "master",
-        "revision" : "cf54a4f1421431c3b7ec56853c87480cb3b206fc"
+        "revision" : "200b85e996a6bd77ec32fc51cb3fc628cef30b0c"
       }
     }
   ],

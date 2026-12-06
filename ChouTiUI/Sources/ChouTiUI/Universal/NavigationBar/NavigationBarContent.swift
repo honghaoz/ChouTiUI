@@ -36,6 +36,9 @@ public struct NavigationBarContent {
   /// The title.
   public var title: String
 
+  /// The view in the center of the bar instead of the title, or `nil` to show the title.
+  public var titleView: NavigationBarTitleView?
+
   /// The buttons on the left side. A pushed page with none gets a back button.
   public var leadingItems: [NavigationBarButtonItem]
 
@@ -49,15 +52,18 @@ public struct NavigationBarContent {
   ///
   /// - Parameters:
   ///   - title: The title.
+  ///   - titleView: The view in the center of the bar instead of the title.
   ///   - leadingItems: The buttons on the left side.
   ///   - trailingItems: The buttons on the right side.
   ///   - hasShadow: Whether the bar has a shadow below it.
   public init(title: String = "",
+              titleView: NavigationBarTitleView? = nil,
               leadingItems: [NavigationBarButtonItem] = [],
               trailingItems: [NavigationBarButtonItem] = [],
               hasShadow: Bool = true)
   {
     self.title = title
+    self.titleView = titleView
     self.leadingItems = leadingItems
     self.trailingItems = trailingItems
     self.hasShadow = hasShadow
