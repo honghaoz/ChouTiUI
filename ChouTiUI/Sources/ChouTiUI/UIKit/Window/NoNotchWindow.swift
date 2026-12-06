@@ -32,7 +32,7 @@
 
 import UIKit
 
-/// A window that stays clear of the notch and the home indicator, with rounded corners.
+/// A window that stays clear of the notch or the Dynamic Island, and of the home indicator, with rounded corners.
 ///
 /// The window sits below the status bar, so keep the status bar shown. It keeps its size when the device rotates, and
 /// views in it have no safe area insets at its sides.
@@ -78,7 +78,8 @@ open class NoNotchWindow: UIWindow {
     fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
   }
 
-  /// The window's sides are clear of the notch already, so its views have no safe area insets at the sides.
+  /// The window's sides are clear of the notch or the Dynamic Island already, so its views have no safe area insets at the
+  /// sides.
   override open var safeAreaInsets: UIEdgeInsets {
     var insets = super.safeAreaInsets
     insets.left = 0
@@ -91,7 +92,8 @@ open class NoNotchWindow: UIWindow {
     super.layoutSubviews()
   }
 
-  /// Moves the window clear of the notch and the home indicator, for the scene's current size and orientation.
+  /// Moves the window clear of the notch or the Dynamic Island, and of the home indicator, for the scene's current size
+  /// and orientation.
   private func updateFrame() {
     guard let windowScene else {
       return
