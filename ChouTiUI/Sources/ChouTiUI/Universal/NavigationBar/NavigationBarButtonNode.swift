@@ -95,16 +95,16 @@ extension NavigationBarButtonItem {
   func makeContent(state: ButtonState, scale: DisplayScale) -> ComposeContent {
     switch style {
     case .bordered:
-      // a selected button with a border looks pressed
-      let state = state == .selected ? .pressed : state
+      // a selected button with a border looks pressed, and its custom content still gets the selected state
+      let looksPressed = state == .pressed || state == .selected
       ZStack {
-        makeBackground(state: state, scale: scale)
-        makeLabel(state: state, scale: scale)
-        makeInnerShadows(isPressed: state == .pressed, scale: scale)
+        makeBackground(state: looksPressed ? .pressed : state, scale: scale)
+        makeLabel(state: state, looksPressed: looksPressed, scale: scale)
+        makeInnerShadows(isPressed: looksPressed, scale: scale)
       }
       .frame(size(at: scale))
     case .borderless:
-      makeLabel(state: state, scale: scale)
+      makeLabel(state: state, looksPressed: state == .pressed, scale: scale)
         .frame(size(at: scale))
     }
   }
@@ -142,13 +142,14 @@ extension NavigationBarButtonItem {
     isBack ? NavigationBackButtonShape(scale: scale) : Rectangle(cornerRadius: Sizing.iOS.navigationBarButtonCornerRadius)
   }
 
-  /// Makes the title or the custom content, moved away from the arrow of a back button.
+  /// Makes the title, the shape or the custom content, moved away from the arrow of a back button.
   ///
   /// - Parameters:
   ///   - state: The button's state.
+  ///   - looksPressed: Whether the title looks pressed.
   ///   - scale: The scale of the display.
   /// - Returns: The node.
-  private func makeLabel(state: ButtonState, scale: DisplayScale) -> some ComposeNode {
+  private func makeLabel(state: ButtonState, looksPressed: Bool, scale: DisplayScale) -> some ComposeNode {
     HStack {
       if isBack {
         SpacerNode(width: Constants.arrowContentOffset)
@@ -159,7 +160,7 @@ extension NavigationBarButtonItem {
           LabelNode(title)
             .font(NavigationBarStyle.buttonFont)
             .textColor(NavigationBarStyle.titleColor)
-            .textShadow(Themed(NavigationBarStyle.titleShadow(opacity: state == .pressed ? 0.5 : 1)))
+            .textShadow(Themed(NavigationBarStyle.titleShadow(opacity: looksPressed ? 0.5 : 1)))
             .textAlignment(Constants.textAlignment)
             .fixedSize()
             // a label can be a bit wider than its text
@@ -243,7 +244,8 @@ extension NavigationBarButtonItem {
       }
   }
 
-  /// Grows a path outward, for a shadow that spreads beyond the shape.
+  /// Grows a path outward, for a shadow that spreads beyond the shape. A side that the path doesn't draw, which a fill
+  /// closes, doesn't grow.
   ///
   /// - Parameters:
   ///   - path: The path.
@@ -253,13 +255,15 @@ extension NavigationBarButtonItem {
     guard spread > 0 else {
       return path
     }
-    // a stroke along the path has an outer and an inner outline for each closed part, and the outer one is the path
-    // grown by half the stroke's width
-    let outline = CGMutablePath()
-    for (index, subpath) in path.copy(strokingWithWidth: spread * 2, lineCap: .butt, lineJoin: .miter, miterLimit: 10).subpaths().enumerated() where index % 2 == 1 {
-      outline.addPath(subpath)
-    }
-    return outline
+    // the path plus a stroke along it, which covers the spread on both sides of its edge. the stroke is added twice, so
+    // its winding number is even and the path's winding of 1 or -1 can't cancel it, whichever way either goes around.
+    // a fill with the non-zero rule then covers both
+    let stroke = path.copy(strokingWithWidth: spread * 2, lineCap: .butt, lineJoin: .miter, miterLimit: 10)
+    let grown = CGMutablePath()
+    grown.addPath(path)
+    grown.addPath(stroke)
+    grown.addPath(stroke)
+    return grown
   }
 
   /// Makes the shadows inside the button, which make it look pushed into the bar.

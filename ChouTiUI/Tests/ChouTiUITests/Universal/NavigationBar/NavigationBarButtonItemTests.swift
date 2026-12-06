@@ -261,6 +261,42 @@ class NavigationBarButtonItemTests: XCTestCase {
     expect(allLayers(of: view).contains { $0 is BorderLayer }) == false
   }
 
+  func test_content_selected() throws {
+    for style in [NavigationBarButtonItem.Style.bordered, .borderless] {
+      // given: a view that shows a selected button with custom content, and one with a title
+      var states: [ButtonState] = []
+      let custom = NavigationBarButtonItem.custom(
+        width: 40,
+        style: style,
+        content: { state in
+          _ = states.append(state)
+          ColorNode(.red)
+        },
+        action: {}
+      )
+      let title = NavigationBarButtonItem.title("Edit", style: style, action: {})
+      let view = ComposeView {
+        HStack {
+          custom.makeContent(state: .selected, scale: .mainScreen)
+          title.makeContent(state: .selected, scale: .mainScreen)
+        }
+      }
+      let window = RouterTestWindow(view: view)
+      defer { window.close() }
+
+      // when: it renders
+      view.refresh(animated: false)
+
+      // then: the custom content gets the selected state
+      expect(states.last, "\(style)") == .selected
+
+      // then: a title with a border looks pressed, and one without a border looks normal
+      let text = try allSubviews(of: view).compactMap { $0 as? TextLabelView }.first.unwrap().attributedString
+      let shadowColor: Any? = try (text.attribute(.shadow, at: 0, effectiveRange: nil) as? NSShadow).unwrap().shadowColor
+      expect(try (shadowColor as? Color).unwrap().cgColor.alpha, "\(style)") == (style == .bordered ? 0.5 : 1)
+    }
+  }
+
   func test_content_shape() throws {
     let scale = DisplayScale(2)
     let cases: [(state: ButtonState, innerShadowOpacity: Float?, shadows: [(opacity: Float, radius: CGFloat, spread: CGFloat)])] = [
@@ -339,16 +375,41 @@ class NavigationBarButtonItemTests: XCTestCase {
   }
 
   func test_spread() {
-    // given: a square, and a ring
-    let square = CGPath(rect: CGRect(x: 0, y: 0, width: 10, height: 10), transform: nil)
+    // given: a square drawn either way around, a rounded square, a triangle that isn't closed, and a ring with a hole
+    let rect = CGRect(x: 0, y: 0, width: 20, height: 20)
+    let square = CGPath(rect: rect, transform: nil)
+    let counterclockwiseSquare = CGMutablePath()
+    counterclockwiseSquare.move(to: .zero)
+    counterclockwiseSquare.addLine(to: CGPoint(x: 0, y: 20))
+    counterclockwiseSquare.addLine(to: CGPoint(x: 20, y: 20))
+    counterclockwiseSquare.addLine(to: CGPoint(x: 20, y: 0))
+    counterclockwiseSquare.closeSubpath()
+    let roundedSquare = Rectangle(cornerRadius: 6).path(in: rect)
+    let triangle = CGMutablePath()
+    triangle.move(to: .zero)
+    triangle.addLine(to: CGPoint(x: 20, y: 0))
+    triangle.addLine(to: CGPoint(x: 0, y: 20))
     let ring = CGMutablePath()
-    ring.addEllipse(in: CGRect(x: 0, y: 0, width: 20, height: 20))
-    ring.addEllipse(in: CGRect(x: 5, y: 5, width: 10, height: 10))
+    ring.addEllipse(in: rect)
+    // the hole goes the other way around
+    ring.addEllipse(in: CGRect(x: 6, y: 6, width: 8, height: 8), transform: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 20, ty: 0))
 
-    // then: a spread grows the outline outward
-    expect(NavigationBarButtonItem.spread(square, by: 2).boundingBoxOfPath) == CGRect(x: -2, y: -2, width: 14, height: 14)
-    expect(NavigationBarButtonItem.spread(square, by: 2).contains(CGPoint(x: 5, y: 5), using: .winding)) == true
-    expect(NavigationBarButtonItem.spread(ring, by: 1).boundingBoxOfPath.width).to(beApproximatelyEqual(to: 22, within: 1e-3))
+    for (name, path) in [("square", square), ("counterclockwise square", counterclockwiseSquare), ("rounded square", roundedSquare), ("triangle", triangle), ("ring", ring)] {
+      // when: it's spread
+      let spread = NavigationBarButtonItem.spread(path, by: 2)
+
+      // then: it covers the shape and grows out by the spread along the top side, with the non-zero rule that a shadow
+      // path uses
+      expect(spread.boundingBoxOfPath.minY, name).to(beApproximatelyEqual(to: -2, within: 1e-3))
+      expect(spread.contains(CGPoint(x: 3, y: 3), using: .winding), name) == true
+      expect(spread.contains(CGPoint(x: 10, y: -1.5), using: .winding), name) == true
+      expect(spread.contains(CGPoint(x: 10, y: -2.5), using: .winding), name) == false
+    }
+
+    // then: a hole shrinks by the spread
+    let spreadRing = NavigationBarButtonItem.spread(ring, by: 2)
+    expect(spreadRing.contains(CGPoint(x: 10, y: 10), using: .winding)) == false
+    expect(spreadRing.contains(CGPoint(x: 10, y: 7.5), using: .winding)) == true
 
     // then: no spread keeps the path
     expect(NavigationBarButtonItem.spread(square, by: 0)) == square

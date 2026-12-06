@@ -73,7 +73,7 @@ public struct NavigationBarButtonItem {
   public let action: () -> Void
 
   /// Whether the button shows its selected look, such as a button that turns a mode on. A press still shows the pressed
-  /// look.
+  /// look. A title without a border has no selected look.
   public let isSelected: Bool
 
   /// Whether the button keeps its pressed look for a moment after a tap, so it stays pressed while the page that it
@@ -129,7 +129,8 @@ public struct NavigationBarButtonItem {
   /// - Parameters:
   ///   - title: The text.
   ///   - style: The button's style.
-  ///   - isSelected: Whether the button shows its selected look, such as a button that turns a mode on.
+  ///   - isSelected: Whether the button shows its selected look, such as a button that turns a mode on. A selected
+  ///     button with a border looks pressed. A title without a border has no selected look.
   ///   - holdsPressedLook: Whether the button keeps its pressed look for a moment after a tap, so it stays pressed while
   ///     the page that it opens slides in.
   ///   - action: The block to call when the button is tapped.
