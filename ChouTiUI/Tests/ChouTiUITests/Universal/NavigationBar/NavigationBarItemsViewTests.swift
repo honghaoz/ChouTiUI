@@ -215,6 +215,27 @@ class NavigationBarItemsViewTests: XCTestCase {
     expect(leading.isHidden) == true
   }
 
+  func test_layout_titleView_widerContent() throws {
+    // given: a title view whose content is wider than the width it takes
+    let titleView = NavigationBarTitleView(
+      width: { _ in 150 },
+      content: {
+        ColorNode(.red)
+          .frame(width: 200, height: 30)
+      }
+    )
+    let view = makeView(NavigationBarContent(title: "Settings", titleView: titleView), backTitle: "Home")
+
+    // when: it renders
+    let title = try (parts(of: view).title as? ComposeView).unwrap()
+    title.refresh(animated: false)
+
+    // then: it takes its width, and the content isn't cut off and doesn't scroll
+    expect(title.frame.width) == 150
+    expect(title.clipsToBounds) == false
+    expect(title.isScrollEnabled) == false
+  }
+
   func test_update_titleView() throws {
     // given: a page with a title
     let view = makeView(NavigationBarContent(title: "Settings"), backTitle: "Home")

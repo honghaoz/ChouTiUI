@@ -34,7 +34,9 @@ import ComposeUI
 
 /// A view in the center of a navigation bar instead of the title, such as a segmented control.
 ///
-/// The page's title still names the page in the back button of the next page.
+/// The page's title still names the page in the back button of the next page. The bar's buttons ignore a press that
+/// ends after their page starts leaving, but the view's content doesn't: a press on it that begins before then can
+/// still end in an action.
 public struct NavigationBarTitleView {
 
   /// The widths that a title view can take.
@@ -60,7 +62,7 @@ public struct NavigationBarTitleView {
   /// Returns the view's width for the widths that it can take.
   let width: (Widths) -> CGFloat
 
-  /// The view's content, as high as the bar's buttons' space.
+  /// The view's content, in a space as high as the bar below the window's title bar. Smaller content is in the center.
   let content: () -> ComposeContent
 
   /// Initialize a title view.
@@ -68,7 +70,8 @@ public struct NavigationBarTitleView {
   /// - Parameters:
   ///   - width: Returns the view's width for the widths that it can take, at most `max`. A width over `preferred` makes
   ///     the back button short. The default takes the preferred width.
-  ///   - content: The view's content.
+  ///   - content: The view's content, in a space as high as the bar below the window's title bar. Smaller content is in
+  ///     the center.
   public init(width: @escaping (Widths) -> CGFloat = { $0.preferred },
               @ComposeContentBuilder content: @escaping () -> ComposeContent)
   {

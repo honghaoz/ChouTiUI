@@ -81,8 +81,11 @@ final class NavigationBarItemsView: BaseView {
 
     super.init(frame: .zero)
 
-    for view in [leadingView, trailingView] {
+    // content wider than its view, such as a title view that takes less width than it needs, isn't cut off and
+    // doesn't scroll
+    for view in [leadingView, trailingView, titleView] {
       view.clippingBehavior = .never
+      view.scrollBehavior = .never
     }
     showContent()
     for view in [leadingView, trailingView, titleView] {
