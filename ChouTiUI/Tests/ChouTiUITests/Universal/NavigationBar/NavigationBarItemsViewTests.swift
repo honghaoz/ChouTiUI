@@ -116,6 +116,124 @@ class NavigationBarItemsViewTests: XCTestCase {
     expect(try textAlignment(in: beforeTrailing.title)) == .left
   }
 
+  func test_layout_titleView() throws {
+    // given: a pushed page with a title view that takes the preferred width
+    var widths: [NavigationBarTitleView.Widths] = []
+    var contentCount = 0
+    let titleView = NavigationBarTitleView(
+      width: {
+        widths.append($0)
+        return $0.preferred
+      },
+      content: {
+        _ = contentCount += 1
+        ColorNode(.red)
+      }
+    )
+    let view = makeView(NavigationBarContent(title: "Settings", titleView: titleView), backTitle: "Home")
+
+    // then: it's given the widths beside the back button with the previous page's title, and beside a short one
+    let scale = view.displayScale
+    let edgeInset = Sizing.iOS.navigationBarButtonEdgeInsets
+    let backWidth = NavigationBarButtonItem.back("Home", action: {}).size(at: scale).width
+    let shortBackWidth = NavigationBarButtonItem.back("Back", action: {}).size(at: scale).width
+    let expectedWidths = NavigationBarTitleView.Widths(preferred: 320 - (edgeInset * 2 + backWidth) * 2, max: 320 - (edgeInset * 2 + shortBackWidth) * 2)
+    expect(widths.last) == expectedWidths
+
+    // then: it's in the center with that width, down to the bar's bottom edge, and the back button has the previous page's title
+    let (title, leading, _) = try parts(of: view)
+    expect(title.frame.width) == expectedWidths.preferred.floor(nearest: scale.pixel)
+    expect(abs(title.frame.midX - 160) <= scale.pixel) == true
+    expect(title.frame.maxY) == view.bounds.height
+    expect(title.frame.height > leading.frame.height) == true
+    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size(at: scale)
+
+    // then: it shows the content
+    (title as? ComposeView)?.refresh(animated: false)
+    expect(contentCount) > 0
+  }
+
+  func test_layout_titleView_wide() throws {
+    // given: a pushed page with a title view that takes the most width it can
+    let titleView = NavigationBarTitleView(width: { $0.max }, content: { ColorNode(.red) })
+    let view = makeView(NavigationBarContent(title: "Settings", titleView: titleView), backTitle: "Home")
+
+    // then: the back button is short, and the title view stays in the center between it and the right edge
+    let (title, leading, _) = try parts(of: view)
+    let scale = view.displayScale
+    expect(leading.frame.size) == NavigationBarButtonItem.back("Back", action: {}).size(at: scale)
+    expect(abs(title.frame.midX - 160) <= scale.pixel) == true
+    expect(title.frame.minX >= leading.frame.maxX) == true
+  }
+
+  func test_layout_titleView_tooWide() throws {
+    // given: a title view that wants more than it can take
+    var assertionMessage: String?
+    ChouTi.Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessage = message
+    }
+    defer { ChouTi.Assert.resetTestAssertionFailureHandler() }
+    var maxWidth: CGFloat = 0
+    let titleView = NavigationBarTitleView(
+      width: {
+        maxWidth = $0.max
+        return $0.max + 50
+      },
+      content: {
+        ColorNode(.red)
+      }
+    )
+    let view = makeView(NavigationBarContent(title: "Settings", titleView: titleView), backTitle: "Home")
+
+    // then: it asserts, and the title view takes the most it can
+    expect(assertionMessage) == "a title view is wider than it can be"
+    let (title, _, _) = try parts(of: view)
+    expect(title.frame.width) == maxWidth.floor(nearest: view.displayScale.pixel)
+  }
+
+  func test_layout_titleView_firstPage() throws {
+    // given: a first page with a title view and a button on the right side
+    var widths: NavigationBarTitleView.Widths?
+    let trailing = NavigationBarButtonItem.title("Edit", action: {})
+    let titleView = NavigationBarTitleView(
+      width: {
+        widths = $0
+        return 100
+      },
+      content: {
+        ColorNode(.red)
+      }
+    )
+    let view = makeView(NavigationBarContent(title: "Home", titleView: titleView, trailingItems: [trailing]), backTitle: nil)
+
+    // then: both widths leave the button's space on each side
+    let edgeInset = Sizing.iOS.navigationBarButtonEdgeInsets
+    let width = 320 - (edgeInset * 2 + trailing.size(at: view.displayScale).width) * 2
+    expect(widths) == NavigationBarTitleView.Widths(preferred: width, max: width)
+    let (title, leading, _) = try parts(of: view)
+    expect(title.frame.width) == 100
+    expect(leading.isHidden) == true
+  }
+
+  func test_update_titleView() throws {
+    // given: a page with a title
+    let view = makeView(NavigationBarContent(title: "Settings"), backTitle: "Home")
+    let (title, _, _) = try parts(of: view)
+    let titleWidth = title.frame.width
+
+    // when: it shows a title view instead
+    view.update(NavigationBarContent(title: "Settings", titleView: NavigationBarTitleView(width: { _ in 120 }, content: { ColorNode(.red) })))
+
+    // then: the title view takes its width
+    expect(title.frame.width) == 120
+
+    // when: it shows the title again
+    view.update(NavigationBarContent(title: "Settings"))
+
+    // then: the title takes its width again
+    expect(title.frame.width) == titleWidth
+  }
+
   #if !os(visionOS)
   func test_layout_displayScale() throws {
     guard #available(iOS 17.0, tvOS 17.0, *) else {

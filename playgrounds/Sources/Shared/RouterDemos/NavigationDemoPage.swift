@@ -58,6 +58,7 @@ final class NavigationDemoPage: BaseView, NavigationBarItemType {
     let pageView = RouterDemoPageView(title: title, color: color, buttons: [
       RouterDemoPageView.Button("Push", action: { [weak self] in self?.push() }),
       RouterDemoPageView.Button("Pop", isEnabled: depth > 0, action: { [weak self] in self?.pop() }),
+      RouterDemoPageView.Button("Title View", action: { [weak self] in self?.toggleTitleView() }),
     ])
     addSubview(pageView)
     pageView.makeFullSizeInSuperView()
@@ -78,5 +79,21 @@ final class NavigationDemoPage: BaseView, NavigationBarItemType {
 
   private func pop() {
     router?.pop()
+  }
+
+  /// Shows a title view instead of the title, or the title again.
+  private func toggleTitleView() {
+    if navigationBarContent.value.titleView == nil {
+      navigationBarContent.value.titleView = NavigationBarTitleView {
+        LabelNode("Title View")
+          .textColor(.white)
+          .fixedSize()
+          .frame(width: .flexible, height: 30)
+          .background { ColorNode(.systemBlue) }
+          .cornerRadius(6)
+      }
+    } else {
+      navigationBarContent.value.titleView = nil
+    }
   }
 }

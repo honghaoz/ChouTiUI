@@ -126,16 +126,21 @@ final class NavigationBarItemsView: BaseView {
     layoutIfNeeded()
   }
 
-  /// Shows the title and the buttons on the right side. The buttons on the left side depend on the layout.
+  /// Shows the title or the title view, and the buttons on the right side. The buttons on the left side depend on the
+  /// layout.
   private func showContent() {
-    titleView.setContent { [title = content.title] in
-      LabelNode(title)
-        .font(NavigationBarStyle.titleFont)
-        .textColor(NavigationBarStyle.titleColor)
-        .textShadow(Themed(NavigationBarStyle.titleShadow(opacity: 1)))
-        // a title that is cut off can be shorter than its space, and starts at the left edge then
-        .textAlignment(.left)
-        .fixedSize(width: false, height: true)
+    if let customTitleView = content.titleView {
+      titleView.setContent { customTitleView.content() }
+    } else {
+      titleView.setContent { [title = content.title] in
+        LabelNode(title)
+          .font(NavigationBarStyle.titleFont)
+          .textColor(NavigationBarStyle.titleColor)
+          .textShadow(Themed(NavigationBarStyle.titleShadow(opacity: 1)))
+          // a title that is cut off can be shorter than its space, and starts at the left edge then
+          .textAlignment(.left)
+          .fixedSize(width: false, height: true)
+      }
     }
     titleView.setNeedsRefresh(animated: false)
     setItems(content.trailingItems, in: trailingView)
@@ -168,13 +173,18 @@ final class NavigationBarItemsView: BaseView {
     }
 
     let insets = Self.sideInsets(of: self)
-    let titleSize = titleSize
+    let fullLeadingWidth = sideWidth(of: makeLeadingItems(isShort: false)) + insets.left
+    let shortLeadingWidth = sideWidth(of: makeLeadingItems(isShort: true)) + insets.left
     let trailingWidth = sideWidth(of: content.trailingItems) + insets.right
+    let titleHeight = max(0, bounds.height - Constants.topInset)
     let layout = NavigationBarLayout(
       barWidth: bounds.width,
-      titleWidth: titleSize.width,
-      leadingWidth: sideWidth(of: makeLeadingItems(isShort: false)) + insets.left,
-      shortLeadingWidth: sideWidth(of: makeLeadingItems(isShort: true)) + insets.left,
+      titleWidth: titleWidth(widths: NavigationBarTitleView.Widths(
+        preferred: max(0, bounds.width - max(fullLeadingWidth, trailingWidth) * 2),
+        max: max(0, bounds.width - max(shortLeadingWidth, trailingWidth) * 2)
+      )),
+      leadingWidth: fullLeadingWidth,
+      shortLeadingWidth: shortLeadingWidth,
       trailingWidth: trailingWidth
     )
 
@@ -197,14 +207,22 @@ final class NavigationBarItemsView: BaseView {
     case .beforeTrailing:
       x = bounds.width - trailingWidth - layout.titleWidth
     }
-    titleView.frame = CGRect(x: x, y: centeredY(height: titleSize.height), width: layout.titleWidth, height: titleSize.height)
+    titleView.frame = CGRect(x: x, y: centeredY(height: titleHeight), width: layout.titleWidth, height: titleHeight)
       .rounded(scaleFactor: displayScale.scale)
   }
 
-  /// The size of the space that the title is in the center of.
-  private var titleSize: CGSize {
-    let width = content.title.size(withAttributes: [.font: NavigationBarStyle.titleFont]).width
-    return CGSize(width: width.ceil(nearest: displayScale.pixel), height: max(0, bounds.height - Constants.topInset))
+  /// The width that the title needs, or that the title view takes.
+  ///
+  /// - Parameter widths: The widths that a title view can take.
+  /// - Returns: The width, in whole pixels.
+  private func titleWidth(widths: NavigationBarTitleView.Widths) -> CGFloat {
+    guard let customTitleView = content.titleView else {
+      return content.title.size(withAttributes: [.font: NavigationBarStyle.titleFont]).width.ceil(nearest: displayScale.pixel)
+    }
+    // a title view fits next to a short back button, so it stays in the center
+    let width = customTitleView.width(widths)
+    ChouTi.assert(width <= widths.max, "a title view is wider than it can be", metadata: ["width": "\(width)", "max": "\(widths.max)"])
+    return min(max(0, width), widths.max).floor(nearest: displayScale.pixel)
   }
 
   /// Makes the buttons on the left side, with a back button for a pushed page that has none.
