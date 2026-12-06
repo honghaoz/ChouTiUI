@@ -197,10 +197,9 @@ open class NoNotchWindow: UIWindow {
   /// - Returns: The radius.
   static func cornerRadius(idiom: UIUserInterfaceIdiom, displayCornerRadius: CGFloat) -> CGFloat {
     switch idiom {
-    case .phone:
-      return displayCornerRadius > 0 ? Constants.roundedPhoneCornerRadius : Constants.phoneCornerRadius
-    case .pad:
-      return displayCornerRadius
+    case .phone,
+         .pad:
+      return displayCornerRadius > 0 ? Constants.roundedScreenCornerRadius : Constants.squareScreenCornerRadius
     default:
       return 0
     }
@@ -219,11 +218,11 @@ open class NoNotchWindow: UIWindow {
 
   private enum Constants {
 
-    /// The corner radius on a phone with round screen corners.
-    static let roundedPhoneCornerRadius: CGFloat = 12
+    /// The corner radius on a device with round screen corners.
+    static let roundedScreenCornerRadius: CGFloat = 12
 
-    /// The corner radius on a phone with square screen corners.
-    static let phoneCornerRadius: CGFloat = 4
+    /// The corner radius on a device with square screen corners.
+    static let squareScreenCornerRadius: CGFloat = 4
 
     /// The gap at the home indicator, as a part of the screen's corner radius.
     static let homeIndicatorGapRatio: CGFloat = 0.85

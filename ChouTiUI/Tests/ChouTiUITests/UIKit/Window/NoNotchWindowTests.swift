@@ -54,9 +54,9 @@ class NoNotchWindowTests: XCTestCase {
     expect(NoNotchWindow.cornerRadius(idiom: .phone, displayCornerRadius: 55)) == 12
     expect(NoNotchWindow.cornerRadius(idiom: .phone, displayCornerRadius: 0)) == 4
 
-    // an iPad follows its screen
-    expect(NoNotchWindow.cornerRadius(idiom: .pad, displayCornerRadius: 18)) == 18
-    expect(NoNotchWindow.cornerRadius(idiom: .pad, displayCornerRadius: 0)) == 0
+    // an iPad gets the same corners as a phone
+    expect(NoNotchWindow.cornerRadius(idiom: .pad, displayCornerRadius: 30)) == 12
+    expect(NoNotchWindow.cornerRadius(idiom: .pad, displayCornerRadius: 0)) == 4
 
     // other devices have square corners
     expect(NoNotchWindow.cornerRadius(idiom: .tv, displayCornerRadius: 10)) == 0
