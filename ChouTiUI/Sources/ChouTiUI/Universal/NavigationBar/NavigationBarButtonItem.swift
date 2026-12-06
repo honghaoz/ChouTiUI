@@ -46,6 +46,9 @@ public struct NavigationBarButtonItem {
     /// A text.
     case title(String)
 
+    /// A shape cut into the bar, such as an icon, which glows when pressed or selected.
+    case shape(any Shape)
+
     /// Custom content, with its width. The block is given the button's state.
     case custom(width: CGFloat, _ content: (ButtonState) -> ComposeContent)
   }
@@ -69,6 +72,14 @@ public struct NavigationBarButtonItem {
   /// The block to call when the button is tapped.
   public let action: () -> Void
 
+  /// Whether the button shows its selected look, such as a button that turns a mode on. A press still shows the pressed
+  /// look. A title without a border has no selected look.
+  public let isSelected: Bool
+
+  /// Whether the button keeps its pressed look for a moment after a tap, so it stays pressed while the page that it
+  /// opens slides in.
+  public let holdsPressedLook: Bool
+
   /// Whether the button has the shape of a back button.
   let isBack: Bool
 
@@ -84,19 +95,31 @@ public struct NavigationBarButtonItem {
   /// - Parameters:
   ///   - content: The button's content.
   ///   - style: The button's style.
+  ///   - isSelected: Whether the button shows its selected look.
+  ///   - holdsPressedLook: Whether the button keeps its pressed look for a moment after a tap.
   ///   - action: The block to call when the button is tapped.
   ///   - isBack: Whether the button has the shape of a back button. A back button is wider, so its arrow has space.
   ///   - accessibilityLabel: The name of the button for VoiceOver.
-  private init(content: Content, style: Style, action: @escaping () -> Void, isBack: Bool, accessibilityLabel: String?) {
+  private init(content: Content,
+               style: Style,
+               isSelected: Bool = false,
+               holdsPressedLook: Bool = false,
+               action: @escaping () -> Void,
+               isBack: Bool = false,
+               accessibilityLabel: String?)
+  {
     self.content = content
     self.style = style
+    self.isSelected = isSelected
+    self.holdsPressedLook = holdsPressedLook
     self.action = action
     self.isBack = isBack
     self.accessibilityLabel = accessibilityLabel
     switch content {
     case .title(let title):
       titleWidth = Self.width(of: title)
-    case .custom:
+    case .shape,
+         .custom:
       titleWidth = 0
     }
   }
@@ -106,10 +129,53 @@ public struct NavigationBarButtonItem {
   /// - Parameters:
   ///   - title: The text.
   ///   - style: The button's style.
+  ///   - isSelected: Whether the button shows its selected look, such as a button that turns a mode on. A selected
+  ///     button with a border looks pressed. A title without a border has no selected look.
+  ///   - holdsPressedLook: Whether the button keeps its pressed look for a moment after a tap, so it stays pressed while
+  ///     the page that it opens slides in.
   ///   - action: The block to call when the button is tapped.
   /// - Returns: A button.
-  public static func title(_ title: String, style: Style = .bordered, action: @escaping () -> Void) -> NavigationBarButtonItem {
-    NavigationBarButtonItem(content: .title(title), style: style, action: action, isBack: false, accessibilityLabel: title)
+  public static func title(_ title: String,
+                           style: Style = .bordered,
+                           isSelected: Bool = false,
+                           holdsPressedLook: Bool = false,
+                           action: @escaping () -> Void) -> NavigationBarButtonItem
+  {
+    NavigationBarButtonItem(
+      content: .title(title),
+      style: style,
+      isSelected: isSelected,
+      holdsPressedLook: holdsPressedLook,
+      action: action,
+      accessibilityLabel: title
+    )
+  }
+
+  /// Makes a button that shows a shape cut into the bar, such as an icon. The shape glows when the button is pressed or
+  /// selected.
+  ///
+  /// - Parameters:
+  ///   - shape: The shape, which fills a square as high as a navigation bar button.
+  ///   - accessibilityLabel: The name of the button for VoiceOver.
+  ///   - isSelected: Whether the button shows its selected look, such as a button that turns a mode on.
+  ///   - holdsPressedLook: Whether the button keeps its pressed look for a moment after a tap, so it stays pressed while
+  ///     the page that it opens slides in.
+  ///   - action: The block to call when the button is tapped.
+  /// - Returns: A button.
+  public static func shape(_ shape: some Shape,
+                           accessibilityLabel: String?,
+                           isSelected: Bool = false,
+                           holdsPressedLook: Bool = false,
+                           action: @escaping () -> Void) -> NavigationBarButtonItem
+  {
+    NavigationBarButtonItem(
+      content: .shape(shape),
+      style: .borderless,
+      isSelected: isSelected,
+      holdsPressedLook: holdsPressedLook,
+      action: action,
+      accessibilityLabel: accessibilityLabel
+    )
   }
 
   /// Makes a button with custom content.
@@ -118,16 +184,28 @@ public struct NavigationBarButtonItem {
   ///   - width: The content's width. The height is the one of a navigation bar button.
   ///   - style: The button's style.
   ///   - accessibilityLabel: The name of the button for VoiceOver.
+  ///   - isSelected: Whether the content is given the selected state, such as for a button that turns a mode on.
+  ///   - holdsPressedLook: Whether the content keeps the pressed state for a moment after a tap, so it stays pressed
+  ///     while the page that it opens slides in.
   ///   - content: The content for the button's state.
   ///   - action: The block to call when the button is tapped.
   /// - Returns: A button.
   public static func custom(width: CGFloat = Sizing.iOS.navigationBarButtonHeight,
                             style: Style = .borderless,
                             accessibilityLabel: String? = nil,
+                            isSelected: Bool = false,
+                            holdsPressedLook: Bool = false,
                             @ComposeContentBuilder content: @escaping (ButtonState) -> ComposeContent,
                             action: @escaping () -> Void) -> NavigationBarButtonItem
   {
-    NavigationBarButtonItem(content: .custom(width: width, content), style: style, action: action, isBack: false, accessibilityLabel: accessibilityLabel)
+    NavigationBarButtonItem(
+      content: .custom(width: width, content),
+      style: style,
+      isSelected: isSelected,
+      holdsPressedLook: holdsPressedLook,
+      action: action,
+      accessibilityLabel: accessibilityLabel
+    )
   }
 
   /// Makes a back button.

@@ -56,7 +56,7 @@ enum NavigationBarStyle {
     #endif
   }()
 
-  /// How far the titles of buttons are moved up from the center, so they are where the legacy bar draws them.
+  /// How far the titles of buttons are moved up from the center of the button.
   ///
   /// - Parameter scale: The scale of the display.
   /// - Returns: The offset.
