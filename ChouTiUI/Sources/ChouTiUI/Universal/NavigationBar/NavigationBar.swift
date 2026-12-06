@@ -61,7 +61,7 @@ public final class NavigationBar: BaseView {
   private var content = NavigationBarContent()
 
   /// The views that show the content now.
-  private var items: NavigationBarItemsView?
+  private var itemsView: NavigationBarItemsView?
 
   // MARK: - Init
 
@@ -100,36 +100,36 @@ public final class NavigationBar: BaseView {
     self.content = content
 
     let isAnimated = transition != .none && window != nil
-    let oldItems = items
-    let allOldItems = subviews.compactMap { $0 as? NavigationBarItemsView }
-    let newItems: NavigationBarItemsView
-    if isAnimated, let leavingItems = allOldItems.first(where: { $0 !== oldItems && $0.pageView === pageView }) {
-      newItems = leavingItems
-      newItems.update(content)
-      newItems.update(backTitle: backTitle)
+    let oldItemsView = itemsView
+    let allOldItemsViews = subviews.compactMap { $0 as? NavigationBarItemsView }
+    let newItemsView: NavigationBarItemsView
+    if isAnimated, let leavingItemsView = allOldItemsViews.first(where: { $0 !== oldItemsView && $0.pageView === pageView }) {
+      newItemsView = leavingItemsView
+      newItemsView.update(content)
+      newItemsView.update(backTitle: backTitle)
     } else {
-      newItems = NavigationBarItemsView(content: content, of: pageView, backTitle: backTitle, onBack: { [weak self] in self?.onBack?() })
-      if let lowestItems = allOldItems.first {
-        insertSubview(newItems, belowSubview: lowestItems)
+      newItemsView = NavigationBarItemsView(content: content, of: pageView, backTitle: backTitle, onBack: { [weak self] in self?.onBack?() })
+      if let lowestItemsView = allOldItemsViews.first {
+        insertSubview(newItemsView, belowSubview: lowestItemsView)
       } else {
-        addSubview(newItems)
+        addSubview(newItemsView)
       }
     }
-    items = newItems
-    newItems.frame = bounds
-    newItems.layoutIfNeeded()
+    itemsView = newItemsView
+    newItemsView.frame = bounds
+    newItemsView.layoutIfNeeded()
 
     if hadShadow != content.hasShadow {
       updateBackground()
     }
 
-    guard isAnimated, let oldItems else {
-      allOldItems.forEach { $0.removeFromSuperview() } // also the ones that still leave
+    guard isAnimated, let oldItemsView else {
+      allOldItemsViews.forEach { $0.removeFromSuperview() } // also the ones that still leave
       return
     }
-    bringSubviewToFront(oldItems) // the items that leave are on top
-    newItems.animateIn(transition)
-    oldItems.animateOut(transition)
+    bringSubviewToFront(oldItemsView) // the items that leave are on top
+    newItemsView.animateIn(transition)
+    oldItemsView.animateOut(transition)
   }
 
   /// Shows other content of the same page. It doesn't stop the animations that bring the page in.
@@ -138,7 +138,7 @@ public final class NavigationBar: BaseView {
   func update(_ content: NavigationBarContent) {
     let hadShadow = self.content.hasShadow
     self.content = content
-    items?.update(content)
+    itemsView?.update(content)
     if hadShadow != content.hasShadow {
       updateBackground()
     }
@@ -148,7 +148,7 @@ public final class NavigationBar: BaseView {
   ///
   /// - Parameter backTitle: The title of the previous page.
   func update(backTitle: String) {
-    items?.update(backTitle: backTitle)
+    itemsView?.update(backTitle: backTitle)
   }
 
   private func updateBackground() {
@@ -200,6 +200,6 @@ public final class NavigationBar: BaseView {
     super.layoutSubviews()
 
     background.frame = bounds
-    items?.frame = bounds
+    itemsView?.frame = bounds
   }
 }

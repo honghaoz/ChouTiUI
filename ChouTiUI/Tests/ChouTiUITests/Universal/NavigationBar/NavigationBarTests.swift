@@ -57,16 +57,16 @@ class NavigationBarTests: XCTestCase {
     bar.show(NavigationBarContent(title: "Home", trailingItems: [.title("Edit", action: {})]), of: BaseView(), backTitle: nil, transition: .none)
 
     // then: it has one view with the content
-    let items = try itemsViews(in: bar).first.unwrap()
+    let itemsView = try itemsViews(in: bar).first.unwrap()
     expect(itemsViews(in: bar).count) == 1
-    expect(items.frame) == bar.bounds
+    expect(itemsView.frame) == bar.bounds
 
     // when: show other content without a transition
     bar.show(NavigationBarContent(title: "Settings", hasShadow: false), of: BaseView(), backTitle: "Home", transition: .none)
 
     // then: only the new one is left
     expect(itemsViews(in: bar).count) == 1
-    expect(itemsViews(in: bar).first) !== items
+    expect(itemsViews(in: bar).first) !== itemsView
   }
 
   func test_show_animated() throws {
@@ -75,18 +75,18 @@ class NavigationBarTests: XCTestCase {
       let (bar, window) = makeBar()
       defer { window.close() }
       bar.show(NavigationBarContent(title: "Home"), of: BaseView(), backTitle: nil, transition: .none)
-      let oldItems = try itemsViews(in: bar).first.unwrap()
+      let oldItemsView = try itemsViews(in: bar).first.unwrap()
 
       // when: show other content with a transition
       bar.show(NavigationBarContent(title: "Settings"), of: BaseView(), backTitle: "Home", transition: transition)
 
       // then: both are there, the old one is on top and doesn't take taps
-      expect(itemsViews(in: bar).map { $0 === oldItems }) == [false, true]
+      expect(itemsViews(in: bar).map { $0 === oldItemsView }) == [false, true]
       #if canImport(AppKit)
-      expect(oldItems.ignoreHitTest) == true
+      expect(oldItemsView.ignoreHitTest) == true
       #endif
       #if canImport(UIKit)
-      expect(oldItems.isUserInteractionEnabled) == false
+      expect(oldItemsView.isUserInteractionEnabled) == false
       #endif
 
       // then: the old one leaves once its animations end
@@ -127,8 +127,8 @@ class NavigationBarTests: XCTestCase {
     let (bar, window) = makeBar()
     defer { window.close() }
     bar.show(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]), of: BaseView(), backTitle: "Home", transition: .none)
-    let items = try itemsViews(in: bar).first.unwrap()
-    let (leading, trailing, title) = (items.subviews[0], items.subviews[1], items.subviews[2])
+    let itemsView = try itemsViews(in: bar).first.unwrap()
+    let (leading, trailing, title) = (itemsView.subviews[0], itemsView.subviews[1], itemsView.subviews[2])
     let titleWidth = title.frame.width
 
     // when: update the content
@@ -136,7 +136,7 @@ class NavigationBarTests: XCTestCase {
     bar.update(content)
 
     // then: the same view shows it
-    expect(itemsViews(in: bar).map { $0 === items }) == [true]
+    expect(itemsViews(in: bar).map { $0 === itemsView }) == [true]
     expect(title.frame.width > titleWidth) == true
     expect(leading.frame.size) == content.leadingItems[0].size(at: leading.displayScale)
     expect(trailing.frame.size) == content.trailingItems[0].size(at: trailing.displayScale)
@@ -205,15 +205,15 @@ class NavigationBarTests: XCTestCase {
     defer { window.close() }
     bar.show(NavigationBarContent(title: "Home"), of: BaseView(), backTitle: nil, transition: .none)
     bar.show(NavigationBarContent(title: "Settings"), of: BaseView(), backTitle: "Home", transition: .push)
-    let items = try itemsViews(in: bar).first.unwrap()
+    let itemsView = try itemsViews(in: bar).first.unwrap()
 
     // when: update the content
     bar.update(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]))
 
     // then: the same view shows it, and its animations go on
-    expect(itemsViews(in: bar).first) === items
-    expect(items.subviews[1].isHidden) == false
-    for part in [items.subviews[1], items.subviews[2]] {
+    expect(itemsViews(in: bar).first) === itemsView
+    expect(itemsView.subviews[1].isHidden) == false
+    for part in [itemsView.subviews[1], itemsView.subviews[2]] {
       let slide = try (part.unsafeLayer.animation(forKey: "position") as? CASpringAnimation).unwrap()
       expect(try (slide.fromValue as? CGPoint).unwrap().x > 0) == true
       expect((part.unsafeLayer.animation(forKey: "opacity") as? CAKeyframeAnimation)?.values as? [Float]) == [0, 0, 1]

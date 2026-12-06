@@ -97,24 +97,24 @@ public struct NavigationBarButtonItem {
   ///   - style: The button's style.
   ///   - isSelected: Whether the button shows its selected look.
   ///   - holdsPressedLook: Whether the button keeps its pressed look for a moment after a tap.
-  ///   - action: The block to call when the button is tapped.
   ///   - isBack: Whether the button has the shape of a back button. A back button is wider, so its arrow has space.
   ///   - accessibilityLabel: The name of the button for VoiceOver.
+  ///   - action: The block to call when the button is tapped.
   private init(content: Content,
                style: Style,
                isSelected: Bool = false,
                holdsPressedLook: Bool = false,
-               action: @escaping () -> Void,
                isBack: Bool = false,
-               accessibilityLabel: String?)
+               accessibilityLabel: String?,
+               action: @escaping () -> Void)
   {
     self.content = content
     self.style = style
     self.isSelected = isSelected
     self.holdsPressedLook = holdsPressedLook
-    self.action = action
     self.isBack = isBack
     self.accessibilityLabel = accessibilityLabel
+    self.action = action
     switch content {
     case .title(let title):
       titleWidth = Self.width(of: title)
@@ -146,8 +146,8 @@ public struct NavigationBarButtonItem {
       style: style,
       isSelected: isSelected,
       holdsPressedLook: holdsPressedLook,
-      action: action,
-      accessibilityLabel: title
+      accessibilityLabel: title,
+      action: action
     )
   }
 
@@ -173,8 +173,8 @@ public struct NavigationBarButtonItem {
       style: .borderless,
       isSelected: isSelected,
       holdsPressedLook: holdsPressedLook,
-      action: action,
-      accessibilityLabel: accessibilityLabel
+      accessibilityLabel: accessibilityLabel,
+      action: action
     )
   }
 
@@ -203,8 +203,8 @@ public struct NavigationBarButtonItem {
       style: style,
       isSelected: isSelected,
       holdsPressedLook: holdsPressedLook,
-      action: action,
-      accessibilityLabel: accessibilityLabel
+      accessibilityLabel: accessibilityLabel,
+      action: action
     )
   }
 
@@ -215,6 +215,6 @@ public struct NavigationBarButtonItem {
   ///   - action: The block to call when the button is tapped.
   /// - Returns: A button.
   static func back(_ title: String, action: @escaping () -> Void) -> NavigationBarButtonItem {
-    NavigationBarButtonItem(content: .title(title), style: .bordered, action: action, isBack: true, accessibilityLabel: title)
+    NavigationBarButtonItem(content: .title(title), style: .bordered, isBack: true, accessibilityLabel: title, action: action)
   }
 }
