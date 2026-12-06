@@ -143,6 +143,36 @@ class NoNotchWindowTests: XCTestCase {
     expect(frame) == CGRect(x: 0, y: 0, width: 474, height: 825)
   }
 
+  // MARK: - Status Bar Height
+
+  func test_statusBarHeight_sceneAtTop() {
+    // given: a scene at the top of the screen, such as a full-screen app
+    // then: the status bar is over it
+    let height = NoNotchWindow.statusBarHeight(
+      sceneFrameInScreen: CGRect(x: 0, y: 0, width: 834, height: 1210),
+      statusBarFrame: CGRect(x: 0, y: 0, width: 834, height: 32)
+    )
+    expect(height) == 32
+  }
+
+  func test_statusBarHeight_sceneBelowTop() {
+    // given: a floating window away from the top of the screen, which still reports a status bar frame
+    // then: the status bar isn't over it
+    let height = NoNotchWindow.statusBarHeight(
+      sceneFrameInScreen: CGRect(x: 180, y: 135, width: 474, height: 825),
+      statusBarFrame: CGRect(x: 0, y: 0, width: 474, height: 32)
+    )
+    expect(height) == 0
+  }
+
+  func test_statusBarHeight_hidden() {
+    // given: a scene at the top of the screen with the status bar hidden, or with no status bar manager
+    // then: there's no status bar over it
+    let frame = CGRect(x: 0, y: 0, width: 834, height: 1210)
+    expect(NoNotchWindow.statusBarHeight(sceneFrameInScreen: frame, statusBarFrame: .zero)) == 0
+    expect(NoNotchWindow.statusBarHeight(sceneFrameInScreen: frame, statusBarFrame: nil)) == 0
+  }
+
   /// Returns the window's frame on a phone with a notch, with the safe area that the phone has in an orientation.
   private func frame(orientation: UIInterfaceOrientation) -> CGRect {
     let isPortrait = orientation.isPortrait

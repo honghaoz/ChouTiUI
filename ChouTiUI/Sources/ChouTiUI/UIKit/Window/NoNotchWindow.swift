@@ -32,11 +32,12 @@
 
 import UIKit
 
-/// A window that stays clear of the notch or the Dynamic Island, and of the home indicator, with rounded corners.
+/// A window that stays clear of the notch or the Dynamic Island, and on a phone of the home indicator, with rounded
+/// corners.
 ///
 /// The window sits below the status bar, so keep the status bar shown. On a phone with round screen corners, it keeps its
-/// size when the device rotates. On an iPad, it fills the rest of the scene, and fills a scene that the status bar doesn't
-/// cover, such as a floating window. Views in it have no safe area insets at its sides.
+/// size when the device rotates. On an iPad, it fills the rest of the scene, under the home indicator, and fills a scene
+/// that the status bar doesn't cover, such as a floating window. Views in it have no safe area insets at its sides.
 ///
 /// Example:
 /// ```swift
@@ -130,15 +131,28 @@ open class NoNotchWindow: UIWindow {
     }
   }
 
-  /// Returns the height of the status bar over a scene, or 0 when the status bar is hidden or the scene is away from the
-  /// top of the screen, such as a floating window.
+  /// Returns the height of the status bar over a scene.
   private func statusBarHeight(in windowScene: UIWindowScene) -> CGFloat {
     let sceneSpace = windowScene.coordinateSpace
-    let sceneFrame = sceneSpace.convert(sceneSpace.bounds, to: windowScene.screen.coordinateSpace)
-    guard sceneFrame.minY <= 0 else {
+    return Self.statusBarHeight(
+      sceneFrameInScreen: sceneSpace.convert(sceneSpace.bounds, to: windowScene.screen.coordinateSpace),
+      statusBarFrame: windowScene.statusBarManager?.statusBarFrame
+    )
+  }
+
+  /// Returns the height of the status bar over a scene, or 0 when the status bar is hidden or the scene is away from the
+  /// top of the screen, such as a floating window.
+  ///
+  /// - Parameters:
+  ///   - sceneFrameInScreen: The scene's frame in the screen's coordinate space.
+  ///   - statusBarFrame: The scene's status bar frame, or `nil` when the scene has no status bar manager.
+  /// - Returns: The height.
+  static func statusBarHeight(sceneFrameInScreen: CGRect, statusBarFrame: CGRect?) -> CGFloat {
+    // a scene below the top of the screen reports a status bar frame too, though the status bar isn't over it
+    guard sceneFrameInScreen.minY <= 0 else {
       return 0
     }
-    return windowScene.statusBarManager?.statusBarFrame.height ?? 0
+    return statusBarFrame?.height ?? 0
   }
 
   /// Returns the window's frame in a scene.
@@ -163,7 +177,8 @@ open class NoNotchWindow: UIWindow {
                     displayCornerRadius: CGFloat) -> CGRect
   {
     guard idiom == .phone else {
-      // no notch or home indicator to stay clear of, and the screen's corners clip the window's bottom corners
+      // no notch to stay clear of, and the window goes under the home indicator, which hides when it's idle; the
+      // screen's corners clip the window's bottom corners
       return sceneBounds.inset(by: UIEdgeInsets(top: statusBarHeight, left: 0, bottom: 0, right: 0))
     }
 
