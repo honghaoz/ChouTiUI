@@ -28,6 +28,7 @@
 //  IN THE SOFTWARE.
 //
 
+import ComposeUI
 @testable import ChouTi
 
 import ChouTiTest
@@ -43,13 +44,15 @@ class PageHostViewTests: XCTestCase {
     let pageView = BaseView()
     let hostView = PageHostView(pageView: pageView, cornerRadius: 12)
 
-    // then: it has a shadow, and clips the page to the rounded corners
-    let layer = hostView.unsafeLayer
-    expect(layer.shadowColor) == Color.black.cgColor
-    expect(layer.shadowOpacity) == 0.3
-    expect(layer.shadowRadius) == 8
-    expect(layer.shadowOffset) == .zero
-    expect(layer.masksToBounds) == false
+    // then: it has a shadow below the page, and clips the page to the rounded corners
+    expect(hostView.unsafeLayer.masksToBounds) == false
+    let shadowLayer = try hostView.shadowLayer().unwrap()
+    expect(hostView.unsafeLayer.sublayers?.first) === shadowLayer
+    expect(shadowLayer.shadowColor) == Color.black.cgColor
+    expect(shadowLayer.shadowOpacity) == 0.3
+    expect(shadowLayer.shadowRadius) == 8
+    expect(shadowLayer.shadowOffset) == .zero
+    expect(shadowLayer.opacity) == 1
     let clipView = try pageView.superview.unwrap()
     expect(clipView.superview) === hostView
     expect(clipView.unsafeLayer.cornerRadius) == 12
@@ -57,19 +60,30 @@ class PageHostViewTests: XCTestCase {
     expect(clipView.unsafeLayer.masksToBounds) == true
   }
 
-  func test_layout() {
+  func test_layout() throws {
     // given: a host view
     let pageView = BaseView()
     let hostView = PageHostView(pageView: pageView, cornerRadius: 12)
+    let shadowLayer = try hostView.shadowLayer().unwrap()
 
     for size in [CGSize(width: 100, height: 200), CGSize(width: 10, height: 200), .zero] {
       // when: its size changes
       hostView.frame = CGRect(origin: CGPoint(x: 5, y: 6), size: size)
       hostView.layoutIfNeeded()
 
-      // then: the page and the shadow fill it
-      expect(pageView.frame) == CGRect(origin: .zero, size: size)
-      expect(hostView.unsafeLayer.shadowPath?.boundingBox ?? .zero) == CGRect(origin: .zero, size: size)
+      // then: the page and the shadow fill it, and the shadow has the page's shape, which isn't more round than a side
+      let bounds = CGRect(origin: .zero, size: size)
+      expect(pageView.frame) == bounds
+      expect(shadowLayer.frame) == bounds
+      let shadowCornerRadius = min(12, size.width / 2, size.height / 2)
+      expect(shadowLayer.shadowPath) == Rectangle(cornerRadius: shadowCornerRadius).path(in: bounds)
+
+      // then: the shadow is cut out under the page
+      let maskPath = try (shadowLayer.mask as? CAShapeLayer).unwrap().path.unwrap()
+      if size != .zero {
+        expect(maskPath.contains(CGPoint(x: size.width / 2, y: size.height / 2), using: .evenOdd)) == false
+        expect(maskPath.contains(CGPoint(x: -4, y: size.height / 2), using: .evenOdd)) == true
+      }
     }
   }
 
@@ -90,32 +104,35 @@ class PageHostViewTests: XCTestCase {
   }
 
   func test_setShadowVisible() throws {
-    // given: a host view
+    // given: a host view in a window, where a layer's change animates unless it says not to
     let hostView = PageHostView(pageView: BaseView(), cornerRadius: 0)
-    let layer = hostView.unsafeLayer
+    let window = RouterTestWindow(view: hostView)
+    defer { window.close() }
+    CATransaction.flush()
+    let layer = try hostView.shadowLayer().unwrap()
 
     // when: show the shadow, which is visible already
     hostView.setShadowVisible(true, animated: true)
 
     // then: nothing changes
-    expect(layer.shadowOpacity) == 0.3
-    expect(layer.animation(forKey: "shadowOpacity")) == nil
+    expect(layer.opacity) == 1
+    expect(layer.animation(forKey: "opacity")) == nil
 
     // when: hide the shadow with animation
     hostView.setShadowVisible(false, animated: true)
 
     // then: it fades out for as long as a slide
-    expect(layer.shadowOpacity) == 0
-    let animation = try (layer.animation(forKey: "shadowOpacity") as? CAKeyframeAnimation).unwrap()
-    expect(animation.values as? [Float]) == [0.3, 0.3, 0]
+    expect(layer.opacity) == 0
+    let animation = try (layer.animation(forKey: "opacity") as? CAKeyframeAnimation).unwrap()
+    expect(animation.values as? [Float]) == [1, 1, 0]
     expect(animation.duration) == PageTransition.slideDuration
 
     // when: show the shadow without animation
     hostView.setShadowVisible(true, animated: false)
 
     // then: it's visible at once
-    expect(layer.shadowOpacity) == 0.3
-    expect(layer.animation(forKey: "shadowOpacity")) == nil
+    expect(layer.opacity) == 1
+    expect(layer.animation(forKey: "opacity")) == nil
   }
 
   func test_removePageView() {
@@ -142,5 +159,13 @@ class PageHostViewTests: XCTestCase {
 
     // then: the page stays in the other view
     expect(pageView.superview) === otherView
+  }
+}
+
+extension PageHostView {
+
+  /// The layer that draws the page's shadow.
+  func shadowLayer() -> DropShadowLayer? {
+    unsafeLayer.sublayers?.first(where: { $0 is DropShadowLayer }) as? DropShadowLayer
   }
 }

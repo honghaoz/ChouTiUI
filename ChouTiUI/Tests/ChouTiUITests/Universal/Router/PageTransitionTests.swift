@@ -172,24 +172,23 @@ class PageTransitionTests: XCTestCase {
     expect(fade.duration) == 4
   }
 
-  func test_fade_shadow() throws {
-    // given: a layer with a shadow
+  func test_fade_withoutWait() throws {
+    // given: a partly visible layer
     let layer = CALayer()
-    layer.shadowOpacity = 0.5
+    layer.opacity = 0.5
 
-    // when: fade the shadow out
-    PageTransition.fade(layer, opacity: \.shadowOpacity, to: 0, duration: 1, curve: .linear)
+    // when: fade it out
+    PageTransition.fade(layer, to: 0, duration: 1, curve: .linear)
 
     // then: it fades from how visible it is, without a wait
-    expect(layer.shadowOpacity) == 0
-    expect(layer.opacity) == 1
-    let fade = try (layer.animation(forKey: "shadowOpacity") as? CAKeyframeAnimation).unwrap()
+    expect(layer.opacity) == 0
+    let fade = try (layer.animation(forKey: "opacity") as? CAKeyframeAnimation).unwrap()
     expect(fade.values as? [Float]) == [0.5, 0.5, 0]
     expect(fade.keyTimes) == [0, 0, 1]
     expect(fade.duration) == 1
 
     // when: stop the fade
-    PageTransition.stopFade(layer, opacity: \.shadowOpacity)
+    PageTransition.stopFade(layer)
 
     // then: it's gone
     expect(layer.animationKeys()) == nil
