@@ -140,12 +140,12 @@ class TopHighlightLayerTests: XCTestCase {
     let layer = TopHighlightLayer()
     layer.topCornerRadius = 12
     layer.add(to: hostLayer)
-    let oldPath = try layer.path.unwrap()
 
-    // when: the host layer's size animates
+    // when: the host layer's size animates, before the layer lays out
     hostLayer.animateFrame(to: CGRect(x: 0, y: 0, width: 300, height: 100), timing: .easeInEaseOut(duration: 1.5))
 
     // then: the line animates from the old size to the new one, the same way
+    let oldPath = TopHighlightLayer.path(size: CGSize(width: 200, height: 100), cornerRadius: 12)
     let newPath = TopHighlightLayer.path(size: CGSize(width: 300, height: 100), cornerRadius: 12)
     let animation = try (layer.animation(forKey: "path") as? CABasicAnimation).unwrap()
     expect(animation.duration) == 1.5

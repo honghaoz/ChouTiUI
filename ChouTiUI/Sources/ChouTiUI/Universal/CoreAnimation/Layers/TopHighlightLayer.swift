@@ -98,17 +98,18 @@ open class TopHighlightLayer: BaseCAShapeLayer {
     hostLayer.addFullSizeSublayer(
       self,
       onAddSizeChangeAnimation: { [weak self] context, sizeAnimation in
-        self?.animatePath(to: context.newBounds.size, like: sizeAnimation)
+        self?.animatePath(from: context.oldBounds.size, to: context.newBounds.size, like: sizeAnimation)
       }
     )
   }
 
-  /// Animates the line to a size, the same way as the layer's size animates.
+  /// Animates the line from one size to another, the same way as the layer's size animates.
   ///
   /// - Parameters:
+  ///   - oldSize: The size that the layer animates from.
   ///   - size: The size that the layer animates to.
   ///   - sizeAnimation: The animation of the size.
-  private func animatePath(to size: CGSize, like sizeAnimation: CABasicAnimation) {
+  private func animatePath(from oldSize: CGSize, to size: CGSize, like sizeAnimation: CABasicAnimation) {
     guard let animation = sizeAnimation.copy() as? CABasicAnimation else {
       return
     }
@@ -116,7 +117,8 @@ open class TopHighlightLayer: BaseCAShapeLayer {
     let path = Self.path(size: size, cornerRadius: topCornerRadius)
     animation.keyPath = Constants.pathKey
     animation.isAdditive = false
-    animation.fromValue = presentation()?.path ?? self.path
+    // the line on screen, or the line at the old size when the layer isn't on screen yet
+    animation.fromValue = presentation()?.path ?? Self.path(size: oldSize, cornerRadius: topCornerRadius)
     animation.toValue = path
     self.path = path
     add(animation, forKey: Constants.pathKey)
