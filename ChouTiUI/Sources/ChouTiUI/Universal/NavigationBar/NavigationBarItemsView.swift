@@ -81,11 +81,17 @@ final class NavigationBarItemsView: BaseView {
 
     super.init(frame: .zero)
 
-    // content wider than its view, such as a title view that takes less width than it needs, isn't cut off and
-    // doesn't scroll
     for view in [leadingView, trailingView, titleView] {
       view.clippingBehavior = .never
-      view.scrollBehavior = .never
+    }
+    // the title view's content fits its width, so the view never scrolls
+    titleView.scrollBehavior = .never
+    titleView.onDidRender { _, context in
+      ChouTi.assert(
+        context.contentSize.width <= context.renderBounds.width,
+        "a title view's content is wider than the view",
+        metadata: ["contentWidth": "\(context.contentSize.width)", "width": "\(context.renderBounds.width)"]
+      )
     }
     showContent()
     for view in [leadingView, trailingView, titleView] {

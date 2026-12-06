@@ -217,6 +217,11 @@ class NavigationBarItemsViewTests: XCTestCase {
 
   func test_layout_titleView_widerContent() throws {
     // given: a title view whose content is wider than the width it takes
+    var assertionMessage: String?
+    ChouTi.Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessage = message
+    }
+    defer { ChouTi.Assert.resetTestAssertionFailureHandler() }
     let titleView = NavigationBarTitleView(
       width: { _ in 150 },
       content: {
@@ -230,10 +235,37 @@ class NavigationBarItemsViewTests: XCTestCase {
     let title = try (parts(of: view).title as? ComposeView).unwrap()
     title.refresh(animated: false)
 
-    // then: it takes its width, and the content isn't cut off and doesn't scroll
+    // then: it asserts, and it takes its width without scrolling
+    expect(assertionMessage) == "a title view's content is wider than the view"
     expect(title.frame.width) == 150
-    expect(title.clipsToBounds) == false
     expect(title.isScrollEnabled) == false
+  }
+
+  func test_layout_titleView_fittingContent() throws {
+    // given: a title view whose content fills its width
+    var assertionMessage: String?
+    ChouTi.Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessage = message
+    }
+    defer { ChouTi.Assert.resetTestAssertionFailureHandler() }
+    let titleView = NavigationBarTitleView(
+      width: { _ in 150 },
+      content: {
+        ColorNode(.red)
+          .frame(width: .flexible, height: 30)
+      }
+    )
+    let view = makeView(NavigationBarContent(title: "Settings", titleView: titleView), backTitle: "Home")
+
+    // when: it renders
+    let title = try (parts(of: view).title as? ComposeView).unwrap()
+    title.refresh(animated: false)
+
+    // then: it doesn't assert, doesn't scroll and doesn't cut off what draws past its edges
+    expect(assertionMessage) == nil
+    expect(title.frame.width) == 150
+    expect(title.isScrollEnabled) == false
+    expect(title.clipsToBounds) == false
   }
 
   func test_update_titleView() throws {
