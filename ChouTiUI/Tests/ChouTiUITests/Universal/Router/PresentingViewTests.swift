@@ -581,7 +581,7 @@ class PresentingViewTests: XCTestCase {
 
     // then: the page fills it
     expect(page.convert(page.bounds, to: presentingView)) == CGRect(x: 0, y: 0, width: 200, height: 300)
-    expect(shadowLayer.shadowPath?.boundingBox) == CGRect(x: 0, y: 0, width: 200, height: 300)
+    expect(shadowLayer.frame) == CGRect(x: -24, y: -24, width: 248, height: 348)
 
     // when: the size changes while the page is being dismissed
     presentingView.dismiss(animated: true, completion: nil)
@@ -700,12 +700,11 @@ class PresentingViewTests: XCTestCase {
 
     // then: the page has rounded corners and a shadow
     let hostView = try presentingView.subviews.last.unwrap()
-    let clipLayer = try hostView.subviews.first.unwrap().unsafeLayer
+    let clipLayer = try hostView.subviews.last.unwrap().unsafeLayer
     expect(clipLayer.cornerRadius) == 12
     expect(clipLayer.masksToBounds) == true
     let shadowLayer = try (hostView as? PageHostView).unwrap().shadowLayer().unwrap()
-    expect(shadowLayer.shadowOpacity) == 0.3
-    expect(shadowLayer.shadowRadius) == 8
+    expect(shadowLayer.contents as AnyObject?) === PageHostView.shadowImage(cornerRadius: 12)
     expect(shadowLayer.opacity) == 1
     expect(hostView.unsafeLayer.masksToBounds) == false
   }
@@ -719,7 +718,7 @@ class PresentingViewTests: XCTestCase {
 
     // then: the page's corners match a standard window's on macOS, and NoNotchWindow's on iOS
     let hostView = try presentingView.subviews.last.unwrap()
-    let clipLayer = try hostView.subviews.first.unwrap().unsafeLayer
+    let clipLayer = try hostView.subviews.last.unwrap().unsafeLayer
     #if os(macOS)
     expect(clipLayer.cornerRadius) == Sizing.macOS.windowCornerRadius
     #elseif os(iOS)
