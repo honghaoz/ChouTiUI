@@ -63,7 +63,7 @@ public struct NavigationBarTitleView {
   let width: (Widths) -> CGFloat
 
   /// The view's content, in a space as wide as the view and as high as the bar below the window's title bar. Smaller
-  /// content is in the center, and wider content isn't supported.
+  /// content is in the center, and larger content isn't supported.
   let content: () -> ComposeContent
 
   /// Initialize a title view.
@@ -72,7 +72,7 @@ public struct NavigationBarTitleView {
   ///   - width: Returns the view's width for the widths that it can take, at most `max`. A width over `preferred` makes
   ///     the back button short. The default takes the preferred width.
   ///   - content: The view's content, in a space as wide as the view and as high as the bar below the window's title bar.
-  ///     Smaller content is in the center, and wider content isn't supported.
+  ///     Smaller content is in the center, and larger content isn't supported.
   public init(width: @escaping (Widths) -> CGFloat = { $0.preferred },
               @ComposeContentBuilder content: @escaping () -> ComposeContent)
   {

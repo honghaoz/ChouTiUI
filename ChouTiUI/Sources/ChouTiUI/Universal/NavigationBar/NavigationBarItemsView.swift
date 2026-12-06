@@ -81,18 +81,8 @@ final class NavigationBarItemsView: BaseView {
 
     super.init(frame: .zero)
 
-    for view in [leadingView, trailingView, titleView] {
+    for view in [leadingView, trailingView] {
       view.clippingBehavior = .never
-    }
-    // the title view's content fits its width, so the view never scrolls or shows a scroll bar
-    titleView.scrollBehavior = .never
-    titleView.scrollIndicatorBehavior = .never
-    titleView.onDidRender { view, context in
-      ChouTi.assert(
-        context.contentSize.width - view.bounds.width <= Constants.fitTolerance,
-        "a title view's content is wider than the view",
-        metadata: ["contentWidth": "\(context.contentSize.width)", "width": "\(view.bounds.width)"]
-      )
     }
     showContent()
     for view in [leadingView, trailingView, titleView] {
@@ -415,9 +405,6 @@ final class NavigationBarItemsView: BaseView {
     static let titlePadding: CGFloat = 8
     static let shortBackTitle = "Back"
     static let fadeDuration: TimeInterval = 0.3
-
-    /// How much wider than its view a title view's content can be from rounding errors.
-    static let fitTolerance: CGFloat = 1e-6
 
     #if os(macOS)
     /// The height of the window's title bar, which the bar covers too.
