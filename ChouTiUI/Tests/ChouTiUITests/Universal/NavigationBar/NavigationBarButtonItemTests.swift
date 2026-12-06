@@ -50,9 +50,10 @@ class NavigationBarButtonItemTests: XCTestCase {
     var tapCount = 0
     let item = NavigationBarButtonItem.title("Done", action: { tapCount += 1 })
 
-    // then: it has a border, and isn't a back button
+    // then: it has a border, isn't a back button, and has no keyboard shortcuts
     expect(item.style) == .bordered
     expect(item.isBack) == false
+    expect(item.keyEquivalents.isEmpty) == true
 
     // when: call its action
     item.action()
@@ -75,9 +76,14 @@ class NavigationBarButtonItemTests: XCTestCase {
     // given: a back button
     let item = NavigationBarButtonItem.back("Home", action: {})
 
-    // then: it has the shape of a back button
+    // then: it has the shape of a back button, and the left arrow key taps it on macOS
     expect(item.isBack) == true
     expect(item.style) == .bordered
+    #if canImport(AppKit)
+    expect(item.keyEquivalents) == [.leftArrow]
+    #else
+    expect(item.keyEquivalents.isEmpty) == true
+    #endif
   }
 
   func test_shape() {
@@ -102,18 +108,19 @@ class NavigationBarButtonItemTests: XCTestCase {
     expect(tapCount) == 1
   }
 
-  func test_selected_holdsPressedLook() {
-    // given: buttons that are selected and hold their pressed look
+  func test_selected_holdsPressedLook_keyEquivalents() {
+    // given: buttons that are selected, hold their pressed look and have a keyboard shortcut
     let items: [NavigationBarButtonItem] = [
-      .title("Edit", isSelected: true, holdsPressedLook: true, action: {}),
-      .shape(Circle(), accessibilityLabel: nil, isSelected: true, holdsPressedLook: true, action: {}),
-      .custom(isSelected: true, holdsPressedLook: true, content: { _ in SpacerNode() }, action: {}),
+      .title("Edit", isSelected: true, holdsPressedLook: true, keyEquivalents: ["e"], action: {}),
+      .shape(Circle(), accessibilityLabel: nil, isSelected: true, holdsPressedLook: true, keyEquivalents: ["e"], action: {}),
+      .custom(isSelected: true, holdsPressedLook: true, keyEquivalents: ["e"], content: { _ in SpacerNode() }, action: {}),
     ]
 
-    // then: they keep both
+    // then: they keep all three
     for item in items {
       expect(item.isSelected) == true
       expect(item.holdsPressedLook) == true
+      expect(item.keyEquivalents) == ["e"]
     }
 
     // then: a back button does neither
@@ -661,51 +668,58 @@ class NavigationBarButtonItemTests: XCTestCase {
     expect(tapCount) == 1
   }
 
-  func test_node_backKey() throws {
-    for (item, isBack) in [(NavigationBarButtonItem.back("Home", action: {}), true), (.title("Home", action: {}), false)] {
-      // given: a button in a window, whose action counts taps
-      var tapCount = 0
-      var isEnabled = true
-      let counted = isBack ? NavigationBarButtonItem.back(item.accessibilityLabel ?? "", action: { tapCount += 1 }) : .title("Home", action: { tapCount += 1 })
-      let view = ComposeView { self.makeNode(counted, isEnabled: { isEnabled }) }
-      view.frame = CGRect(x: 0, y: 0, width: 200, height: 50)
-      let window = RouterTestWindow(view: view)
-      defer { window.close() }
-      view.refresh(animated: false)
-
-      // when: press the left arrow key
-      let isHandled = try view.window.unwrap().performKeyEquivalent(with: .arrowKey(in: view.window))
-
-      // then: only a back button takes it, and taps itself after its pressed state shows
-      expect(isHandled) == isBack
-      expect(tapCount) == 0
-      expect(tapCount).toEventually(beEqual(to: isBack ? 1 : 0))
-
-      // when: press it while the button is disabled
-      isEnabled = false
-      let isHandledWhileDisabled = try view.window.unwrap().performKeyEquivalent(with: .arrowKey(in: view.window))
-
-      // then: the button doesn't take it
-      expect(isHandledWhileDisabled) == false
+  func test_node_keyEquivalents() throws {
+    // given: a back button, a button with the right arrow key and a button without a key, in a window, whose actions
+    // count taps
+    var backCount = 0
+    var nextCount = 0
+    var plainCount = 0
+    var isEnabled = true
+    let back = NavigationBarButtonItem.back("Home", action: { backCount += 1 })
+    let next = NavigationBarButtonItem.title("Next", keyEquivalents: [.rightArrow], action: { nextCount += 1 })
+    let plain = NavigationBarButtonItem.title("Done", action: { plainCount += 1 })
+    let view = ComposeView {
+      HStack {
+        self.makeNode(back, isEnabled: { isEnabled })
+        self.makeNode(next, isEnabled: { isEnabled })
+        self.makeNode(plain, isEnabled: { isEnabled })
+      }
     }
-  }
-
-  func test_isBackKey() throws {
-    // given: a window
-    let view = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    view.frame = CGRect(x: 0, y: 0, width: 300, height: 50)
     let window = RouterTestWindow(view: view)
     defer { window.close() }
+    view.refresh(animated: false)
     let nsWindow = try view.window.unwrap()
+    let rightArrow = NSEvent.arrowKey(kVK_RightArrow, character: NSRightArrowFunctionKey, in: nsWindow)
 
-    // then: only a press of the left arrow key alone goes back, not its repeats while it's held
-    expect(NavigationBarButtonItem.isBackKey(.arrowKey(in: nsWindow))) == true
-    expect(NavigationBarButtonItem.isBackKey(.arrowKey(type: .keyUp, in: nsWindow))) == false
-    expect(NavigationBarButtonItem.isBackKey(.arrowKey(kVK_RightArrow, character: NSRightArrowFunctionKey, in: nsWindow))) == false
-    for modifierFlags in [NSEvent.ModifierFlags.command, .option, .control, .shift] {
-      expect(NavigationBarButtonItem.isBackKey(.arrowKey(modifierFlags: modifierFlags, in: nsWindow))) == false
-    }
-    expect(NavigationBarButtonItem.isBackKey(.arrowKey(modifierFlags: .capsLock, in: nsWindow))) == true
-    expect(NavigationBarButtonItem.isBackKey(.arrowKey(isARepeat: true, in: nsWindow))) == false
+    // when: press the left and the right arrow keys
+    let isLeftHandled = nsWindow.performKeyEquivalent(with: .arrowKey(in: nsWindow))
+    let isRightHandled = nsWindow.performKeyEquivalent(with: rightArrow)
+
+    // then: each key taps the button that has it, after its pressed state shows
+    expect(isLeftHandled) == true
+    expect(isRightHandled) == true
+    expect(backCount) == 0
+    expect(backCount).toEventually(beEqual(to: 1))
+    expect(nextCount).toEventually(beEqual(to: 1))
+    expect(plainCount) == 0
+
+    // when: a held key repeats, or another key is pressed
+    let isRepeatHandled = nsWindow.performKeyEquivalent(with: .arrowKey(kVK_RightArrow, character: NSRightArrowFunctionKey, isARepeat: true, in: nsWindow))
+    let isOtherHandled = nsWindow.performKeyEquivalent(with: .arrowKey(kVK_DownArrow, character: NSDownArrowFunctionKey, in: nsWindow))
+
+    // then: no button takes it
+    expect(isRepeatHandled) == false
+    expect(isOtherHandled) == false
+
+    // when: press a key while the buttons are disabled
+    isEnabled = false
+    let isHandledWhileDisabled = nsWindow.performKeyEquivalent(with: rightArrow)
+
+    // then: the button doesn't take it
+    expect(isHandledWhileDisabled) == false
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    expect(nextCount) == 1
   }
   #endif
 

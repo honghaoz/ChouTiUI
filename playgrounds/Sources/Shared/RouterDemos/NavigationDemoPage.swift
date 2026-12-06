@@ -40,7 +40,7 @@ final class NavigationDemoPage: BaseView, NavigationBarItemType {
 
   private(set) lazy var navigationBarContent = Binding<NavigationBarContent>(wrappedValue: NavigationBarContent(
     title: title,
-    trailingItems: [.title("Push", action: { [weak self] in self?.push() })]
+    trailingItems: [.title("Push", keyEquivalents: Constants.pushKeyEquivalents, action: { [weak self] in self?.push() })]
   ))
 
   private weak var router: Router?
@@ -95,5 +95,17 @@ final class NavigationDemoPage: BaseView, NavigationBarItemType {
     } else {
       navigationBarContent.value.titleView = nil
     }
+  }
+
+  // MARK: - Constants
+
+  private enum Constants {
+
+    #if canImport(AppKit)
+    /// The right arrow key pushes a page, as the left arrow key pops it.
+    static let pushKeyEquivalents: [KeyEquivalent] = [.rightArrow]
+    #else
+    static let pushKeyEquivalents: [KeyEquivalent] = []
+    #endif
   }
 }

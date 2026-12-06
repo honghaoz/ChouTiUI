@@ -152,27 +152,36 @@ public final class NavigationBar: BaseView {
     background.setNeedsRefresh(animated: false)
   }
 
-  // MARK: - Back Key
+  // MARK: - Keys
 
   #if canImport(AppKit)
-  /// Lets the back button take the left arrow key when nothing in the window has the keyboard focus.
+  /// Lets the buttons take their keyboard shortcuts.
   ///
-  /// AppKit offers a key to the window's views before the focused view gets it. A focused view, such as a text field or
-  /// a list that scrolls left and right, gets the key first: the navigation view presses the back button only if the
-  /// key's action comes up to it.
+  /// AppKit offers a key to the window's views before the focused view gets it. A shortcut with Command or Control goes
+  /// to the buttons at once. Another key, such as an arrow key, goes to them now only when nothing in the window has
+  /// the keyboard focus. Otherwise the focused view, such as a text field or a list that scrolls left and right, gets
+  /// it first: the navigation view presses a button only if the key's action comes up to it.
   override public func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if NavigationBarButtonItem.isBackKey(event), !isOutsideKeyboardFocus {
+    if !Self.isShortcut(event), !isOutsideKeyboardFocus {
       return false
     }
     return super.performKeyEquivalent(with: event)
   }
 
-  /// Presses the back button with the left arrow key, if the bar shows one.
+  /// Presses the button that a key is a shortcut of, if the bar shows one.
   ///
   /// - Parameter event: The key event.
-  /// - Returns: Whether the back button took the key.
-  func pressBackButton(with event: NSEvent) -> Bool {
+  /// - Returns: Whether a button took the key.
+  func pressButton(with event: NSEvent) -> Bool {
     super.performKeyEquivalent(with: event)
+  }
+
+  /// Returns whether a key event is a shortcut that no focused view types or moves with: a key with Command or Control.
+  ///
+  /// - Parameter event: The key event.
+  /// - Returns: Whether the event is such a shortcut.
+  private static func isShortcut(_ event: NSEvent) -> Bool {
+    !event.modifierFlags.isDisjoint(with: [.command, .control])
   }
 
   /// Whether no view at or inside the bar's place has the keyboard focus: the window has it, or a view around the bar,

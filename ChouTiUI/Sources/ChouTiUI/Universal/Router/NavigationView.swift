@@ -257,19 +257,47 @@ public final class NavigationView: BaseView, NavigationViewType {
     }
   }
 
-  // MARK: - Back Key
+  // MARK: - Keys
 
   #if canImport(AppKit)
-  /// Goes back with the left arrow key that the focused view and the views around it inside pass on.
+  /// Presses the bar's button that the left arrow key is a shortcut of, such as the back button, with the key that the
+  /// focused view and the views around it inside pass on.
   ///
   /// AppKit's window turns a key that no view takes into an action, which goes up from the focused view. So a list
   /// that scrolls left and right keeps the key, also at its left edge, while a list that scrolls only up and down
   /// passes it on.
   override public func moveLeft(_ sender: Any?) {
-    if let event = NSApp?.currentEvent, NavigationBarButtonItem.isBackKey(event), bar?.pressBackButton(with: event) == true {
+    pressBarButton(orPass: #selector(moveLeft(_:)), sender)
+  }
+
+  /// Presses the bar's button that the right arrow key is a shortcut of, with the key that the focused view and the
+  /// views around it inside pass on.
+  override public func moveRight(_ sender: Any?) {
+    pressBarButton(orPass: #selector(moveRight(_:)), sender)
+  }
+
+  /// Presses the bar's button that the up arrow key is a shortcut of, with the key that the focused view and the views
+  /// around it inside pass on.
+  override public func moveUp(_ sender: Any?) {
+    pressBarButton(orPass: #selector(moveUp(_:)), sender)
+  }
+
+  /// Presses the bar's button that the down arrow key is a shortcut of, with the key that the focused view and the
+  /// views around it inside pass on.
+  override public func moveDown(_ sender: Any?) {
+    pressBarButton(orPass: #selector(moveDown(_:)), sender)
+  }
+
+  /// Presses the bar's button that the current key is a shortcut of, or passes the key's action on to the views around.
+  ///
+  /// - Parameters:
+  ///   - action: The action of the key.
+  ///   - sender: The sender of the action.
+  private func pressBarButton(orPass action: Selector, _ sender: Any?) {
+    if let event = NSApp?.currentEvent, event.type == .keyDown, bar?.pressButton(with: event) == true {
       return
     }
-    nextResponder?.tryToPerform(#selector(moveLeft(_:)), with: sender)
+    nextResponder?.tryToPerform(action, with: sender)
   }
   #endif
 

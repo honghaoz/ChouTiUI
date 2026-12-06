@@ -30,7 +30,6 @@
 
 #if canImport(AppKit)
 import AppKit
-import Carbon.HIToolbox.Events
 #endif
 #if canImport(UIKit)
 import UIKit
@@ -43,7 +42,7 @@ extension NavigationBarButtonItem {
 
   /// Makes the node that shows the button.
   ///
-  /// On macOS, the left arrow key also taps a back button. The bar decides when the button gets it.
+  /// On macOS, the button's keyboard shortcuts also tap it. The bar decides when the button gets a key.
   ///
   /// - Parameters:
   ///   - scale: The scale of the display.
@@ -58,8 +57,9 @@ extension NavigationBarButtonItem {
     .selected(isSelected)
     .pressedStateDurationAfterTap(holdsPressedLook ? Constants.pressedLookDurationAfterTap : nil)
     #if canImport(AppKit)
-    .shouldPerformKeyEquivalent { [isBack] event in
-      isBack && isEnabled() && Self.isBackKey(event)
+    .shouldPerformKeyEquivalent { [keyEquivalents] event in
+      // holding a key taps the button only once, so it doesn't go on to the pages that it opens
+      !event.isARepeat && isEnabled() && keyEquivalents.contains { $0.matches(event) }
     }
     #endif
     .onUpdate { renderable, _ in
@@ -72,18 +72,6 @@ extension NavigationBarButtonItem {
     }
     .frame(size(at: scale))
   }
-
-  #if canImport(AppKit)
-  /// Returns whether a key event goes back: a press of the left arrow key with no modifier keys other than Caps Lock.
-  /// A held key's repeats don't, so holding it goes back only once.
-  ///
-  /// - Parameter event: The key event.
-  /// - Returns: Whether the event goes back.
-  static func isBackKey(_ event: NSEvent) -> Bool {
-    let modifierFlags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.numericPad, .function, .capsLock])
-    return event.type == .keyDown && !event.isARepeat && event.keyCode == UInt16(kVK_LeftArrow) && modifierFlags.isEmpty
-  }
-  #endif
 
   /// Makes the button's content.
   ///

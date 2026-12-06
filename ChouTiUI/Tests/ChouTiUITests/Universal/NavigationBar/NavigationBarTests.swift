@@ -240,48 +240,64 @@ class NavigationBarTests: XCTestCase {
     expect(backCount) == 1
   }
 
-  func test_backKey_keyboardFocus() throws {
-    // given: a bar that shows a pushed page, beside a text field, in a window
+  func test_keys_keyboardFocus() throws {
+    // given: a bar that shows a pushed page with a button that the right arrow key and Command-R tap, beside a text
+    // field, in a window
     let (bar, window) = makeBar()
     defer { window.close() }
     var backCount = 0
+    var nextCount = 0
     bar.onBack = { backCount += 1 }
-    bar.show(NavigationBarContent(title: "Settings"), of: BaseView(), backTitle: "Home", transition: .none)
+    let next = NavigationBarButtonItem.title("Next", keyEquivalents: [.rightArrow, KeyEquivalent("r", .command)], action: { nextCount += 1 })
+    bar.show(NavigationBarContent(title: "Settings", trailingItems: [next]), of: BaseView(), backTitle: "Home", transition: .none)
     let container = try bar.superview.unwrap()
     let field = NSTextField(frame: CGRect(x: 0, y: 100, width: 200, height: 24))
     container.addSubview(field)
     let nsWindow = try bar.window.unwrap()
+    let rightArrow = NSEvent.arrowKey(kVK_RightArrow, character: NSRightArrowFunctionKey, in: nsWindow)
+    let commandR = NSEvent.characterKey("r", keyCode: kVK_ANSI_R, modifierFlags: .command, in: nsWindow)
 
-    // when: press the left arrow key while the window has the focus, or a view around the bar
-    // then: the back button takes it as a shortcut
+    // when: press the arrow keys while the window has the focus, or a view around the bar
+    // then: the buttons take them as shortcuts
     for focusedResponder in [nsWindow, container] as [NSResponder] {
       nsWindow.makeFirstResponder(focusedResponder)
       expect(nsWindow.performKeyEquivalent(with: .arrowKey(in: nsWindow))) == true
+      expect(nsWindow.performKeyEquivalent(with: rightArrow)) == true
     }
     expect(backCount).toEventually(beEqual(to: 2))
+    expect(nextCount).toEventually(beEqual(to: 2))
 
-    // when: press it while the text field has the focus
+    // when: press them while the text field has the focus
     nsWindow.makeFirstResponder(field)
 
-    // then: the back button leaves it to the text field
+    // then: the buttons leave them to the text field
     expect(nsWindow.performKeyEquivalent(with: .arrowKey(in: nsWindow))) == false
+    expect(nsWindow.performKeyEquivalent(with: rightArrow)) == false
 
-    // when: the key comes up to the navigation view instead
-    // then: it presses the back button
-    expect(bar.pressBackButton(with: .arrowKey(in: nsWindow))) == true
+    // when: press Command-R while the text field has the focus
+    // then: the button takes it, since the text field doesn't type it
+    expect(nsWindow.performKeyEquivalent(with: commandR)) == true
+    expect(nextCount).toEventually(beEqual(to: 3))
+
+    // when: the keys come up to the navigation view instead
+    // then: they press the buttons
+    expect(bar.pressButton(with: .arrowKey(in: nsWindow))) == true
+    expect(bar.pressButton(with: rightArrow)) == true
     expect(backCount).toEventually(beEqual(to: 3))
+    expect(nextCount).toEventually(beEqual(to: 4))
 
     // then: other keys go through as before
-    expect(nsWindow.performKeyEquivalent(with: .arrowKey(kVK_RightArrow, character: NSRightArrowFunctionKey, in: nsWindow))) == false
+    expect(nsWindow.performKeyEquivalent(with: .arrowKey(kVK_DownArrow, character: NSDownArrowFunctionKey, in: nsWindow))) == false
+    expect(bar.pressButton(with: .arrowKey(kVK_DownArrow, character: NSDownArrowFunctionKey, in: nsWindow))) == false
   }
 
-  func test_backKey_notInWindow() {
+  func test_keys_notInWindow() {
     // given: a bar that shows a back button, and isn't in a window
     let bar = NavigationBar()
     bar.frame = CGRect(x: 0, y: 0, width: 320, height: NavigationBar.defaultHeight)
     bar.show(NavigationBarContent(title: "Settings"), of: BaseView(), backTitle: "Home", transition: .none)
     bar.layoutIfNeeded()
-    expect(bar.pressBackButton(with: .arrowKey(in: nil))) == true
+    expect(bar.pressButton(with: .arrowKey(in: nil))) == true
 
     // then: it takes no back key as a key equivalent
     expect(bar.performKeyEquivalent(with: .arrowKey(in: nil))) == false

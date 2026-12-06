@@ -496,6 +496,40 @@ class NavigationViewBarTests: XCTestCase {
     expect(fixture.root.isDescendant(of: fixture.navigationView)) == true
   }
 
+  func test_keys_otherArrowKeys() throws {
+    // given: a router with a pushed page that has a button that the right, up and down arrow keys tap, and a view that
+    // has the focus and takes no keys
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let fixture = BarRouterFixture()
+    defer { fixture.close() }
+    let window = try fixture.navigationView.window.unwrap()
+    var tapCount = 0
+    let page = BarPage(title: "Settings")
+    page.navigationBarContent.value.trailingItems = [
+      .title("Next", keyEquivalents: [.rightArrow, .upArrow, .downArrow], action: { tapCount += 1 }),
+    ]
+    let focusView = FocusView(frame: CGRect(x: 0, y: 100, width: 100, height: 100))
+    page.addSubview(focusView)
+    clock.advancePastDebounce()
+    fixture.router.push(page, animated: false)
+    clock.advancePastDebounce()
+    window.makeFirstResponder(focusView)
+
+    // when: press each key, which the focused view passes on as its action
+    let keys: [(keyCode: Int, character: Int, action: Selector)] = [
+      (kVK_RightArrow, NSRightArrowFunctionKey, #selector(NSResponder.moveRight(_:))),
+      (kVK_UpArrow, NSUpArrowFunctionKey, #selector(NSResponder.moveUp(_:))),
+      (kVK_DownArrow, NSDownArrowFunctionKey, #selector(NSResponder.moveDown(_:))),
+    ]
+    for key in keys {
+      press(.arrowKey(key.keyCode, character: key.character, in: window), action: key.action, in: window)
+    }
+
+    // then: each one taps the button through the navigation view
+    expect(tapCount).toEventually(beEqual(to: 3))
+  }
+
   func test_back_leftArrowKey_sentByTheWindow() throws {
     // given: a router with a pushed page that has a row that scrolls left and right, with the focus, scrolled to the
     // middle
@@ -569,11 +603,12 @@ class NavigationViewBarTests: XCTestCase {
   ///
   /// - Parameters:
   ///   - event: The key event.
+  ///   - action: The key's action, such as `moveLeft(_:)` for the left arrow key.
   ///   - window: The window.
-  private func press(_ event: NSEvent, in window: NSWindow) {
+  private func press(_ event: NSEvent, action: Selector = #selector(NSResponder.moveLeft(_:)), in window: NSWindow) {
     dispatch(event) {
       if !window.performKeyEquivalent(with: event) {
-        window.firstResponder?.tryToPerform(#selector(NSResponder.moveLeft(_:)), with: nil)
+        window.firstResponder?.tryToPerform(action, with: nil)
       }
     }
   }
@@ -676,3 +711,11 @@ private final class BarPage: BaseView, NavigationBarItemType {
     fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
   }
 }
+
+#if canImport(AppKit)
+/// A view that can have the keyboard focus, and passes keys on.
+private final class FocusView: NSView {
+
+  override var acceptsFirstResponder: Bool { true }
+}
+#endif
