@@ -53,6 +53,7 @@ open class NoNotchWindow: UIWindow {
 
   /// The radius of the window's corners.
   ///
+  /// It's 12 points on an iPhone or an iPad with round screen corners, and 4 points on one with square screen corners.
   /// Views that fill the window can use it to match its corners.
   public static let cornerRadius: CGFloat = cornerRadius(
     idiom: UIDevice.current.userInterfaceIdiom,
@@ -72,7 +73,6 @@ open class NoNotchWindow: UIWindow {
     clipsToBounds = true
     layer.cornerCurve = .continuous
     layer.cornerRadius = Self.cornerRadius
-    updateFrame()
   }
 
   @available(*, unavailable)
@@ -139,19 +139,17 @@ open class NoNotchWindow: UIWindow {
     )
   }
 
-  /// Returns the height of the status bar over a scene, or 0 when the status bar is hidden or the scene is away from the
-  /// top of the screen, such as a floating window.
+  /// Returns the height of the status bar over a scene's top, or 0 when the status bar is hidden or the scene is below it,
+  /// such as a floating window.
   ///
   /// - Parameters:
   ///   - sceneFrameInScreen: The scene's frame in the screen's coordinate space.
   ///   - statusBarFrame: The scene's status bar frame, or `nil` when the scene has no status bar manager.
   /// - Returns: The height.
   static func statusBarHeight(sceneFrameInScreen: CGRect, statusBarFrame: CGRect?) -> CGFloat {
-    // a scene below the top of the screen reports a status bar frame too, though the status bar isn't over it
-    guard sceneFrameInScreen.minY <= 0 else {
-      return 0
-    }
-    return statusBarFrame?.height ?? 0
+    // a scene below the top of the screen reports a status bar frame too, so only the part over the scene counts
+    let statusBarHeight = statusBarFrame?.height ?? 0
+    return max(0, statusBarHeight - sceneFrameInScreen.minY)
   }
 
   /// Returns the window's frame in a scene.

@@ -165,6 +165,16 @@ class NoNotchWindowTests: XCTestCase {
     expect(height) == 0
   }
 
+  func test_statusBarHeight_sceneUnderPartOfStatusBar() {
+    // given: a scene whose top is under part of the status bar
+    // then: only the part over the scene counts
+    let height = NoNotchWindow.statusBarHeight(
+      sceneFrameInScreen: CGRect(x: 180, y: 12, width: 474, height: 825),
+      statusBarFrame: CGRect(x: 0, y: 0, width: 474, height: 32)
+    )
+    expect(height) == 20
+  }
+
   func test_statusBarHeight_hidden() {
     // given: a scene at the top of the screen with the status bar hidden, or with no status bar manager
     // then: there's no status bar over it
