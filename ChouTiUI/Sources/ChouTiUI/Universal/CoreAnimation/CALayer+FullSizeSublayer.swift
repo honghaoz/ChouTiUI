@@ -44,7 +44,12 @@ public extension CALayer {
   /// - Parameters:
   ///   - sublayer: The sublayer to add.
   ///   - index: The index to insert the sublayer at. If not provided, the sublayer will be added to the top.
-  func addFullSizeSublayer(_ sublayer: CALayer, at index: UInt32? = nil) {
+  ///   - onAddSizeChangeAnimation: The block to be called when the sublayer adds a size change animation based on the
+  ///     layer's size change animation, such as to animate the sublayer's path along. See `addFullSizeTrackingLayer`.
+  func addFullSizeSublayer(_ sublayer: CALayer,
+                           at index: UInt32? = nil,
+                           onAddSizeChangeAnimation: ((_ context: BoundsChangeContext, _ sizeAnimation: CABasicAnimation) -> Void)? = nil)
+  {
     CATransaction.disableAnimations { // disable the implicit animation to avoid ghost layer
       sublayer.frame = bounds
       if let index {
@@ -55,7 +60,7 @@ public extension CALayer {
     }
 
     fullSizeSublayers[ObjectIdentifier(sublayer)] = sublayer
-    addFullSizeTrackingLayer(sublayer)
+    addFullSizeTrackingLayer(sublayer, onAddSizeChangeAnimation: onAddSizeChangeAnimation)
 
     // add the bounds change listener
     if boundsToken == nil {

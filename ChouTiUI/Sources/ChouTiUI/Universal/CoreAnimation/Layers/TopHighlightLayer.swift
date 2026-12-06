@@ -30,6 +30,8 @@
 
 import QuartzCore
 
+import ChouTi
+
 /// A layer that draws a thin bright line along the top edge of a rounded rectangle that fills it, as if light falls on
 /// the edge.
 ///
@@ -82,16 +84,18 @@ open class TopHighlightLayer: BaseCAShapeLayer {
 
   /// Adds the layer above a layer's sublayers, at its size.
   ///
-  /// The layer keeps the host layer's size, and the line follows when the size animates. To take the layer away, call
-  /// `removeFullSizeSublayer(_:)` on the host layer.
+  /// The layer keeps the host layer's size, and the line follows when the size animates. On macOS, the line is along the
+  /// top edge whether the host's view is flipped or not. To take the layer away, call `removeFullSizeSublayer(_:)` on the
+  /// host layer. Moving the layer to another host isn't supported: use a new layer instead.
   ///
   /// - Parameter hostLayer: The layer to light up the top edge of.
   open func add(to hostLayer: CALayer) {
+    ChouTi.assert(superlayer == nil || superlayer === hostLayer, "the layer is already on another host layer")
+
     // above the host layer's sublayers, which are at 0, such as the layers of a view's subviews
     zPosition = Constants.zPosition
 
-    hostLayer.addFullSizeSublayer(self)
-    hostLayer.addFullSizeTrackingLayer(
+    hostLayer.addFullSizeSublayer(
       self,
       onAddSizeChangeAnimation: { [weak self] context, sizeAnimation in
         self?.animatePath(to: context.newBounds.size, like: sizeAnimation)
@@ -120,6 +124,14 @@ open class TopHighlightLayer: BaseCAShapeLayer {
 
   override open func layoutSublayers() {
     super.layoutSublayers()
+
+    #if os(macOS)
+    // the path goes down from the top edge, so the layer's y-axis goes down, also in an unflipped view whose y-axis goes up
+    let isHostFlipped = superlayer?.contentsAreFlipped() ?? true
+    if isGeometryFlipped == isHostFlipped {
+      isGeometryFlipped = !isHostFlipped
+    }
+    #endif
 
     updatePath()
   }

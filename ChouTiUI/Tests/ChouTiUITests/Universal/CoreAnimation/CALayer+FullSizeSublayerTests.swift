@@ -61,6 +61,37 @@ class CALayer_FullSizeSublayerTests: XCTestCase {
     }
   }
 
+  func test_addFullSizeSublayer_onAddSizeChangeAnimation() throws {
+    // given: a full size sublayer with a block for size change animations
+    let window = TestWindow()
+    let layer = CALayer()
+    layer.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+    window.layer.addSublayer(layer)
+    let sublayer = CALayer()
+    var contexts: [CALayer.BoundsChangeContext] = []
+    var animations: [CABasicAnimation] = []
+    layer.addFullSizeSublayer(
+      sublayer,
+      onAddSizeChangeAnimation: { context, animation in
+        contexts.append(context)
+        animations.append(animation)
+      }
+    )
+
+    // when: the layer's size animates
+    layer.animateFrame(to: CGRect(x: 0, y: 0, width: 150, height: 200), timing: .easeInEaseOut(duration: 1.5))
+
+    // then: the block gets the size change and the layer's animation
+    expect(contexts.count) == 1
+    expect(contexts.first?.hostLayer) === layer
+    expect(contexts.first?.trackingLayer) === sublayer
+    expect(contexts.first?.oldBounds) == CGRect(x: 0, y: 0, width: 100, height: 100)
+    expect(contexts.first?.newBounds) == CGRect(x: 0, y: 0, width: 150, height: 200)
+    expect(animations.first?.keyPath) == "bounds.size"
+    expect(animations.first?.duration) == 1.5
+    expect(sublayer.frame) == layer.bounds
+  }
+
   func test_removeFullSizeSublayer() throws {
     let layer = CALayer()
     let sublayer1 = CALayer()

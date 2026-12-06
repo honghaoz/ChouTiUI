@@ -28,8 +28,12 @@
 //  IN THE SOFTWARE.
 //
 
+#if canImport(AppKit)
+import AppKit
+#endif
 import QuartzCore
 
+import ChouTi
 @_spi(Private) import ComposeUI
 
 import ChouTiTest
@@ -153,6 +157,45 @@ class TopHighlightLayerTests: XCTestCase {
     expect(layer.animation(forKey: "bounds.size")) != nil
   }
 
+  func test_addTo_anotherHost() {
+    // given: a layer on a host layer
+    let layer = TopHighlightLayer()
+    layer.add(to: CALayer())
+
+    // when: it's added to another host layer
+    var assertionMessage: String?
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessage = message
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+    layer.add(to: CALayer())
+
+    // then: it's not supported
+    expect(assertionMessage) == "the layer is already on another host layer"
+  }
+
+  #if os(macOS)
+  func test_addTo_view() throws {
+    for isFlipped in [false, true] {
+      // given: a view in a window, whose y-axis goes up or down
+      let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: false)
+      let view = isFlipped ? FlippedView(frame: CGRect(x: 0, y: 0, width: 200, height: 100)) : NSView(frame: CGRect(x: 0, y: 0, width: 200, height: 100))
+      view.wantsLayer = true
+      window.contentView = view
+      let hostLayer = try view.layer.unwrap()
+      expect(hostLayer.contentsAreFlipped()) == isFlipped
+
+      // when: the layer is added to the view's layer
+      let layer = TopHighlightLayer()
+      layer.add(to: hostLayer)
+      layer.layoutIfNeeded()
+
+      // then: its y-axis goes down, so the line is along the view's top edge
+      expect(layer.contentsAreFlipped()) == true
+    }
+  }
+  #endif
+
   func test_path() {
     // given: the line of a layer with round corners
     let image = Bitmap(path: TopHighlightLayer.path(size: CGSize(width: 200, height: 100), cornerRadius: 12), size: CGSize(width: 200, height: 100))
@@ -202,6 +245,14 @@ class TopHighlightLayerTests: XCTestCase {
     }
   }
 }
+
+#if os(macOS)
+/// A view whose y-axis goes down.
+private final class FlippedView: NSView {
+
+  override var isFlipped: Bool { true }
+}
+#endif
 
 /// A path drawn at 1 pixel per point, with the y-axis going down like the layer's.
 private struct Bitmap {
