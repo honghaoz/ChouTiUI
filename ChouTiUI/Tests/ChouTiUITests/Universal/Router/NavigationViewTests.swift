@@ -28,6 +28,7 @@
 //  IN THE SOFTWARE.
 //
 
+import ComposeUI
 @testable import ChouTi
 
 import ChouTiTest
@@ -569,22 +570,22 @@ class NavigationViewTests: XCTestCase {
     defer { window.close() }
     let page = PlainPage()
     navigationView.push(page, animated: false, completion: nil)
-    let pageLayer = try navigationView.subviews.last.unwrap().unsafeLayer
-    expect(pageLayer.shadowOpacity) == 0.3
+    let shadowLayer = try (navigationView.subviews.last as? PageHostView).unwrap().shadowLayer().unwrap()
+    expect(shadowLayer.opacity) == 1
 
     // when: pop the page
     navigationView.pop(animated: true, completion: nil)
 
     // then: its shadow fades out while it slides, so no shadow is left at the navigation view's edge
-    expect(pageLayer.shadowOpacity) == 0
-    expect(pageLayer.animation(forKey: "shadowOpacity")) != nil
+    expect(shadowLayer.opacity) == 0
+    expect(shadowLayer.animation(forKey: "opacity")) != nil
 
     // when: push the page again
     navigationView.push(page, animated: true, completion: nil)
 
     // then: its shadow fades back in
-    expect(pageLayer.shadowOpacity) == 0.3
-    expect((pageLayer.animation(forKey: "shadowOpacity") as? CAKeyframeAnimation)?.values?.last as? Float) == 0.3
+    expect(shadowLayer.opacity) == 1
+    expect((shadowLayer.animation(forKey: "opacity") as? CAKeyframeAnimation)?.values?.last as? Float) == 1
   }
 
   func test_layout_beforeAppearance() {

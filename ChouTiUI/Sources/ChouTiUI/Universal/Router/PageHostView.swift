@@ -44,7 +44,10 @@ final class PageHostView: BaseView {
   private let pageView: View
   private let cornerRadius: CGFloat
 
-  /// Clips the page to the rounded corners, so that the shadow of this view isn't clipped.
+  /// Draws the shadow around the page, but not under it, so that a page with a clear background doesn't show the shadow.
+  private let shadowLayer = DropShadowLayer()
+
+  /// Clips the page to the rounded corners, so that the shadow isn't clipped.
   private let clipView = BaseView()
 
   init(pageView: View, cornerRadius: CGFloat) {
@@ -53,17 +56,15 @@ final class PageHostView: BaseView {
 
     super.init(frame: .zero)
 
-    let layer = unsafeLayer
-    layer.shadowColor = Color.black.cgColor
-    layer.shadowOpacity = Constants.shadowOpacity
-    layer.shadowRadius = Constants.shadowRadius
-    layer.shadowOffset = .zero
+    unsafeLayer.addSublayer(shadowLayer)
 
     clipView.unsafeLayer.cornerRadius = cornerRadius
     clipView.unsafeLayer.cornerCurve = .continuous
     clipView.unsafeLayer.masksToBounds = true
     addSubview(clipView)
     clipView.addSubview(pageView)
+
+    updateShadow()
   }
 
   @available(*, unavailable)
@@ -79,13 +80,26 @@ final class PageHostView: BaseView {
       pageView.frame = clipView.bounds
     }
 
-    let shadowCornerRadius = shadowCornerRadius
-    unsafeLayer.shadowPath = CGPath(roundedRect: bounds, cornerWidth: shadowCornerRadius, cornerHeight: shadowCornerRadius, transform: nil)
+    shadowLayer.disableActions(for: "position", "bounds") {
+      shadowLayer.frame = bounds
+    }
+    updateShadow()
   }
 
-  /// The corner radius of the shadow, which can't be more than half of a side.
-  private var shadowCornerRadius: CGFloat {
-    max(0, min(cornerRadius, bounds.width / 2, bounds.height / 2))
+  /// Updates the shadow for the view's size.
+  private func updateShadow() {
+    shadowLayer.update(
+      color: .black,
+      opacity: Constants.shadowOpacity,
+      radius: Constants.shadowRadius,
+      offset: .zero,
+      paths: { [cornerRadius] size in
+        // the same shape as the clipped page, which also cuts the shadow out under the page
+        let shadowCornerRadius = max(0, min(cornerRadius, size.width / 2, size.height / 2))
+        let path = Rectangle(cornerRadius: shadowCornerRadius).path(in: CGRect(origin: .zero, size: size))
+        return DropShadowPaths(shadowPath: path, cutoutPath: path)
+      }
+    )
   }
 
   /// Shows or hides the shadow.
@@ -94,18 +108,17 @@ final class PageHostView: BaseView {
   ///   - isVisible: Whether the shadow is visible.
   ///   - animated: Whether to fade the shadow, along with a slide of this view.
   func setShadowVisible(_ isVisible: Bool, animated: Bool) {
-    let layer = unsafeLayer
-    let opacity = isVisible ? Constants.shadowOpacity : 0
-    guard layer.shadowOpacity != opacity else {
+    let opacity: Float = isVisible ? 1 : 0
+    guard shadowLayer.opacity != opacity else {
       return
     }
 
     guard animated else {
-      PageTransition.stopFade(layer, opacity: \.shadowOpacity)
-      layer.shadowOpacity = opacity
+      PageTransition.stopFade(shadowLayer)
+      shadowLayer.opacity = opacity
       return
     }
-    PageTransition.fade(layer, opacity: \.shadowOpacity, to: opacity, duration: PageTransition.slideDuration, curve: .linear)
+    PageTransition.fade(shadowLayer, to: opacity, duration: PageTransition.slideDuration, curve: .linear)
   }
 
   /// Lets the page's view go, so that another view can have it.
@@ -118,7 +131,8 @@ final class PageHostView: BaseView {
   // MARK: - Constants
 
   private enum Constants {
-    static let shadowOpacity: Float = 0.3
+
+    static let shadowOpacity: CGFloat = 0.3
     static let shadowRadius: CGFloat = 8
   }
 }

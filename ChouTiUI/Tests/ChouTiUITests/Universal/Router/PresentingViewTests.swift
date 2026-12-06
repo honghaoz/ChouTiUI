@@ -28,6 +28,7 @@
 //  IN THE SOFTWARE.
 //
 
+import ComposeUI
 @testable import ChouTi
 
 import ChouTiTest
@@ -571,7 +572,8 @@ class PresentingViewTests: XCTestCase {
     let page = TestView()
     presentingView.present(page, animated: false, completion: nil)
     presentingView.layoutIfNeeded()
-    let hostView = try presentingView.subviews.last.unwrap()
+    let hostView = try (presentingView.subviews.last as? PageHostView).unwrap()
+    let shadowLayer = try hostView.shadowLayer().unwrap()
 
     // when: the presenting view's size changes
     presentingView.frame = CGRect(x: 0, y: 0, width: 200, height: 300)
@@ -579,7 +581,7 @@ class PresentingViewTests: XCTestCase {
 
     // then: the page fills it
     expect(page.convert(page.bounds, to: presentingView)) == CGRect(x: 0, y: 0, width: 200, height: 300)
-    expect(hostView.unsafeLayer.shadowPath?.boundingBox) == CGRect(x: 0, y: 0, width: 200, height: 300)
+    expect(shadowLayer.shadowPath?.boundingBox) == CGRect(x: 0, y: 0, width: 200, height: 300)
 
     // when: the size changes while the page is being dismissed
     presentingView.dismiss(animated: true, completion: nil)
@@ -701,8 +703,10 @@ class PresentingViewTests: XCTestCase {
     let clipLayer = try hostView.subviews.first.unwrap().unsafeLayer
     expect(clipLayer.cornerRadius) == 12
     expect(clipLayer.masksToBounds) == true
-    expect(hostView.unsafeLayer.shadowOpacity) == 0.3
-    expect(hostView.unsafeLayer.shadowRadius) == 8
+    let shadowLayer = try (hostView as? PageHostView).unwrap().shadowLayer().unwrap()
+    expect(shadowLayer.shadowOpacity) == 0.3
+    expect(shadowLayer.shadowRadius) == 8
+    expect(shadowLayer.opacity) == 1
     expect(hostView.unsafeLayer.masksToBounds) == false
   }
 

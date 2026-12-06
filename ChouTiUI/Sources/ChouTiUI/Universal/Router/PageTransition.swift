@@ -96,49 +96,36 @@ enum PageTransition {
   ///
   /// - Parameters:
   ///   - layer: The layer.
-  ///   - opacity: The opacity to fade, such as the shadow's.
   ///   - startOpacity: The opacity to start from, or `nil` for the one that the layer shows.
   ///   - endOpacity: The opacity to end with.
   ///   - delay: The time to wait before the fade.
   ///   - duration: The duration of the fade, without the delay.
   ///   - curve: The curve of the fade.
   static func fade(_ layer: CALayer,
-                   opacity: ReferenceWritableKeyPath<CALayer, Float> = \.opacity,
                    from startOpacity: Float? = nil,
                    to endOpacity: Float,
                    delay: TimeInterval = 0,
                    duration: TimeInterval,
                    curve: CAMediaTimingFunctionName)
   {
-    let startOpacity = startOpacity ?? (layer.presentation() ?? layer)[keyPath: opacity]
-    layer[keyPath: opacity] = endOpacity
+    let startOpacity = startOpacity ?? (layer.presentation() ?? layer).opacity
+    layer.opacity = endOpacity
 
     // the delay is a part of the animation, since the begin time of a delayed one isn't when it's on screen
-    let keyPath = keyPath(of: opacity)
-    let animation = CAKeyframeAnimation(keyPath: keyPath)
+    let animation = CAKeyframeAnimation(keyPath: Constants.opacityKeyPath)
     animation.values = [startOpacity, startOpacity, endOpacity]
     animation.keyTimes = [0, NSNumber(value: delay / (delay + duration)), 1]
     animation.timingFunctions = [CAMediaTimingFunction(name: .linear), CAMediaTimingFunction(name: curve)]
     animation.duration = delay + duration
     animation.beginTime = Constants.beginTime
-    layer.add(animation, forKey: keyPath)
+    layer.add(animation, forKey: Constants.opacityKeyPath)
   }
 
   /// Stops the fade of a layer, so it shows the opacity that the fade ends with.
   ///
-  /// - Parameters:
-  ///   - layer: The layer.
-  ///   - opacity: The opacity that fades.
-  static func stopFade(_ layer: CALayer, opacity: ReferenceWritableKeyPath<CALayer, Float> = \.opacity) {
-    layer.removeAnimation(forKey: keyPath(of: opacity))
-  }
-
-  /// The key path of an opacity, for Core Animation.
-  ///
-  /// - Parameter opacity: The opacity.
-  /// - Returns: The key path.
-  private static func keyPath(of opacity: ReferenceWritableKeyPath<CALayer, Float>) -> String {
-    NSExpression(forKeyPath: opacity).keyPath
+  /// - Parameter layer: The layer.
+  static func stopFade(_ layer: CALayer) {
+    layer.removeAnimation(forKey: Constants.opacityKeyPath)
   }
 
   // MARK: - Constants
@@ -149,6 +136,7 @@ enum PageTransition {
     static let beginTime: CFTimeInterval = 0
 
     static let positionKeyPath = "position"
+    static let opacityKeyPath = "opacity"
 
     /// The key of the animation that keeps a layer away from where it is.
     static let awayKey = "page-transition-away"
