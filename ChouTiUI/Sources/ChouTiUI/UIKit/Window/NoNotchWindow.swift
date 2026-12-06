@@ -32,12 +32,12 @@
 
 import UIKit
 
-/// A window that stays clear of the notch or the Dynamic Island, and on a phone of the home indicator, with rounded
-/// corners.
+/// A window that stays clear of the notch or the Dynamic Island, with rounded corners.
 ///
-/// The window sits below the status bar, so keep the status bar shown. On a phone with round screen corners, it keeps its
-/// size when the device rotates. On an iPad, it fills the rest of the scene, under the home indicator, and fills a scene
-/// that the status bar doesn't cover, such as a floating window. Views in it have no safe area insets at its sides.
+/// The window sits below the status bar, so keep the status bar shown. On a phone, it keeps a gap from the screen's round
+/// corners at the phone's bottom edge, so on a phone with round screen corners it keeps its size when the device rotates.
+/// On an iPad, it fills the rest of the scene, under the home indicator, and fills a scene that the status bar doesn't
+/// cover, such as a floating window. Views in it have no safe area insets at its sides.
 ///
 /// Example:
 /// ```swift
@@ -94,8 +94,7 @@ open class NoNotchWindow: UIWindow {
     super.layoutSubviews()
   }
 
-  /// Moves the window clear of the notch or the Dynamic Island, and of the home indicator, for the scene's current size
-  /// and orientation.
+  /// Moves the window clear of the notch or the Dynamic Island for the scene's current size and orientation.
   private func updateFrame() {
     guard let windowScene else {
       return
@@ -157,8 +156,8 @@ open class NoNotchWindow: UIWindow {
 
   /// Returns the window's frame in a scene.
   ///
-  /// On a phone, the window sits below the top safe area and keeps a gap from the screen's round corners where the home
-  /// indicator is, so on a phone with round screen corners it keeps its size when the device rotates. On an iPad, it sits
+  /// On a phone, the window sits below the top safe area and keeps a gap from the screen's round corners at the phone's
+  /// bottom edge, so on a phone with round screen corners it keeps its size when the device rotates. On an iPad, it sits
   /// below the status bar and fills the rest of the scene.
   ///
   /// - Parameters:
@@ -182,20 +181,20 @@ open class NoNotchWindow: UIWindow {
       return sceneBounds.inset(by: UIEdgeInsets(top: statusBarHeight, left: 0, bottom: 0, right: 0))
     }
 
-    // the safe area at the home indicator follows the screen's round corners, which are much larger on big phones, so
-    // the gap there is a bit smaller than the corners
-    let homeIndicatorGap = (displayCornerRadius * Constants.homeIndicatorGapRatio).rounded(.up)
+    // the gap at the phone's bottom edge follows the screen's round corners, which are much larger on big phones, and is
+    // a bit smaller than the corners
+    let bottomEdgeGap = (displayCornerRadius * Constants.bottomEdgeGapRatio).rounded(.up)
     let insets: UIEdgeInsets
     switch orientation {
     case .portrait,
          .portraitUpsideDown:
-      insets = UIEdgeInsets(top: safeAreaInsets.top, left: 0, bottom: homeIndicatorGap, right: 0)
+      insets = UIEdgeInsets(top: safeAreaInsets.top, left: 0, bottom: bottomEdgeGap, right: 0)
     case .landscapeLeft:
-      // the home indicator is on the left
-      insets = UIEdgeInsets(top: 0, left: homeIndicatorGap, bottom: 0, right: safeAreaInsets.right)
+      // the phone's bottom edge is on the left
+      insets = UIEdgeInsets(top: 0, left: bottomEdgeGap, bottom: 0, right: safeAreaInsets.right)
     case .landscapeRight:
-      // the home indicator is on the right
-      insets = UIEdgeInsets(top: 0, left: safeAreaInsets.left, bottom: 0, right: homeIndicatorGap)
+      // the phone's bottom edge is on the right
+      insets = UIEdgeInsets(top: 0, left: safeAreaInsets.left, bottom: 0, right: bottomEdgeGap)
     case .unknown:
       insets = safeAreaInsets
     @unknown default:
@@ -239,8 +238,8 @@ open class NoNotchWindow: UIWindow {
     /// The corner radius on a device with square screen corners.
     static let squareScreenCornerRadius: CGFloat = 4
 
-    /// The gap at the home indicator, as a part of the screen's corner radius.
-    static let homeIndicatorGapRatio: CGFloat = 0.85
+    /// The gap at the phone's bottom edge, as a part of the screen's corner radius.
+    static let bottomEdgeGapRatio: CGFloat = 0.85
   }
 }
 

@@ -66,14 +66,14 @@ class NoNotchWindowTests: XCTestCase {
 
   func test_frame_portrait() {
     // given: a phone with a notch, in portrait
-    // then: the window sits below the notch and keeps a gap from the round corners at the home indicator
+    // then: the window sits below the notch and keeps a gap from the round corners at the phone's bottom edge
     expect(frame(orientation: .portrait)) == CGRect(x: 0, y: 62, width: 402, height: 759)
     expect(frame(orientation: .portraitUpsideDown)) == CGRect(x: 0, y: 62, width: 402, height: 759)
   }
 
   func test_frame_landscape() {
     // given: the phone in landscape
-    // then: the window is clear of the notch on one side, keeps the gap on the home indicator's side, and keeps its size
+    // then: the window is clear of the notch on one side, keeps the gap at the phone's bottom edge, and keeps its size
     expect(frame(orientation: .landscapeLeft)) == CGRect(x: 53, y: 0, width: 759, height: 402)
     expect(frame(orientation: .landscapeRight)) == CGRect(x: 62, y: 0, width: 759, height: 402)
   }
@@ -117,7 +117,7 @@ class NoNotchWindowTests: XCTestCase {
 
   func test_frame_pad_fullScreen() {
     // given: an iPad app in full screen, under the status bar
-    // then: the window sits below the status bar and fills the rest of the scene, over the home indicator
+    // then: the window sits below the status bar and fills the rest of the scene, under the home indicator
     let frame = NoNotchWindow.frame(
       sceneBounds: CGRect(x: 0, y: 0, width: 834, height: 1210),
       safeAreaInsets: UIEdgeInsets(top: 32, left: 0, bottom: 20, right: 0),
