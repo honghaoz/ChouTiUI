@@ -65,7 +65,8 @@ public final class PresentingView: BaseView, PresentingViewType {
   /// - Parameters:
   ///   - rootItem: The item to show until another one is presented.
   ///   - cornerRadius: The corner radius of the presented pages. Pass the radius of the corners that the view fills. The
-  ///     default value is the radius of a standard window's corners on macOS, and 0 on other platforms.
+  ///     default value is the radius of a standard window's corners on macOS, the radius of `NoNotchWindow`'s corners on
+  ///     iOS, and 0 on other platforms.
   public init(rootItem: RouterViewItemType, cornerRadius: CGFloat = PresentingView.defaultCornerRadius) {
     self.rootItem = rootItem
     self.cornerRadius = cornerRadius
@@ -83,9 +84,11 @@ public final class PresentingView: BaseView, PresentingViewType {
   }
 
   /// The default corner radius of the presented pages.
-  public nonisolated static var defaultCornerRadius: CGFloat {
+  public static var defaultCornerRadius: CGFloat {
     #if os(macOS)
     return Sizing.macOS.windowCornerRadius
+    #elseif os(iOS)
+    return NoNotchWindow.cornerRadius
     #else
     return 0
     #endif

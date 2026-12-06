@@ -303,6 +303,15 @@ class NavigationBarTests: XCTestCase {
     expect(bar.subviews.first?.frame) == bar.bounds
   }
 
+  func test_defaultCornerRadius() {
+    // the top highlight follows a standard window's corners on macOS, and there's none on other platforms
+    #if os(macOS)
+    expect(NavigationBar.defaultCornerRadius) == Sizing.macOS.windowCornerRadius
+    #else
+    expect(NavigationBar.defaultCornerRadius) == 0
+    #endif
+  }
+
   // MARK: - Helpers
 
   private func makeBar() -> (bar: NavigationBar, window: RouterTestWindow) {

@@ -6,6 +6,7 @@
 - Add `Router` to present, dismiss, push and pop views.
 - Add `PresentingView`, a presenting view for `Router` that slides pages up and down.
 - Add `NavigationView`, a navigation view for `Router` that slides pages in from the right and out to the right, under an optional iOS 6 style bar.
+- Add `NoNotchWindow`, a window with rounded corners that stays clear of the notch (iOS).
 
 ## [0.0.1](https://github.com/honghaoz/ChouTiUI/releases/tag/0.0.1) (2025-04-17)
 
