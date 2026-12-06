@@ -55,6 +55,9 @@ class NavigationViewWindow: NSWindow {
     center()
 
     contentView = hostingView
+    let topHighlightLayer = TopHighlightLayer()
+    topHighlightLayer.topCornerRadius = Sizing.macOS.windowCornerRadius
+    topHighlightLayer.add(to: hostingView.unsafeLayer)
     router.start(navigationView: NavigationDemoPage(title: "Root", color: .systemTeal, router: router))
   }
 

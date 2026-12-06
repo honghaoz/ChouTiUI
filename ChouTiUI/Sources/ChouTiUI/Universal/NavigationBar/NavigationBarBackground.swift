@@ -45,12 +45,11 @@ enum NavigationBarBackground {
   /// Makes the background's content.
   ///
   /// - Parameters:
-  ///   - cornerRadius: The radius of the top corners that the highlight along the top edge follows.
   ///   - hasShadow: Whether the bar has a shadow below it.
   ///   - scale: The scale of the display.
   /// - Returns: The content.
   @ComposeContentBuilder
-  static func make(cornerRadius: CGFloat, hasShadow: Bool, scale: DisplayScale) -> ComposeContent {
+  static func make(hasShadow: Bool, scale: DisplayScale) -> ComposeContent {
     ZStack {
       if hasShadow {
         let shadowRadius = Constants.shadowRadius(at: scale)
@@ -75,17 +74,6 @@ enum NavigationBarBackground {
           renderable.layer.opacity = 1
           renderable.layer.compositingFilter = nil
         }
-
-      if cornerRadius > 0 {
-        // the highlight along the top edge
-        InnerShadowNode(
-          color: .white,
-          opacity: 1,
-          radius: 0,
-          offset: CGSize(width: 0, height: 1),
-          path: { Rectangle(cornerRadius: cornerRadius).path(in: CGRect(origin: .zero, size: $0)) }
-        )
-      }
 
       ColorNode(Constants.lineColor)
         .frame(width: .flexible, height: .fixed(scale.halfPoint))

@@ -60,6 +60,21 @@ open class NoNotchWindow: UIWindow {
     displayCornerRadius: UIScreen.main.displayCornerRadius
   )
 
+  /// Whether the window shows a thin bright line along its top edge, above its content.
+  ///
+  /// The default value is `true`.
+  open var showsTopHighlight: Bool {
+    get {
+      !topHighlightLayer.isHidden
+    }
+    set {
+      topHighlightLayer.isHidden = !newValue
+    }
+  }
+
+  /// The layer that draws the line along the top edge.
+  private let topHighlightLayer = TopHighlightLayer()
+
   /// The scene state that the window's frame was last made for.
   private var frameState: FrameState?
 
@@ -73,6 +88,9 @@ open class NoNotchWindow: UIWindow {
     clipsToBounds = true
     layer.cornerCurve = .continuous
     layer.cornerRadius = Self.cornerRadius
+
+    topHighlightLayer.topCornerRadius = Self.cornerRadius
+    topHighlightLayer.add(to: layer)
   }
 
   @available(*, unavailable)

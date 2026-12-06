@@ -56,7 +56,6 @@ public final class NavigationBar: BaseView {
   var onBack: (() -> Void)?
 
   private let background = ComposeView()
-  private let cornerRadius: CGFloat
 
   private var content = NavigationBarContent()
 
@@ -66,27 +65,12 @@ public final class NavigationBar: BaseView {
   // MARK: - Init
 
   /// Initialize a navigation bar.
-  ///
-  /// - Parameter cornerRadius: The radius of the top corners that the highlight along the top edge follows. Pass 0 for no
-  ///   highlight. The default value is the radius of a standard window's corners on macOS, and 0 on other platforms.
-  public init(cornerRadius: CGFloat = NavigationBar.defaultCornerRadius) {
-    self.cornerRadius = cornerRadius
-
+  public init() {
     super.init(frame: .zero)
 
     addSubview(background)
     background.clippingBehavior = .never
     updateBackground()
-  }
-
-  /// The default radius of the top corners.
-  @usableFromInline
-  static var defaultCornerRadius: CGFloat {
-    #if os(macOS)
-    return Sizing.macOS.windowCornerRadius
-    #else
-    return 0
-    #endif
   }
 
   @available(*, unavailable)
@@ -162,8 +146,8 @@ public final class NavigationBar: BaseView {
   }
 
   private func updateBackground() {
-    background.setContent { [cornerRadius, hasShadow = content.hasShadow] view in
-      NavigationBarBackground.make(cornerRadius: cornerRadius, hasShadow: hasShadow, scale: view.displayScale)
+    background.setContent { [hasShadow = content.hasShadow] view in
+      NavigationBarBackground.make(hasShadow: hasShadow, scale: view.displayScale)
     }
     background.setNeedsRefresh(animated: false)
   }
