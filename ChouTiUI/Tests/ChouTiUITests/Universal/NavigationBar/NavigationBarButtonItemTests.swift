@@ -87,6 +87,7 @@ class NavigationBarButtonItemTests: XCTestCase {
 
     // then: it has no border, and is a square as high as a button
     expect(item.style) == .borderless
+    expect(NavigationBarButtonItem.shape(Circle(), style: .bordered, accessibilityLabel: nil, action: {}).style) == .bordered
     expect(item.isBack) == false
     expect(item.accessibilityLabel) == "Help"
     expect(item.isSelected) == false
@@ -338,6 +339,39 @@ class NavigationBarButtonItemTests: XCTestCase {
     }
   }
 
+  func test_content_shape_bordered() throws {
+    let cases: [(state: ButtonState, backgroundState: ButtonState)] = [
+      (.normal, .normal),
+      (.pressed, .pressed),
+      (.selected, .pressed),
+    ]
+    for (state, backgroundState) in cases {
+      // given: a view that shows a button with a shape and a border, and a bordered title for the background's look
+      let item = NavigationBarButtonItem.shape(Circle(), style: .bordered, accessibilityLabel: nil, action: {})
+      let view = ComposeView { item.makeContent(state: state, scale: .mainScreen) }
+      let window = RouterTestWindow(view: view)
+      defer { window.close() }
+      let title = NavigationBarButtonItem.title("Done", action: {})
+      let titleView = ComposeView { title.makeContent(state: backgroundState, scale: .mainScreen) }
+      let titleWindow = RouterTestWindow(view: titleView)
+      defer { titleWindow.close() }
+
+      // when: they render
+      view.refresh(animated: false)
+      titleView.refresh(animated: false)
+
+      // then: the shape is cut into a bordered background, which looks pressed while the button is selected
+      let layers = allLayers(of: view)
+      expect(layers.contains { $0.shape is Circle }, "\(state)") == true
+      expect(layers.compactMap { $0 as? BorderLayer }.count, "\(state)") == 2
+      expect(try backgroundColors(of: view), "\(state)") == (try backgroundColors(of: titleView))
+
+      // then: the shape has the look of the button's own state
+      let shapeShadowCount = state == .selected ? 3 : 1
+      expect(layers.compactMap { $0 as? DropShadowLayer }.count, "\(state)") == shapeShadowCount + 1 // the background's
+    }
+  }
+
   func test_content_shape_scale() throws {
     for scale in [DisplayScale(1), DisplayScale(2), DisplayScale(3)] {
       // given: a view that shows a selected button with a shape for a scale
@@ -466,6 +500,7 @@ class NavigationBarButtonItemTests: XCTestCase {
   func test_node_accessibilityLabel() throws {
     let items: [(NavigationBarButtonItem, String?)] = [
       (.title("Done", action: {}), "Done"),
+      (.title("+", accessibilityLabel: "Add", action: {}), "Add"),
       (.back("Home", action: {}), "Home"),
       (.custom(accessibilityLabel: "Help", content: { _ in SpacerNode() }, action: {}), "Help"),
       (.custom(content: { _ in SpacerNode() }, action: {}), nil),

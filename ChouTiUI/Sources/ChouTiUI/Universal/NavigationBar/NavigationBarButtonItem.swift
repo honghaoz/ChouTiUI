@@ -129,6 +129,7 @@ public struct NavigationBarButtonItem {
   /// - Parameters:
   ///   - title: The text.
   ///   - style: The button's style.
+  ///   - accessibilityLabel: The name of the button for VoiceOver. Defaults to the text.
   ///   - isSelected: Whether the button shows its selected look, such as a button that turns a mode on. A selected
   ///     button with a border looks pressed. A title without a border has no selected look.
   ///   - holdsPressedLook: Whether the button keeps its pressed look for a moment after a tap, so it stays pressed while
@@ -137,6 +138,7 @@ public struct NavigationBarButtonItem {
   /// - Returns: A button.
   public static func title(_ title: String,
                            style: Style = .bordered,
+                           accessibilityLabel: String? = nil,
                            isSelected: Bool = false,
                            holdsPressedLook: Bool = false,
                            action: @escaping () -> Void) -> NavigationBarButtonItem
@@ -146,7 +148,7 @@ public struct NavigationBarButtonItem {
       style: style,
       isSelected: isSelected,
       holdsPressedLook: holdsPressedLook,
-      accessibilityLabel: title,
+      accessibilityLabel: accessibilityLabel ?? title,
       action: action
     )
   }
@@ -156,6 +158,8 @@ public struct NavigationBarButtonItem {
   ///
   /// - Parameters:
   ///   - shape: The shape, which fills a square as high as a navigation bar button.
+  ///   - style: The button's style. A button with a border has the shape on its background, and looks pressed while
+  ///     it's selected.
   ///   - accessibilityLabel: The name of the button for VoiceOver.
   ///   - isSelected: Whether the button shows its selected look, such as a button that turns a mode on.
   ///   - holdsPressedLook: Whether the button keeps its pressed look for a moment after a tap, so it stays pressed while
@@ -163,6 +167,7 @@ public struct NavigationBarButtonItem {
   ///   - action: The block to call when the button is tapped.
   /// - Returns: A button.
   public static func shape(_ shape: some Shape,
+                           style: Style = .borderless,
                            accessibilityLabel: String?,
                            isSelected: Bool = false,
                            holdsPressedLook: Bool = false,
@@ -170,7 +175,7 @@ public struct NavigationBarButtonItem {
   {
     NavigationBarButtonItem(
       content: .shape(shape),
-      style: .borderless,
+      style: style,
       isSelected: isSelected,
       holdsPressedLook: holdsPressedLook,
       accessibilityLabel: accessibilityLabel,
