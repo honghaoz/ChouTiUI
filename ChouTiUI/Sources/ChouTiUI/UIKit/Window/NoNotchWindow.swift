@@ -1,0 +1,208 @@
+//
+//  NoNotchWindow.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/7/20.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+#if os(iOS)
+
+import UIKit
+
+/// A window that stays clear of the notch and the home indicator, with rounded corners.
+///
+/// The window sits below the status bar, so keep the status bar shown. It keeps its size when the device rotates, and
+/// views in it have no safe area insets at its sides.
+///
+/// Example:
+/// ```swift
+/// // in `scene(_:willConnectTo:options:)` of the scene delegate
+/// if let windowScene = scene as? UIWindowScene {
+///   let window = NoNotchWindow(windowScene: windowScene)
+///   window.rootViewController = RootViewController()
+///   self.window = window
+///   window.makeKeyAndVisible()
+/// }
+/// ```
+open class NoNotchWindow: UIWindow {
+
+  /// The radius of the window's corners.
+  ///
+  /// Views that fill the window can use it to match its corners.
+  public static let cornerRadius: CGFloat = cornerRadius(
+    idiom: UIDevice.current.userInterfaceIdiom,
+    displayCornerRadius: UIScreen.main.displayCornerRadius
+  )
+
+  /// The scene state that the window's frame was last made for.
+  private var frameState: FrameState?
+
+  /// Initialize a window for a scene.
+  ///
+  /// - Parameter windowScene: The scene.
+  override public init(windowScene: UIWindowScene) {
+    super.init(windowScene: windowScene)
+
+    backgroundColor = .black
+    clipsToBounds = true
+    layer.cornerCurve = .continuous
+    layer.cornerRadius = Self.cornerRadius
+    updateFrame()
+  }
+
+  @available(*, unavailable)
+  public required init?(coder: NSCoder) {
+    fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
+  }
+
+  /// The window's sides are clear of the notch already, so its views have no safe area insets at the sides.
+  override open var safeAreaInsets: UIEdgeInsets {
+    var insets = super.safeAreaInsets
+    insets.left = 0
+    insets.right = 0
+    return insets
+  }
+
+  override open func layoutSubviews() {
+    updateFrame()
+    super.layoutSubviews()
+  }
+
+  /// Moves the window clear of the notch and the home indicator, for the scene's current size and orientation.
+  private func updateFrame() {
+    guard let windowScene else {
+      return
+    }
+
+    let screenBounds = windowScene.screen.bounds
+    let orientation = windowScene.interfaceOrientation
+    if frameState?.screenBounds != screenBounds || frameState?.orientation != orientation {
+      // the safe area of the whole screen, read with the window filling it
+      frame = screenBounds
+      let screenSafeAreaInsets = super.safeAreaInsets
+      frameState = FrameState(
+        screenBounds: screenBounds,
+        orientation: orientation,
+        frame: Self.frame(
+          screenBounds: screenBounds,
+          safeAreaInsets: screenSafeAreaInsets,
+          orientation: orientation,
+          idiom: UIDevice.current.userInterfaceIdiom,
+          displayCornerRadius: windowScene.screen.displayCornerRadius
+        )
+      )
+    }
+
+    if let frameState, frame != frameState.frame {
+      frame = frameState.frame
+    }
+  }
+
+  /// Returns the window's frame on a screen.
+  ///
+  /// On a phone, the window sits below the top safe area and keeps a gap from the screen's round corners where the home
+  /// indicator is, so it keeps its size when the device rotates. On an iPad, it fits in the safe area.
+  ///
+  /// - Parameters:
+  ///   - screenBounds: The screen's bounds.
+  ///   - safeAreaInsets: The screen's safe area insets.
+  ///   - orientation: The interface orientation.
+  ///   - idiom: The device's interface idiom.
+  ///   - displayCornerRadius: The radius of the screen's corners.
+  /// - Returns: The window's frame.
+  static func frame(screenBounds: CGRect,
+                    safeAreaInsets: UIEdgeInsets,
+                    orientation: UIInterfaceOrientation,
+                    idiom: UIUserInterfaceIdiom,
+                    displayCornerRadius: CGFloat) -> CGRect
+  {
+    guard idiom == .phone else {
+      return screenBounds.inset(by: safeAreaInsets)
+    }
+
+    // the safe area at the home indicator follows the screen's round corners, which are much larger on big phones, so
+    // the gap there is a bit smaller than the corners
+    let homeIndicatorGap = (displayCornerRadius * Constants.homeIndicatorGapRatio).rounded(.up)
+    let insets: UIEdgeInsets
+    switch orientation {
+    case .portrait,
+         .portraitUpsideDown:
+      insets = UIEdgeInsets(top: safeAreaInsets.top, left: 0, bottom: homeIndicatorGap, right: 0)
+    case .landscapeLeft:
+      // the home indicator is on the left
+      insets = UIEdgeInsets(top: 0, left: homeIndicatorGap, bottom: 0, right: safeAreaInsets.right)
+    case .landscapeRight:
+      // the home indicator is on the right
+      insets = UIEdgeInsets(top: 0, left: safeAreaInsets.left, bottom: 0, right: homeIndicatorGap)
+    case .unknown:
+      insets = safeAreaInsets
+    @unknown default:
+      insets = safeAreaInsets
+    }
+    return screenBounds.inset(by: insets)
+  }
+
+  /// Returns the radius of the window's corners on a device.
+  ///
+  /// - Parameters:
+  ///   - idiom: The device's interface idiom.
+  ///   - displayCornerRadius: The radius of the screen's corners.
+  /// - Returns: The radius.
+  static func cornerRadius(idiom: UIUserInterfaceIdiom, displayCornerRadius: CGFloat) -> CGFloat {
+    switch idiom {
+    case .phone:
+      return displayCornerRadius > 0 ? Constants.roundedPhoneCornerRadius : Constants.phoneCornerRadius
+    case .pad:
+      return displayCornerRadius
+    default:
+      return 0
+    }
+  }
+
+  /// The scene state that the window's frame is made for.
+  private struct FrameState {
+
+    let screenBounds: CGRect
+    let orientation: UIInterfaceOrientation
+    let frame: CGRect
+  }
+
+  // MARK: - Constants
+
+  private enum Constants {
+
+    /// The corner radius on a phone with round screen corners.
+    static let roundedPhoneCornerRadius: CGFloat = 12
+
+    /// The corner radius on a phone with square screen corners.
+    static let phoneCornerRadius: CGFloat = 4
+
+    /// The gap at the home indicator, as a part of the screen's corner radius.
+    static let homeIndicatorGapRatio: CGFloat = 0.85
+  }
+}
+
+#endif

@@ -706,6 +706,25 @@ class PresentingViewTests: XCTestCase {
     expect(hostView.unsafeLayer.masksToBounds) == false
   }
 
+  func test_cornerRadius_default() throws {
+    // given: a presenting view with the default corner radius that presented a page
+    let presentingView = PresentingView(rootItem: TestView())
+    presentingView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    presentingView.present(TestView(), animated: false, completion: nil)
+    presentingView.layoutIfNeeded()
+
+    // then: the page's corners match a standard window's on macOS, and NoNotchWindow's on iOS
+    let hostView = try presentingView.subviews.last.unwrap()
+    let clipLayer = try hostView.subviews.first.unwrap().unsafeLayer
+    #if os(macOS)
+    expect(clipLayer.cornerRadius) == Sizing.macOS.windowCornerRadius
+    #elseif os(iOS)
+    expect(clipLayer.cornerRadius) == NoNotchWindow.cornerRadius
+    #else
+    expect(clipLayer.cornerRadius) == 0
+    #endif
+  }
+
   // MARK: - Appearance
 
   func test_viewAppearance_hidden() {
