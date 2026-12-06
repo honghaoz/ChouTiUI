@@ -39,6 +39,9 @@ import ChouTi
 import ComposeUI
 
 /// A view that shows a page with rounded corners and a shadow.
+///
+/// A page is expected to be bigger than its corners and the shadow next to them, which is about 90 points a side for a
+/// corner radius of 12. The shadow of a smaller page shrinks with it.
 final class PageHostView: BaseView {
 
   private let pageView: View
@@ -61,7 +64,6 @@ final class PageHostView: BaseView {
 
     let shadowLayer = shadowView.unsafeLayer
     shadowLayer.contents = Self.shadowImage(cornerRadius: cornerRadius)
-    shadowLayer.contentsScale = Constants.shadowImageScale
     shadowLayer.contentsCenter = Self.shadowImageCenter(cornerRadius: cornerRadius)
     addSubview(shadowView)
 
@@ -86,7 +88,26 @@ final class PageHostView: BaseView {
     }
 
     shadowView.frame = bounds.insetBy(dx: -Constants.shadowMargin, dy: -Constants.shadowMargin)
+    // the image's corners keep their size only at the image's scale, which the window sets to the display's on a
+    // display change
+    shadowView.unsafeLayer.contentsScale = Constants.shadowImageScale
   }
+
+  #if canImport(AppKit)
+  override func viewDidChangeBackingProperties() {
+    super.viewDidChangeBackingProperties()
+    setNeedsLayout()
+  }
+  #endif
+
+  #if canImport(UIKit)
+  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+    super.traitCollectionDidChange(previousTraitCollection)
+    if previousTraitCollection?.displayScale != traitCollection.displayScale {
+      setNeedsLayout()
+    }
+  }
+  #endif
 
   /// Shows or hides the shadow.
   ///

@@ -49,7 +49,6 @@ class PageHostViewTests: XCTestCase {
     let shadowLayer = try hostView.shadowLayer().unwrap()
     expect(hostView.subviews.first?.unsafeLayer) === shadowLayer
     expect(shadowLayer.contents as AnyObject?) === PageHostView.shadowImage(cornerRadius: 12)
-    expect(shadowLayer.contentsScale) == 3
     let side = PageHostView.shadowImageSide(cornerRadius: 12)
     expect(side) == 2 * 68 + 1
     expect(shadowLayer.contentsCenter) == CGRect(x: 68 / side, y: 68 / side, width: 1 / side, height: 1 / side)
@@ -80,7 +79,31 @@ class PageHostViewTests: XCTestCase {
       let bounds = CGRect(origin: .zero, size: size)
       expect(pageView.frame) == bounds
       expect(shadowView.frame) == bounds.insetBy(dx: -24, dy: -24)
+      expect(shadowView.unsafeLayer.contentsScale) == 3
     }
+  }
+
+  func test_layout_displayScaleChange() throws {
+    // given: a host view in a window
+    let hostView = PageHostView(pageView: BaseView(), cornerRadius: 12)
+    let window = RouterTestWindow(view: hostView)
+    defer { window.close() }
+    hostView.layoutIfNeeded()
+    let shadowLayer = try hostView.shadowLayer().unwrap()
+    expect(shadowLayer.contentsScale) == 3
+
+    // when: the window moves to a display with another scale, which sets the scale of the views' layers
+    shadowLayer.contentsScale = 2
+    #if canImport(AppKit)
+    hostView.viewDidChangeBackingProperties()
+    #endif
+    #if canImport(UIKit)
+    hostView.traitCollectionDidChange(UITraitCollection(displayScale: hostView.traitCollection.displayScale + 1))
+    #endif
+    hostView.layoutIfNeeded()
+
+    // then: the shadow image keeps its scale, so its corners keep their size
+    expect(shadowLayer.contentsScale) == 3
   }
 
   func test_layout_animated() throws {
