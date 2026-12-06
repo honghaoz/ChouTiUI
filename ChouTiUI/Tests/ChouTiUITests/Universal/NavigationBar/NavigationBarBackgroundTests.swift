@@ -40,8 +40,8 @@ import XCTest
 class NavigationBarBackgroundTests: XCTestCase {
 
   func test_plain() {
-    // given: a background without a highlight and a shadow
-    let view = makeView(cornerRadius: 0, hasShadow: false)
+    // given: a background without a shadow
+    let view = makeView(hasShadow: false)
 
     // then: it has a gradient
     expect(layers(of: view).contains { $0 is CAGradientLayer }) == true
@@ -49,23 +49,15 @@ class NavigationBarBackgroundTests: XCTestCase {
 
   func test_shadow() {
     // given: a background with a shadow
-    let view = makeView(cornerRadius: 0, hasShadow: true)
+    let view = makeView(hasShadow: true)
 
     // then: it has one more layer than a plain one
-    expect(layers(of: view).count) == layers(of: makeView(cornerRadius: 0, hasShadow: false)).count + 1
-  }
-
-  func test_highlight() {
-    // given: a background with a highlight along the top edge
-    let view = makeView(cornerRadius: 12, hasShadow: false)
-
-    // then: it has one more layer than a plain one
-    expect(layers(of: view).count) == layers(of: makeView(cornerRadius: 0, hasShadow: false)).count + 1
+    expect(layers(of: view).count) == layers(of: makeView(hasShadow: false)).count + 1
   }
 
   func test_texture() throws {
     // given: a background
-    let view = makeView(cornerRadius: 0, hasShadow: false)
+    let view = makeView(hasShadow: false)
 
     // then: the texture is blended into the gradient
     let texture = try layers(of: view).first { $0.compositingFilter != nil }.unwrap()
@@ -84,7 +76,7 @@ class NavigationBarBackgroundTests: XCTestCase {
   func test_texture_removal() throws {
     // given: a background that fades out when it's removed
     let view = ComposeView {
-      VStack { NavigationBarBackground.make(cornerRadius: 0, hasShadow: false, scale: .mainScreen) }.transition(.opacity())
+      VStack { NavigationBarBackground.make(hasShadow: false, scale: .mainScreen) }.transition(.opacity())
     }
     view.frame = CGRect(x: 0, y: 0, width: 320, height: 50)
     let window = RouterTestWindow(view: view)
@@ -105,7 +97,7 @@ class NavigationBarBackgroundTests: XCTestCase {
   func test_shadow_scale() throws {
     for scale in [DisplayScale(1), DisplayScale(2), DisplayScale(3)] {
       // given: a background with a shadow for a scale
-      let view = makeView(cornerRadius: 0, hasShadow: true, scale: scale)
+      let view = makeView(hasShadow: true, scale: scale)
 
       // then: the shadow is in whole pixels of that scale
       let shadow = try layers(of: view).first { $0 is DropShadowLayer }.unwrap()
@@ -124,16 +116,12 @@ class NavigationBarBackgroundTests: XCTestCase {
   /// Makes a view that shows a background.
   ///
   /// - Parameters:
-  ///   - cornerRadius: The radius of the top corners.
   ///   - hasShadow: Whether the bar has a shadow below it.
   ///   - scale: The scale of the display.
   /// - Returns: The view.
-  private func makeView(cornerRadius: CGFloat,
-                        hasShadow: Bool,
-                        scale: DisplayScale = .mainScreen) -> ComposeView
-  {
+  private func makeView(hasShadow: Bool, scale: DisplayScale = .mainScreen) -> ComposeView {
     let view = ComposeView {
-      NavigationBarBackground.make(cornerRadius: cornerRadius, hasShadow: hasShadow, scale: scale)
+      NavigationBarBackground.make(hasShadow: hasShadow, scale: scale)
     }
     view.frame = CGRect(x: 0, y: 0, width: 320, height: 50)
     view.refresh(animated: false)

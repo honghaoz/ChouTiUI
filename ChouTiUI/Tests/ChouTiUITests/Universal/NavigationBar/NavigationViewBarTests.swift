@@ -45,7 +45,7 @@ class NavigationViewBarTests: XCTestCase {
 
   func test_pushAndPop() throws {
     // given: a navigation view with a bar
-    let bar = NavigationBar(cornerRadius: 0)
+    let bar = NavigationBar()
     let root = BarPage(title: "Home")
     let navigationView = NavigationView(rootItem: root, bar: bar)
     navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
@@ -86,7 +86,7 @@ class NavigationViewBarTests: XCTestCase {
 
   func test_pushAndPop_itemsLeaveFromWhereTheyAre() throws {
     // given: a navigation view with a bar, and a pushed page with buttons on both sides
-    let bar = NavigationBar(cornerRadius: 0)
+    let bar = NavigationBar()
     let navigationView = NavigationView(rootItem: BarPage(title: "Home"), bar: bar)
     navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
     let window = RouterTestWindow(view: navigationView)
@@ -122,7 +122,7 @@ class NavigationViewBarTests: XCTestCase {
 
   func test_push_beforeLayout() throws {
     // given: a navigation view with a bar in a window, before its first layout
-    let bar = NavigationBar(cornerRadius: 0)
+    let bar = NavigationBar()
     let navigationView = NavigationView(rootItem: BarPage(title: "Home"), bar: bar)
     navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
     let window = RouterTestWindow(view: navigationView)
@@ -151,7 +151,7 @@ class NavigationViewBarTests: XCTestCase {
 
   func test_previousPageTitleChanges() throws {
     // given: a navigation view with a bar and a pushed page
-    let bar = NavigationBar(cornerRadius: 0)
+    let bar = NavigationBar()
     let root = BarPage(title: "Home")
     let navigationView = NavigationView(rootItem: root, bar: bar)
     navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
@@ -184,7 +184,7 @@ class NavigationViewBarTests: XCTestCase {
 
   func test_previousPageTitleChanges_afterPop() throws {
     // given: a navigation view with a bar and two pushed pages
-    let bar = NavigationBar(cornerRadius: 0)
+    let bar = NavigationBar()
     let root = BarPage(title: "Home")
     let navigationView = NavigationView(rootItem: root, bar: bar)
     navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
@@ -209,7 +209,7 @@ class NavigationViewBarTests: XCTestCase {
 
   func test_contentChangesInViewWillAppear() throws {
     // given: a navigation view with a bar, and a page that changes its bar content when it's about to appear
-    let bar = NavigationBar(cornerRadius: 0)
+    let bar = NavigationBar()
     let navigationView = NavigationView(rootItem: BarPage(title: "Home"), bar: bar)
     navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
     let window = RouterTestWindow(view: navigationView)
@@ -240,7 +240,7 @@ class NavigationViewBarTests: XCTestCase {
 
   func test_turnAround() throws {
     // given: a navigation view with a bar that is popping a page
-    let bar = NavigationBar(cornerRadius: 0)
+    let bar = NavigationBar()
     let navigationView = NavigationView(rootItem: BarPage(title: "Home"), bar: bar)
     navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
     let window = RouterTestWindow(view: navigationView)
@@ -279,7 +279,7 @@ class NavigationViewBarTests: XCTestCase {
 
   func test_plainPages() throws {
     // given: a navigation view with a bar, and pages that have no bar content
-    let bar = NavigationBar(cornerRadius: 0)
+    let bar = NavigationBar()
     let navigationView = NavigationView(rootItem: PlainPage(), bar: bar)
     navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
 
@@ -531,7 +531,7 @@ class NavigationViewBarTests: XCTestCase {
 
   func test_back_withoutRouter() throws {
     // given: a navigation view with a bar and a pushed page, without a router
-    let bar = NavigationBar(cornerRadius: 0)
+    let bar = NavigationBar()
     let root = BarPage(title: "Home")
     let navigationView = NavigationView(rootItem: root, bar: bar)
     navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
@@ -610,7 +610,7 @@ class NavigationViewBarTests: XCTestCase {
 @MainActor
 private final class BarRouterFixture {
 
-  let bar = NavigationBar(cornerRadius: 0)
+  let bar = NavigationBar()
   let root = BarPage(title: "Home")
   let router: Router
   let navigationView: NavigationView

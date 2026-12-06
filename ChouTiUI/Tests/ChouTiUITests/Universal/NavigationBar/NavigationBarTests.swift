@@ -111,7 +111,7 @@ class NavigationBarTests: XCTestCase {
 
   func test_show_animated_notInWindow() {
     // given: a bar that isn't in a window
-    let bar = NavigationBar(cornerRadius: 0)
+    let bar = NavigationBar()
     bar.frame = CGRect(x: 0, y: 0, width: 320, height: 50)
     bar.show(NavigationBarContent(title: "Home"), of: BaseView(), backTitle: nil, transition: .none)
 
@@ -303,21 +303,12 @@ class NavigationBarTests: XCTestCase {
     expect(bar.subviews.first?.frame) == bar.bounds
   }
 
-  func test_defaultCornerRadius() {
-    // the top highlight follows a standard window's corners on macOS, and there's none on other platforms
-    #if os(macOS)
-    expect(NavigationBar.defaultCornerRadius) == Sizing.macOS.windowCornerRadius
-    #else
-    expect(NavigationBar.defaultCornerRadius) == 0
-    #endif
-  }
-
   // MARK: - Helpers
 
   private func makeBar() -> (bar: NavigationBar, window: RouterTestWindow) {
     let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
     let window = RouterTestWindow(view: container)
-    let bar = NavigationBar(cornerRadius: 10)
+    let bar = NavigationBar()
     bar.frame = CGRect(x: 0, y: 0, width: 320, height: NavigationBar.defaultHeight)
     container.addSubview(bar)
     return (bar, window)
