@@ -104,8 +104,11 @@ class PageHostViewTests: XCTestCase {
   }
 
   func test_setShadowVisible() throws {
-    // given: a host view
+    // given: a host view in a window, where a layer's change animates unless it says not to
     let hostView = PageHostView(pageView: BaseView(), cornerRadius: 0)
+    let window = RouterTestWindow(view: hostView)
+    defer { window.close() }
+    CATransaction.flush()
     let layer = try hostView.shadowLayer().unwrap()
 
     // when: show the shadow, which is visible already

@@ -115,7 +115,9 @@ final class PageHostView: BaseView {
 
     guard animated else {
       PageTransition.stopFade(shadowLayer)
-      shadowLayer.opacity = opacity
+      shadowLayer.disableActions(for: "opacity") {
+        shadowLayer.opacity = opacity
+      }
       return
     }
     PageTransition.fade(shadowLayer, to: opacity, duration: PageTransition.slideDuration, curve: .linear)
