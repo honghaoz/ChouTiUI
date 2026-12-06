@@ -268,6 +268,35 @@ class NavigationBarItemsViewTests: XCTestCase {
     expect(title.clipsToBounds) == false
   }
 
+  func test_layout_titleView_segmentsFitting() throws {
+    // given: a title view whose segments fill its width with rounding errors
+    var assertionMessage: String?
+    ChouTi.Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessage = message
+    }
+    defer { ChouTi.Assert.resetTestAssertionFailureHandler() }
+    let titleView = NavigationBarTitleView(
+      width: { _ in 100 },
+      content: {
+        HStack(spacing: 0) {
+          for _ in 0 ..< 6 {
+            ColorNode(.red)
+              .frame(width: 100.0 / 6, height: 30)
+          }
+        }
+      }
+    )
+    let view = makeView(NavigationBarContent(title: "Settings", titleView: titleView), backTitle: "Home")
+
+    // when: it renders
+    let title = try (parts(of: view).title as? ComposeView).unwrap()
+    title.refresh(animated: false)
+
+    // then: it doesn't assert
+    expect(assertionMessage) == nil
+    expect(title.frame.width) == 100
+  }
+
   func test_update_titleView() throws {
     // given: a page with a title
     let view = makeView(NavigationBarContent(title: "Settings"), backTitle: "Home")
