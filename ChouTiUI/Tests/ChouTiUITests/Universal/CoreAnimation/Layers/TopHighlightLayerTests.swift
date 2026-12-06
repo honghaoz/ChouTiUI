@@ -157,6 +157,26 @@ class TopHighlightLayerTests: XCTestCase {
     expect(layer.animation(forKey: "bounds.size")) != nil
   }
 
+  func test_addTo_animatedSize_fromNoWidth() throws {
+    // given: a layer on a host layer that has no size yet
+    let window = TestWindow()
+    let hostLayer = CALayer()
+    window.layer.addSublayer(hostLayer)
+    let layer = TopHighlightLayer()
+    layer.topCornerRadius = 12
+    layer.add(to: hostLayer)
+
+    // when: the host layer's size animates from no size
+    hostLayer.animateFrame(to: CGRect(x: 0, y: 0, width: 200, height: 100), timing: .easeInEaseOut(duration: 1.5))
+
+    // then: the line's start and end have the same elements, so the line grows with the layer
+    let animation = try (layer.animation(forKey: "path") as? CABasicAnimation).unwrap()
+    let fromPath = try animation.fromValue.map { $0 as! CGPath }.unwrap() // swiftlint:disable:this force_cast
+    let toPath = try animation.toValue.map { $0 as! CGPath }.unwrap() // swiftlint:disable:this force_cast
+    expect(elementTypes(of: fromPath).isEmpty) == false
+    expect(elementTypes(of: fromPath)) == elementTypes(of: toPath)
+  }
+
   func test_addTo_anotherHost() {
     // given: a layer on a host layer
     let layer = TopHighlightLayer()
@@ -216,6 +236,18 @@ class TopHighlightLayerTests: XCTestCase {
     expect(image.row(99).contains(true)) == false
   }
 
+  func test_path_sameElementsAtAnySize() {
+    for cornerRadius in [CGFloat(0), 4, 12] {
+      // given: the line at some size
+      let elements = elementTypes(of: TopHighlightLayer.path(size: CGSize(width: 200, height: 100), cornerRadius: cornerRadius))
+
+      // then: it has the same elements at other sizes, also with no width or height
+      for size in [CGSize.zero, CGSize(width: 0, height: 100), CGSize(width: 10, height: 0), CGSize(width: 900, height: 1200)] {
+        expect(self.elementTypes(of: TopHighlightLayer.path(size: size, cornerRadius: cornerRadius))) == elements
+      }
+    }
+  }
+
   func test_path_squareCorners() {
     // given: the line of a layer with square corners
     let image = Bitmap(path: TopHighlightLayer.path(size: CGSize(width: 200, height: 100), cornerRadius: 0), size: CGSize(width: 200, height: 100))
@@ -243,6 +275,16 @@ class TopHighlightLayerTests: XCTestCase {
       // then: the line is white, since the system doesn't support it
       expect(color) == white
     }
+  }
+
+  /// Returns the types of a path's elements, in order.
+  ///
+  /// - Parameter path: The path.
+  /// - Returns: The types.
+  private func elementTypes(of path: CGPath) -> [CGPathElementType] {
+    var types: [CGPathElementType] = []
+    path.applyWithBlock { types.append($0.pointee.type) }
+    return types
   }
 }
 

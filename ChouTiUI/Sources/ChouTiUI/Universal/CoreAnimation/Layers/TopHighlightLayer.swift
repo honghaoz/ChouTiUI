@@ -146,6 +146,7 @@ open class TopHighlightLayer: BaseCAShapeLayer {
   ///
   /// The line is the part of a rounded rectangle that the same rectangle 1 point lower doesn't cover. Both rectangles
   /// run past the bottom edge by more than their corner radius, so the line is only along the top edge and the top corners.
+  /// The path has the same elements at any size, so it can animate from one size to another, also from no width.
   ///
   /// - Parameters:
   ///   - size: The size of the layer.
@@ -153,7 +154,9 @@ open class TopHighlightLayer: BaseCAShapeLayer {
   /// - Returns: The path, to fill with the even-odd rule.
   static func path(size: CGSize, cornerRadius: CGFloat) -> CGPath {
     let shape = Rectangle(cornerRadius: cornerRadius)
-    let rect = CGRect(x: 0, y: 0, width: size.width, height: size.height + 2 * cornerRadius + Constants.lineHeight)
+    // a rounded rectangle with no width has no path, so the rectangles stay a bit wider, which the layer's bounds cut
+    let width = max(size.width, Constants.minimumWidth)
+    let rect = CGRect(x: 0, y: 0, width: width, height: size.height + 2 * cornerRadius + Constants.lineHeight)
     let path = CGMutablePath()
     path.addPath(shape.path(in: rect))
     path.addPath(shape.path(in: rect.offsetBy(dx: 0, dy: Constants.lineHeight)))
@@ -188,6 +191,9 @@ open class TopHighlightLayer: BaseCAShapeLayer {
 
     /// The height of the line.
     static let lineHeight: CGFloat = 1
+
+    /// The smallest width of the rounded rectangles that make the line.
+    static let minimumWidth: CGFloat = 1
 
     /// How many times brighter than white the line is on a display with high dynamic range.
     static let headroom: Float = 2
