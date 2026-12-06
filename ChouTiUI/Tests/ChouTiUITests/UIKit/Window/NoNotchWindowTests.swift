@@ -82,7 +82,7 @@ class NoNotchWindowTests: XCTestCase {
     // given: an orientation that isn't known yet
     // then: the window fits in the safe area
     let frame = NoNotchWindow.frame(
-      screenBounds: CGRect(x: 0, y: 0, width: 402, height: 874),
+      sceneBounds: CGRect(x: 0, y: 0, width: 402, height: 874),
       safeAreaInsets: UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0),
       orientation: .unknown,
       idiom: .phone,
@@ -95,7 +95,7 @@ class NoNotchWindowTests: XCTestCase {
     // given: a phone with square screen corners and no notch
     // then: the window sits below the status bar, with no gap at the bottom or the sides
     let portrait = NoNotchWindow.frame(
-      screenBounds: CGRect(x: 0, y: 0, width: 375, height: 667),
+      sceneBounds: CGRect(x: 0, y: 0, width: 375, height: 667),
       safeAreaInsets: UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0),
       orientation: .portrait,
       idiom: .phone,
@@ -103,7 +103,7 @@ class NoNotchWindowTests: XCTestCase {
     )
     expect(portrait) == CGRect(x: 0, y: 20, width: 375, height: 647)
     let landscape = NoNotchWindow.frame(
-      screenBounds: CGRect(x: 0, y: 0, width: 667, height: 375),
+      sceneBounds: CGRect(x: 0, y: 0, width: 667, height: 375),
       safeAreaInsets: .zero,
       orientation: .landscapeLeft,
       idiom: .phone,
@@ -116,7 +116,7 @@ class NoNotchWindowTests: XCTestCase {
     // given: an iPad
     // then: the window fits in the safe area
     let frame = NoNotchWindow.frame(
-      screenBounds: CGRect(x: 0, y: 0, width: 834, height: 1194),
+      sceneBounds: CGRect(x: 0, y: 0, width: 834, height: 1194),
       safeAreaInsets: UIEdgeInsets(top: 24, left: 0, bottom: 20, right: 0),
       orientation: .portrait,
       idiom: .pad,
@@ -129,7 +129,7 @@ class NoNotchWindowTests: XCTestCase {
   private func frame(orientation: UIInterfaceOrientation) -> CGRect {
     let isPortrait = orientation.isPortrait
     return NoNotchWindow.frame(
-      screenBounds: isPortrait ? CGRect(x: 0, y: 0, width: 402, height: 874) : CGRect(x: 0, y: 0, width: 874, height: 402),
+      sceneBounds: isPortrait ? CGRect(x: 0, y: 0, width: 402, height: 874) : CGRect(x: 0, y: 0, width: 874, height: 402),
       safeAreaInsets: isPortrait ?
         UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0) :
         UIEdgeInsets(top: 0, left: 62, bottom: 21, right: 62),

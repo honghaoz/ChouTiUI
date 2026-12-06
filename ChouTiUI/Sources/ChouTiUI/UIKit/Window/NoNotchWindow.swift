@@ -34,8 +34,8 @@ import UIKit
 
 /// A window that stays clear of the notch or the Dynamic Island, and of the home indicator, with rounded corners.
 ///
-/// The window sits below the status bar, so keep the status bar shown. It keeps its size when the device rotates, and
-/// views in it have no safe area insets at its sides.
+/// The window sits below the status bar, so keep the status bar shown. On a phone with round screen corners, it keeps its
+/// size when the device rotates. Views in it have no safe area insets at its sides.
 ///
 /// Example:
 /// ```swift
@@ -99,18 +99,18 @@ open class NoNotchWindow: UIWindow {
       return
     }
 
-    let screenBounds = windowScene.screen.bounds
+    let sceneBounds = windowScene.coordinateSpace.bounds
     let orientation = windowScene.interfaceOrientation
-    if frameState?.screenBounds != screenBounds || frameState?.orientation != orientation {
-      // the safe area of the whole screen, read with the window filling it
-      frame = screenBounds
-      let screenSafeAreaInsets = super.safeAreaInsets
+    if frameState?.sceneBounds != sceneBounds || frameState?.orientation != orientation {
+      // the safe area of the whole scene, read with the window filling it
+      frame = sceneBounds
+      let sceneSafeAreaInsets = super.safeAreaInsets
       frameState = FrameState(
-        screenBounds: screenBounds,
+        sceneBounds: sceneBounds,
         orientation: orientation,
         frame: Self.frame(
-          screenBounds: screenBounds,
-          safeAreaInsets: screenSafeAreaInsets,
+          sceneBounds: sceneBounds,
+          safeAreaInsets: sceneSafeAreaInsets,
           orientation: orientation,
           idiom: UIDevice.current.userInterfaceIdiom,
           displayCornerRadius: windowScene.screen.displayCornerRadius
@@ -123,26 +123,27 @@ open class NoNotchWindow: UIWindow {
     }
   }
 
-  /// Returns the window's frame on a screen.
+  /// Returns the window's frame in a scene.
   ///
   /// On a phone, the window sits below the top safe area and keeps a gap from the screen's round corners where the home
-  /// indicator is, so it keeps its size when the device rotates. On an iPad, it fits in the safe area.
+  /// indicator is, so on a phone with round screen corners it keeps its size when the device rotates. On an iPad, it fits
+  /// in the safe area.
   ///
   /// - Parameters:
-  ///   - screenBounds: The screen's bounds.
-  ///   - safeAreaInsets: The screen's safe area insets.
+  ///   - sceneBounds: The scene's bounds.
+  ///   - safeAreaInsets: The scene's safe area insets.
   ///   - orientation: The interface orientation.
   ///   - idiom: The device's interface idiom.
   ///   - displayCornerRadius: The radius of the screen's corners.
   /// - Returns: The window's frame.
-  static func frame(screenBounds: CGRect,
+  static func frame(sceneBounds: CGRect,
                     safeAreaInsets: UIEdgeInsets,
                     orientation: UIInterfaceOrientation,
                     idiom: UIUserInterfaceIdiom,
                     displayCornerRadius: CGFloat) -> CGRect
   {
     guard idiom == .phone else {
-      return screenBounds.inset(by: safeAreaInsets)
+      return sceneBounds.inset(by: safeAreaInsets)
     }
 
     // the safe area at the home indicator follows the screen's round corners, which are much larger on big phones, so
@@ -164,7 +165,7 @@ open class NoNotchWindow: UIWindow {
     @unknown default:
       insets = safeAreaInsets
     }
-    return screenBounds.inset(by: insets)
+    return sceneBounds.inset(by: insets)
   }
 
   /// Returns the radius of the window's corners on a device.
@@ -187,7 +188,7 @@ open class NoNotchWindow: UIWindow {
   /// The scene state that the window's frame is made for.
   private struct FrameState {
 
-    let screenBounds: CGRect
+    let sceneBounds: CGRect
     let orientation: UIInterfaceOrientation
     let frame: CGRect
   }
