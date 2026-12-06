@@ -245,7 +245,7 @@ extension NavigationBarButtonItem {
   }
 
   /// Grows a path outward, for a shadow that spreads beyond the shape. A side that the path doesn't draw, which a fill
-  /// closes, doesn't grow.
+  /// closes, doesn't grow, and a subpath that crosses itself may leave gaps.
   ///
   /// - Parameters:
   ///   - path: The path.
@@ -255,14 +255,15 @@ extension NavigationBarButtonItem {
     guard spread > 0 else {
       return path
     }
-    // the path plus a stroke along it, which covers the spread on both sides of its edge. the stroke is added twice, so
-    // its winding number is even and the path's winding of 1 or -1 can't cancel it, whichever way either goes around.
-    // a fill with the non-zero rule then covers both
+    // the path plus a stroke along it, which covers the spread on both sides of its edge. the path's winding number is
+    // at most its number of subpaths either way around, so the stroke is added once more than that and the path can't
+    // cancel it, whichever way either goes around. a fill with the non-zero rule then covers both
     let stroke = path.copy(strokingWithWidth: spread * 2, lineCap: .butt, lineJoin: .miter, miterLimit: 10)
     let grown = CGMutablePath()
     grown.addPath(path)
-    grown.addPath(stroke)
-    grown.addPath(stroke)
+    for _ in 0 ... path.subpaths().count {
+      grown.addPath(stroke)
+    }
     return grown
   }
 

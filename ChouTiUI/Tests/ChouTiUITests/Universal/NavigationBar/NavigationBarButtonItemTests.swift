@@ -411,6 +411,16 @@ class NavigationBarButtonItemTests: XCTestCase {
     expect(spreadRing.contains(CGPoint(x: 10, y: 10), using: .winding)) == false
     expect(spreadRing.contains(CGPoint(x: 10, y: 7.5), using: .winding)) == true
 
+    // then: where two squares that go the same way around overlap, next to the edge of one inside the other, it's
+    // covered
+    let overlap = CGMutablePath()
+    overlap.addRect(rect)
+    overlap.addRect(rect.offsetBy(dx: 10, dy: 0))
+    let spreadOverlap = NavigationBarButtonItem.spread(overlap, by: 2)
+    for x in [9, 11, 15] as [CGFloat] {
+      expect(spreadOverlap.contains(CGPoint(x: x, y: 10), using: .winding), "\(x)") == true
+    }
+
     // then: no spread keeps the path
     expect(NavigationBarButtonItem.spread(square, by: 0)) == square
   }
