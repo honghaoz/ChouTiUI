@@ -84,6 +84,7 @@ class NoNotchWindowTests: XCTestCase {
     let frame = NoNotchWindow.frame(
       sceneBounds: CGRect(x: 0, y: 0, width: 402, height: 874),
       safeAreaInsets: UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0),
+      statusBarHeight: 62,
       orientation: .unknown,
       idiom: .phone,
       displayCornerRadius: 62
@@ -97,6 +98,7 @@ class NoNotchWindowTests: XCTestCase {
     let portrait = NoNotchWindow.frame(
       sceneBounds: CGRect(x: 0, y: 0, width: 375, height: 667),
       safeAreaInsets: UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0),
+      statusBarHeight: 20,
       orientation: .portrait,
       idiom: .phone,
       displayCornerRadius: 0
@@ -105,6 +107,7 @@ class NoNotchWindowTests: XCTestCase {
     let landscape = NoNotchWindow.frame(
       sceneBounds: CGRect(x: 0, y: 0, width: 667, height: 375),
       safeAreaInsets: .zero,
+      statusBarHeight: 0,
       orientation: .landscapeLeft,
       idiom: .phone,
       displayCornerRadius: 0
@@ -112,17 +115,32 @@ class NoNotchWindowTests: XCTestCase {
     expect(landscape) == CGRect(x: 0, y: 0, width: 667, height: 375)
   }
 
-  func test_frame_pad() {
-    // given: an iPad
-    // then: the window fits in the safe area
+  func test_frame_pad_fullScreen() {
+    // given: an iPad app in full screen, under the status bar
+    // then: the window sits below the status bar and fills the rest of the scene, over the home indicator
     let frame = NoNotchWindow.frame(
-      sceneBounds: CGRect(x: 0, y: 0, width: 834, height: 1194),
-      safeAreaInsets: UIEdgeInsets(top: 24, left: 0, bottom: 20, right: 0),
+      sceneBounds: CGRect(x: 0, y: 0, width: 834, height: 1210),
+      safeAreaInsets: UIEdgeInsets(top: 32, left: 0, bottom: 20, right: 0),
+      statusBarHeight: 32,
       orientation: .portrait,
       idiom: .pad,
       displayCornerRadius: 18
     )
-    expect(frame) == CGRect(x: 0, y: 24, width: 834, height: 1150)
+    expect(frame) == CGRect(x: 0, y: 32, width: 834, height: 1178)
+  }
+
+  func test_frame_pad_floating() {
+    // given: an iPad app in a floating window, away from the status bar
+    // then: the window fills the scene
+    let frame = NoNotchWindow.frame(
+      sceneBounds: CGRect(x: 0, y: 0, width: 474, height: 825),
+      safeAreaInsets: UIEdgeInsets(top: 10, left: 0, bottom: 10, right: 0),
+      statusBarHeight: 0,
+      orientation: .portrait,
+      idiom: .pad,
+      displayCornerRadius: 18
+    )
+    expect(frame) == CGRect(x: 0, y: 0, width: 474, height: 825)
   }
 
   /// Returns the window's frame on a phone with a notch, with the safe area that the phone has in an orientation.
@@ -133,6 +151,7 @@ class NoNotchWindowTests: XCTestCase {
       safeAreaInsets: isPortrait ?
         UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0) :
         UIEdgeInsets(top: 0, left: 62, bottom: 21, right: 62),
+      statusBarHeight: isPortrait ? 62 : 0,
       orientation: orientation,
       idiom: .phone,
       displayCornerRadius: 62

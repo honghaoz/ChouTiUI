@@ -35,7 +35,8 @@ import UIKit
 /// A window that stays clear of the notch or the Dynamic Island, and of the home indicator, with rounded corners.
 ///
 /// The window sits below the status bar, so keep the status bar shown. On a phone with round screen corners, it keeps its
-/// size when the device rotates. Views in it have no safe area insets at its sides.
+/// size when the device rotates. On an iPad, it fills the rest of the scene, and fills a scene that the status bar doesn't
+/// cover, such as a floating window. Views in it have no safe area insets at its sides.
 ///
 /// Example:
 /// ```swift
@@ -101,16 +102,22 @@ open class NoNotchWindow: UIWindow {
 
     let sceneBounds = windowScene.coordinateSpace.bounds
     let orientation = windowScene.interfaceOrientation
-    if frameState?.sceneBounds != sceneBounds || frameState?.orientation != orientation {
+    let statusBarHeight = statusBarHeight(in: windowScene)
+    if frameState?.sceneBounds != sceneBounds ||
+      frameState?.orientation != orientation ||
+      frameState?.statusBarHeight != statusBarHeight
+    {
       // the safe area of the whole scene, read with the window filling it
       frame = sceneBounds
       let sceneSafeAreaInsets = super.safeAreaInsets
       frameState = FrameState(
         sceneBounds: sceneBounds,
         orientation: orientation,
+        statusBarHeight: statusBarHeight,
         frame: Self.frame(
           sceneBounds: sceneBounds,
           safeAreaInsets: sceneSafeAreaInsets,
+          statusBarHeight: statusBarHeight,
           orientation: orientation,
           idiom: UIDevice.current.userInterfaceIdiom,
           displayCornerRadius: windowScene.screen.displayCornerRadius
@@ -123,27 +130,41 @@ open class NoNotchWindow: UIWindow {
     }
   }
 
+  /// Returns the height of the status bar over a scene, or 0 when the status bar is hidden or the scene is away from the
+  /// top of the screen, such as a floating window.
+  private func statusBarHeight(in windowScene: UIWindowScene) -> CGFloat {
+    let sceneSpace = windowScene.coordinateSpace
+    let sceneFrame = sceneSpace.convert(sceneSpace.bounds, to: windowScene.screen.coordinateSpace)
+    guard sceneFrame.minY <= 0 else {
+      return 0
+    }
+    return windowScene.statusBarManager?.statusBarFrame.height ?? 0
+  }
+
   /// Returns the window's frame in a scene.
   ///
   /// On a phone, the window sits below the top safe area and keeps a gap from the screen's round corners where the home
-  /// indicator is, so on a phone with round screen corners it keeps its size when the device rotates. On an iPad, it fits
-  /// in the safe area.
+  /// indicator is, so on a phone with round screen corners it keeps its size when the device rotates. On an iPad, it sits
+  /// below the status bar and fills the rest of the scene.
   ///
   /// - Parameters:
   ///   - sceneBounds: The scene's bounds.
   ///   - safeAreaInsets: The scene's safe area insets.
+  ///   - statusBarHeight: The height of the status bar over the scene, or 0 when there is none.
   ///   - orientation: The interface orientation.
   ///   - idiom: The device's interface idiom.
   ///   - displayCornerRadius: The radius of the screen's corners.
   /// - Returns: The window's frame.
   static func frame(sceneBounds: CGRect,
                     safeAreaInsets: UIEdgeInsets,
+                    statusBarHeight: CGFloat,
                     orientation: UIInterfaceOrientation,
                     idiom: UIUserInterfaceIdiom,
                     displayCornerRadius: CGFloat) -> CGRect
   {
     guard idiom == .phone else {
-      return sceneBounds.inset(by: safeAreaInsets)
+      // no notch or home indicator to stay clear of, and the screen's corners clip the window's bottom corners
+      return sceneBounds.inset(by: UIEdgeInsets(top: statusBarHeight, left: 0, bottom: 0, right: 0))
     }
 
     // the safe area at the home indicator follows the screen's round corners, which are much larger on big phones, so
@@ -190,6 +211,7 @@ open class NoNotchWindow: UIWindow {
 
     let sceneBounds: CGRect
     let orientation: UIInterfaceOrientation
+    let statusBarHeight: CGFloat
     let frame: CGRect
   }
 
