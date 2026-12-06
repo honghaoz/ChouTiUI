@@ -245,7 +245,7 @@ extension NavigationBarButtonItem {
   }
 
   /// Grows a path outward, for a shadow that spreads beyond the shape. A side that the path doesn't draw, which a fill
-  /// closes, doesn't grow, and a subpath that crosses itself may leave gaps.
+  /// closes, doesn't grow.
   ///
   /// - Parameters:
   ///   - path: The path.
@@ -255,16 +255,40 @@ extension NavigationBarButtonItem {
     guard spread > 0 else {
       return path
     }
-    // the path plus a stroke along it, which covers the spread on both sides of its edge. the path's winding number is
-    // at most its number of subpaths either way around, so the stroke is added once more than that and the path can't
-    // cancel it, whichever way either goes around. a fill with the non-zero rule then covers both
-    let stroke = path.copy(strokingWithWidth: spread * 2, lineCap: .butt, lineJoin: .miter, miterLimit: 10)
+    if #available(macOS 13.0, iOS 16.0, tvOS 16.0, visionOS 1.0, *) {
+      return path.union(stroke(along: path, spread: spread), using: .winding)
+    } else {
+      return spreadWithoutUnion(path, by: spread)
+    }
+  }
+
+  /// Grows a path outward for a fill with the non-zero rule, for systems without a path union. A subpath that crosses
+  /// itself may leave gaps.
+  ///
+  /// - Parameters:
+  ///   - path: The path.
+  ///   - spread: How far the path grows.
+  /// - Returns: The path with a stroke along it.
+  static func spreadWithoutUnion(_ path: CGPath, by spread: CGFloat) -> CGPath {
+    // the path's winding number is at most its number of subpaths either way around, so the stroke is added once more
+    // than that and the path can't cancel it, whichever way either goes around
+    let stroke = stroke(along: path, spread: spread)
     let grown = CGMutablePath()
     grown.addPath(path)
     for _ in 0 ... path.subpaths().count {
       grown.addPath(stroke)
     }
     return grown
+  }
+
+  /// Makes a stroke along a path, which covers a spread on both sides of its edge.
+  ///
+  /// - Parameters:
+  ///   - path: The path.
+  ///   - spread: How far the stroke goes from the edge.
+  /// - Returns: The stroke's outline.
+  private static func stroke(along path: CGPath, spread: CGFloat) -> CGPath {
+    path.copy(strokingWithWidth: spread * 2, lineCap: .butt, lineJoin: .miter, miterLimit: 10)
   }
 
   /// Makes the shadows inside the button, which make it look pushed into the bar.

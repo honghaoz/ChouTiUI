@@ -394,31 +394,55 @@ class NavigationBarButtonItemTests: XCTestCase {
     // the hole goes the other way around
     ring.addEllipse(in: CGRect(x: 6, y: 6, width: 8, height: 8), transform: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 20, ty: 0))
 
-    for (name, path) in [("square", square), ("counterclockwise square", counterclockwiseSquare), ("rounded square", roundedSquare), ("triangle", triangle), ("ring", ring)] {
-      // when: it's spread
-      let spread = NavigationBarButtonItem.spread(path, by: 2)
-
-      // then: it covers the shape and grows out by the spread along the top side, with the non-zero rule that a shadow
-      // path uses
-      expect(spread.boundingBoxOfPath.minY, name).to(beApproximatelyEqual(to: -2, within: 1e-3))
-      expect(spread.contains(CGPoint(x: 3, y: 3), using: .winding), name) == true
-      expect(spread.contains(CGPoint(x: 10, y: -1.5), using: .winding), name) == true
-      expect(spread.contains(CGPoint(x: 10, y: -2.5), using: .winding), name) == false
-    }
-
-    // then: a hole shrinks by the spread
-    let spreadRing = NavigationBarButtonItem.spread(ring, by: 2)
-    expect(spreadRing.contains(CGPoint(x: 10, y: 10), using: .winding)) == false
-    expect(spreadRing.contains(CGPoint(x: 10, y: 7.5), using: .winding)) == true
-
-    // then: where two squares that go the same way around overlap, next to the edge of one inside the other, it's
-    // covered
     let overlap = CGMutablePath()
     overlap.addRect(rect)
     overlap.addRect(rect.offsetBy(dx: 10, dy: 0))
-    let spreadOverlap = NavigationBarButtonItem.spread(overlap, by: 2)
-    for x in [9, 11, 15] as [CGFloat] {
-      expect(spreadOverlap.contains(CGPoint(x: x, y: 10), using: .winding), "\(x)") == true
+
+    var spreads: [(name: String, spread: (CGPath) -> CGPath)] = [("without union", { NavigationBarButtonItem.spreadWithoutUnion($0, by: 2) })]
+    if #available(macOS 13.0, iOS 16.0, tvOS 16.0, visionOS 1.0, *) {
+      spreads.append(("union", { NavigationBarButtonItem.spread($0, by: 2) }))
+    }
+    for (spreadName, spread) in spreads {
+      for (name, path) in [("square", square), ("counterclockwise square", counterclockwiseSquare), ("rounded square", roundedSquare), ("triangle", triangle), ("ring", ring)] {
+        // when: it's spread
+        let spreadPath = spread(path)
+
+        // then: it covers the shape and grows out by the spread along the top side, with the non-zero rule that a
+        // shadow path uses
+        let description = "\(spreadName), \(name)"
+        expect(spreadPath.boundingBoxOfPath.minY, description).to(beApproximatelyEqual(to: -2, within: 1e-3))
+        expect(spreadPath.contains(CGPoint(x: 3, y: 3), using: .winding), description) == true
+        expect(spreadPath.contains(CGPoint(x: 10, y: -1.5), using: .winding), description) == true
+        expect(spreadPath.contains(CGPoint(x: 10, y: -2.5), using: .winding), description) == false
+      }
+
+      // then: a hole shrinks by the spread
+      let spreadRing = spread(ring)
+      expect(spreadRing.contains(CGPoint(x: 10, y: 10), using: .winding), spreadName) == false
+      expect(spreadRing.contains(CGPoint(x: 10, y: 7.5), using: .winding), spreadName) == true
+
+      // then: where two squares that go the same way around overlap, next to the edge of one inside the other, it's
+      // covered
+      let spreadOverlap = spread(overlap)
+      for x in [9, 11, 15] as [CGFloat] {
+        expect(spreadOverlap.contains(CGPoint(x: x, y: 10), using: .winding), "\(spreadName), \(x)") == true
+      }
+    }
+
+    // then: a union also covers a star drawn with one line that crosses itself, next to its crossings in the middle
+    if #available(macOS 13.0, iOS 16.0, tvOS 16.0, visionOS 1.0, *) {
+      let star = CGMutablePath()
+      for index in 0 ..< 5 {
+        let angle = -CGFloat.pi / 2 + CGFloat(index) * 4 * .pi / 5
+        let point = CGPoint(x: 10 + 10 * cos(angle), y: 10 + 10 * sin(angle))
+        if index == 0 {
+          star.move(to: point)
+        } else {
+          star.addLine(to: point)
+        }
+      }
+      star.closeSubpath()
+      expect(NavigationBarButtonItem.spread(star, by: 2).contains(CGPoint(x: 10, y: 8), using: .winding)) == true
     }
 
     // then: no spread keeps the path
