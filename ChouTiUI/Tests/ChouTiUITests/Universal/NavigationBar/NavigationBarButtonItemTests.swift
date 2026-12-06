@@ -500,6 +500,7 @@ class NavigationBarButtonItemTests: XCTestCase {
   func test_node_accessibilityLabel() throws {
     let items: [(NavigationBarButtonItem, String?)] = [
       (.title("Done", action: {}), "Done"),
+      (.title("+", accessibilityLabel: "Add", action: {}), "Add"),
       (.back("Home", action: {}), "Home"),
       (.custom(accessibilityLabel: "Help", content: { _ in SpacerNode() }, action: {}), "Help"),
       (.custom(content: { _ in SpacerNode() }, action: {}), nil),

@@ -129,6 +129,7 @@ public struct NavigationBarButtonItem {
   /// - Parameters:
   ///   - title: The text.
   ///   - style: The button's style.
+  ///   - accessibilityLabel: The name of the button for VoiceOver. Defaults to the text.
   ///   - isSelected: Whether the button shows its selected look, such as a button that turns a mode on. A selected
   ///     button with a border looks pressed. A title without a border has no selected look.
   ///   - holdsPressedLook: Whether the button keeps its pressed look for a moment after a tap, so it stays pressed while
@@ -137,6 +138,7 @@ public struct NavigationBarButtonItem {
   /// - Returns: A button.
   public static func title(_ title: String,
                            style: Style = .bordered,
+                           accessibilityLabel: String? = nil,
                            isSelected: Bool = false,
                            holdsPressedLook: Bool = false,
                            action: @escaping () -> Void) -> NavigationBarButtonItem
@@ -146,7 +148,7 @@ public struct NavigationBarButtonItem {
       style: style,
       isSelected: isSelected,
       holdsPressedLook: holdsPressedLook,
-      accessibilityLabel: title,
+      accessibilityLabel: accessibilityLabel ?? title,
       action: action
     )
   }
