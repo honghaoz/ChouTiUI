@@ -71,8 +71,66 @@ public struct NavigationBarContent {
 }
 
 /// A page that provides the content of the navigation bar.
+///
+/// A page sets the parts of its content with `navigationTitle`, `navigationLeadingBarButtonItems` and the other
+/// properties, which all write to `navigationBarContent`.
 public protocol NavigationBarItemType: NavigationViewItemType {
 
-  /// The content of the navigation bar. The bar updates when it changes.
+  /// The content of the navigation bar.
+  ///
+  /// The bar updates once for all the changes before its next layout.
+  ///
+  /// By default, the content starts empty and is stored on the page's view. A page can keep the content itself by
+  /// declaring this property, but only in the class that adopts the protocol. If a parent class adopts it and uses the
+  /// default, a subclass's own declaration of this property is ignored: the bar and the other properties still use the
+  /// parent class's content.
   var navigationBarContent: Binding<NavigationBarContent> { get }
+}
+
+private enum AssociateKey {
+
+  static let navigationBarContent = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+}
+
+public extension NavigationBarItemType {
+
+  var navigationBarContent: Binding<NavigationBarContent> {
+    if let existing = view.getAssociatedObject(for: AssociateKey.navigationBarContent) as? Binding<NavigationBarContent> {
+      return existing
+    } else {
+      let newValue = Binding(wrappedValue: NavigationBarContent())
+      view.setAssociatedObject(newValue, for: AssociateKey.navigationBarContent)
+      return newValue
+    }
+  }
+
+  /// The title on the navigation bar.
+  var navigationTitle: String {
+    get { navigationBarContent.value.title }
+    set { navigationBarContent.value.title = newValue }
+  }
+
+  /// The view in the center of the navigation bar instead of the title, or `nil` to show the title.
+  var navigationTitleView: NavigationBarTitleView? {
+    get { navigationBarContent.value.titleView }
+    set { navigationBarContent.value.titleView = newValue }
+  }
+
+  /// The buttons on the left side of the navigation bar. A pushed page with none gets a back button.
+  var navigationLeadingBarButtonItems: [NavigationBarButtonItem] {
+    get { navigationBarContent.value.leadingItems }
+    set { navigationBarContent.value.leadingItems = newValue }
+  }
+
+  /// The buttons on the right side of the navigation bar.
+  var navigationTrailingBarButtonItems: [NavigationBarButtonItem] {
+    get { navigationBarContent.value.trailingItems }
+    set { navigationBarContent.value.trailingItems = newValue }
+  }
+
+  /// Whether the navigation bar has a shadow below it.
+  var navigationBarHasShadow: Bool {
+    get { navigationBarContent.value.hasShadow }
+    set { navigationBarContent.value.hasShadow = newValue }
+  }
 }

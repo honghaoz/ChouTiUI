@@ -97,7 +97,7 @@ final class NavigationBarItemsView: BaseView {
 
   // MARK: - Content
 
-  /// Shows other content of the same page.
+  /// Shows other content of the same page at the next layout.
   ///
   /// - Parameter content: The content.
   func update(_ content: NavigationBarContent) {
@@ -107,7 +107,7 @@ final class NavigationBarItemsView: BaseView {
     updateLeadingItems()
   }
 
-  /// Shows another title of the previous page in the back button.
+  /// Shows another title of the previous page in the back button at the next layout.
   ///
   /// - Parameter backTitle: The title of the previous page, or `nil` for the first page.
   func update(backTitle: String?) {
@@ -119,11 +119,10 @@ final class NavigationBarItemsView: BaseView {
     updateLeadingItems()
   }
 
-  /// Lays out with new buttons on the left side.
+  /// Lays out with new buttons on the left side at the next layout, so many changes lay out once.
   private func updateLeadingItems() {
     usesShortBackTitle = nil
     setNeedsLayout()
-    layoutIfNeeded()
   }
 
   /// Shows the title or the title view, and the buttons on the right side. The buttons on the left side depend on the

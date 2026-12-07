@@ -242,14 +242,16 @@ class NavigationBarItemsViewTests: XCTestCase {
     let (title, _, _) = try parts(of: view)
     let titleWidth = title.frame.width
 
-    // when: it shows a title view instead
+    // when: it shows a title view instead, and lays out
     view.update(NavigationBarContent(title: "Settings", titleView: NavigationBarTitleView(width: { _ in 120 }, content: { ColorNode(.red) })))
+    view.layoutIfNeeded()
 
     // then: the title view takes its width
     expect(title.frame.width) == 120
 
-    // when: it shows the title again
+    // when: it shows the title again, and lays out
     view.update(NavigationBarContent(title: "Settings"))
+    view.layoutIfNeeded()
 
     // then: the title takes its width again
     expect(title.frame.width) == titleWidth

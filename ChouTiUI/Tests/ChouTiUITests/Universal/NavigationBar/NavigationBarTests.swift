@@ -131,9 +131,10 @@ class NavigationBarTests: XCTestCase {
     let (leading, trailing, title) = (itemsView.subviews[0], itemsView.subviews[1], itemsView.subviews[2])
     let titleWidth = title.frame.width
 
-    // when: update the content
+    // when: update the content, and the bar lays out
     let content = NavigationBarContent(title: "More settings", leadingItems: [.title("A", action: {})], trailingItems: [.title("B", action: {})], hasShadow: false)
     bar.update(content)
+    bar.layoutIfNeeded()
 
     // then: the same view shows it
     expect(itemsViews(in: bar).map { $0 === itemsView }) == [true]
@@ -141,13 +142,104 @@ class NavigationBarTests: XCTestCase {
     expect(leading.frame.size) == content.leadingItems[0].size(at: leading.displayScale)
     expect(trailing.frame.size) == content.trailingItems[0].size(at: trailing.displayScale)
 
-    // when: update it again
+    // when: update it again, and the bar lays out
     bar.update(NavigationBarContent(title: "Settings"))
+    bar.layoutIfNeeded()
 
     // then: the back button is there again
     expect(title.frame.width) == titleWidth
     expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size(at: leading.displayScale)
     expect(trailing.isHidden) == true
+  }
+
+  func test_update_atLayout() throws {
+    // given: a bar that shows a pushed page
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    bar.show(NavigationBarContent(title: "Settings"), of: BaseView(), backTitle: "Home", transition: .none)
+    let itemsView = try itemsViews(in: bar).first.unwrap()
+    let (leading, trailing) = (itemsView.subviews[0], itemsView.subviews[1])
+    let backSize = leading.frame.size
+
+    // when: update the content and the back title many times
+    bar.update(NavigationBarContent(title: "Settings", trailingItems: [.title("A", action: {})]))
+    bar.update(backTitle: "Inbox")
+    let content = NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})])
+    bar.update(content)
+    bar.update(backTitle: "Home page")
+
+    // then: the bar shows nothing of it yet
+    expect(trailing.isHidden) == true
+    expect(leading.frame.size) == backSize
+
+    // when: the bar lays out
+    bar.layoutIfNeeded()
+
+    // then: it shows the last content and back title
+    expect(trailing.isHidden) == false
+    expect(trailing.frame.size) == content.trailingItems[0].size(at: trailing.displayScale)
+    expect(leading.frame.size) == NavigationBarButtonItem.back("Home page", action: {}).size(at: leading.displayScale)
+  }
+
+  func test_update_contentAndBackTitle_layOutOnce() {
+    // given: a bar that shows a pushed page with a title view, which counts its layouts
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    var widthCount = 0
+    let titleView = NavigationBarTitleView(
+      width: { widths in
+        widthCount += 1
+        return widths.preferred
+      },
+      content: { Spacer() }
+    )
+    bar.show(NavigationBarContent(titleView: titleView), of: BaseView(), backTitle: "Home", transition: .none)
+    bar.layoutIfNeeded()
+    widthCount = 0
+
+    // when: the content and the back title change, and the bar lays out
+    bar.update(NavigationBarContent(titleView: titleView, trailingItems: [.title("Done", action: {})]))
+    bar.update(backTitle: "Library")
+    bar.layoutIfNeeded()
+
+    // then: the items lay out once
+    expect(widthCount) == 1
+  }
+
+  func test_update_resize() throws {
+    // given: a bar that shows a pushed page
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    bar.show(NavigationBarContent(title: "Settings"), of: BaseView(), backTitle: "Home", transition: .none)
+    bar.layoutIfNeeded()
+    let itemsView = try itemsViews(in: bar).first.unwrap()
+
+    // when: the content changes, and the bar gets wider before it lays out
+    bar.update(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]))
+    bar.frame.size.width = 400
+    bar.layoutIfNeeded()
+
+    // then: the button on the right side is at the new right edge
+    let trailing = itemsView.subviews[1]
+    expect(itemsView.frame.width) == 400
+    expect(trailing.frame.maxX > 360) == true
+  }
+
+  func test_update_thenShow() throws {
+    // given: a bar that shows a page, whose content changes before the bar lays out
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    bar.show(NavigationBarContent(title: "Home"), of: BaseView(), backTitle: nil, transition: .none)
+    bar.update(NavigationBarContent(title: "Home", trailingItems: [.title("Edit", action: {})]))
+
+    // when: show another page, and the bar lays out
+    bar.show(NavigationBarContent(title: "Settings"), of: BaseView(), backTitle: "Home", transition: .none)
+    bar.layoutIfNeeded()
+
+    // then: the new page's items don't get the old page's content
+    let itemsView = try itemsViews(in: bar).first.unwrap()
+    expect(itemsViews(in: bar).count) == 1
+    expect(itemsView.subviews[1].isHidden) == true
   }
 
   #if !os(visionOS)
@@ -186,14 +278,16 @@ class NavigationBarTests: XCTestCase {
     // then: the shadow is gone
     expect(try backgroundLayerCount(of: bar)) == layerCount - 1
 
-    // when: update it to content with a shadow
+    // when: update it to content with a shadow, and the bar lays out
     bar.update(NavigationBarContent(title: "Settings"))
+    bar.layoutIfNeeded()
 
     // then: the shadow is back
     expect(try backgroundLayerCount(of: bar)) == layerCount
 
-    // when: update it to content without a shadow
+    // when: update it to content without a shadow, and the bar lays out
     bar.update(NavigationBarContent(title: "Settings", hasShadow: false))
+    bar.layoutIfNeeded()
 
     // then: the shadow is gone
     expect(try backgroundLayerCount(of: bar)) == layerCount - 1
@@ -207,8 +301,9 @@ class NavigationBarTests: XCTestCase {
     bar.show(NavigationBarContent(title: "Settings"), of: BaseView(), backTitle: "Home", transition: .push)
     let itemsView = try itemsViews(in: bar).first.unwrap()
 
-    // when: update the content
+    // when: update the content, and the bar lays out
     bar.update(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]))
+    bar.layoutIfNeeded()
 
     // then: the same view shows it, and its animations go on
     expect(itemsViews(in: bar).first) === itemsView
