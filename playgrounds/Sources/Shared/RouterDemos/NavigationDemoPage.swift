@@ -38,22 +38,20 @@ import ChouTiUI
 /// A page that pushes and pops pages with a `Router` on a `NavigationView`, from its buttons and its navigation bar.
 final class NavigationDemoPage: BaseView, NavigationBarItemType {
 
-  private(set) lazy var navigationBarContent = Binding<NavigationBarContent>(wrappedValue: NavigationBarContent(
-    title: title,
-    trailingItems: [.title("Push", keyEquivalents: Constants.pushKeyEquivalents, action: { [weak self] in self?.push() })]
-  ))
-
   private weak var router: Router?
 
-  private let title: String
   private let depth: Int
 
   init(title: String, color: Color, depth: Int = 0, router: Router) {
-    self.title = title
     self.depth = depth
     self.router = router
 
     super.init(frame: .zero)
+
+    navigationTitle = title
+    navigationTrailingBarButtonItems = [
+      .title("Push", keyEquivalents: Constants.pushKeyEquivalents, action: { [weak self] in self?.push() }),
+    ]
 
     let pageView = RouterDemoPageView(title: title, color: color, buttons: [
       RouterDemoPageView.Button("Push", action: { [weak self] in self?.push() }),
@@ -83,8 +81,8 @@ final class NavigationDemoPage: BaseView, NavigationBarItemType {
 
   /// Shows a title view instead of the title, or the title again.
   private func toggleTitleView() {
-    if navigationBarContent.value.titleView == nil {
-      navigationBarContent.value.titleView = NavigationBarTitleView {
+    if navigationTitleView == nil {
+      navigationTitleView = NavigationBarTitleView {
         LabelNode("Title View")
           .textColor(.white)
           .fixedSize()
@@ -93,7 +91,7 @@ final class NavigationDemoPage: BaseView, NavigationBarItemType {
           .cornerRadius(6)
       }
     } else {
-      navigationBarContent.value.titleView = nil
+      navigationTitleView = nil
     }
   }
 

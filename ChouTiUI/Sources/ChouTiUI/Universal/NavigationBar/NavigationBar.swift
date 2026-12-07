@@ -71,6 +71,12 @@ public final class NavigationBar: BaseView {
   /// The views that show the content now.
   private var itemsView: NavigationBarItemsView?
 
+  /// The content that the next layout shows.
+  private var pendingContent: NavigationBarContent?
+
+  /// The title of the previous page that the next layout shows in the back button.
+  private var pendingBackTitle: String?
+
   // MARK: - Init
 
   /// Initialize a navigation bar.
@@ -97,6 +103,7 @@ public final class NavigationBar: BaseView {
   ///   - backTitle: The title of the previous page, or `nil` for the first page.
   ///   - transition: How to go from the old content to the new one.
   func show(_ content: NavigationBarContent, of pageView: View, backTitle: String?, transition: Transition) {
+    showPendingChanges() // the old page's latest content, which the new items mustn't get
     layoutIfNeeded() // the old items move from their places at the bar's size
 
     let hadShadow = self.content.hasShadow
@@ -135,23 +142,38 @@ public final class NavigationBar: BaseView {
     oldItemsView.animateOut(transition)
   }
 
-  /// Shows other content of the same page. It doesn't stop the animations that bring the page in.
+  /// Shows other content of the same page at the bar's next layout, so many changes update the bar once. It doesn't
+  /// stop the animations that bring the page in.
   ///
   /// - Parameter content: The content.
   func update(_ content: NavigationBarContent) {
-    let hadShadow = self.content.hasShadow
-    self.content = content
-    itemsView?.update(content)
-    if hadShadow != content.hasShadow {
-      updateBackground()
-    }
+    pendingContent = content
+    setNeedsLayout()
   }
 
-  /// Shows another title of the previous page in the back button.
+  /// Shows another title of the previous page in the back button at the bar's next layout.
   ///
   /// - Parameter backTitle: The title of the previous page.
   func update(backTitle: String) {
-    itemsView?.update(backTitle: backTitle)
+    pendingBackTitle = backTitle
+    setNeedsLayout()
+  }
+
+  /// Shows the content and the back title that changed since the last layout.
+  private func showPendingChanges() {
+    if let content = pendingContent {
+      pendingContent = nil
+      let hadShadow = self.content.hasShadow
+      self.content = content
+      itemsView?.update(content)
+      if hadShadow != content.hasShadow {
+        updateBackground()
+      }
+    }
+    if let backTitle = pendingBackTitle {
+      pendingBackTitle = nil
+      itemsView?.update(backTitle: backTitle)
+    }
   }
 
   private func updateBackground() {
@@ -231,6 +253,7 @@ public final class NavigationBar: BaseView {
   override public func layoutSubviews() {
     super.layoutSubviews()
 
+    showPendingChanges()
     background.frame = bounds
     itemsView?.frame = bounds
   }

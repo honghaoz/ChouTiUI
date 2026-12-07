@@ -68,17 +68,19 @@ class NavigationViewBarTests: XCTestCase {
     expect(itemsViews(in: bar).first) !== rootItemsView
     expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
 
-    // when: the page's content changes
+    // when: the page's content changes, and the bar lays out
     let pageItemsView = try itemsViews(in: bar).first.unwrap()
-    page.navigationBarContent.value.trailingItems = [.title("Done", action: {})]
+    page.navigationTrailingBarButtonItems = [.title("Done", action: {})]
+    bar.layoutIfNeeded()
 
     // then: the bar updates
     expect(itemsViews(in: bar).map { $0 === pageItemsView }) == [true]
     let trailing = pageItemsView.subviews[1]
     expect(trailing.frame.size) == NavigationBarButtonItem.title("Done", action: {}).size(at: trailing.displayScale)
 
-    // when: the covered page's content changes
-    root.navigationBarContent.value.trailingItems = [.title("Edit this", action: {})]
+    // when: the covered page's content changes, and the bar lays out
+    root.navigationTrailingBarButtonItems = [.title("Edit this", action: {})]
+    bar.layoutIfNeeded()
 
     // then: the bar doesn't
     expect(trailing.frame.size) == NavigationBarButtonItem.title("Done", action: {}).size(at: trailing.displayScale)
@@ -161,22 +163,25 @@ class NavigationViewBarTests: XCTestCase {
     let leading = try itemsViews(in: bar).first.unwrap().subviews[0]
     expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size(at: leading.displayScale)
 
-    // when: the previous page's title changes
-    root.navigationBarContent.value.title = "Inbox"
+    // when: the previous page's title changes, and the bar lays out
+    root.navigationTitle = "Inbox"
+    bar.layoutIfNeeded()
 
     // then: the back button shows it
     expect(leading.frame.size) == NavigationBarButtonItem.back("Inbox", action: {}).size(at: leading.displayScale)
 
-    // when: the page's own content changes
-    page.navigationBarContent.value.title = "Sounds"
+    // when: the page's own content changes, and the bar lays out
+    page.navigationTitle = "Sounds"
+    bar.layoutIfNeeded()
 
     // then: the back button stays
     expect(leading.frame.size) == NavigationBarButtonItem.back("Inbox", action: {}).size(at: leading.displayScale)
 
-    // when: the page has its own button, and the previous page's title changes
+    // when: the page has its own button, the previous page's title changes, and the bar lays out
     let ownItem = NavigationBarButtonItem.title("Cancel", action: {})
-    page.navigationBarContent.value.leadingItems = [ownItem]
-    root.navigationBarContent.value.title = "Home"
+    page.navigationLeadingBarButtonItems = [ownItem]
+    root.navigationTitle = "Home"
+    bar.layoutIfNeeded()
 
     // then: its own button stays
     expect(leading.frame.size) == ownItem.size(at: leading.displayScale)
@@ -193,15 +198,17 @@ class NavigationViewBarTests: XCTestCase {
     navigationView.push(BarPage(title: "Sounds"), animated: false, completion: nil)
     navigationView.layoutIfNeeded()
 
-    // when: the title of the first page changes
-    root.navigationBarContent.value.title = "Inbox"
+    // when: the title of the first page changes, and the bar lays out
+    root.navigationTitle = "Inbox"
+    bar.layoutIfNeeded()
 
     // then: the back button still shows the page in between
     expect(try itemsViews(in: bar).first.unwrap().subviews[0].frame.size) == NavigationBarButtonItem.back("Settings", action: {}).size(at: bar.displayScale)
 
-    // when: pop to the page in between, and the title of the first page changes again
+    // when: pop to the page in between, the title of the first page changes again, and the bar lays out
     navigationView.pop(animated: false, completion: nil)
-    root.navigationBarContent.value.title = "Favorites"
+    root.navigationTitle = "Favorites"
+    bar.layoutIfNeeded()
 
     // then: the back button shows it
     expect(try itemsViews(in: bar).first.unwrap().subviews[0].frame.size) == NavigationBarButtonItem.back("Favorites", action: {}).size(at: bar.displayScale)
@@ -219,13 +226,14 @@ class NavigationViewBarTests: XCTestCase {
     let page = BarPage(title: "Settings")
     let observation = page.viewAppearance.observe { [weak page] in
       if $0 == .viewWillAppear {
-        page?.navigationBarContent.value.trailingItems = [.title("Done", action: {})]
+        page?.navigationTrailingBarButtonItems = [.title("Done", action: {})]
       }
     }
     defer { observation.cancel() }
 
-    // when: push the page
+    // when: push the page, and the bar lays out
     navigationView.push(page, animated: true, completion: nil)
+    bar.layoutIfNeeded()
 
     // then: the bar shows the new content, and still animates to it
     expect(itemsViews(in: bar).count) == 2
@@ -253,7 +261,7 @@ class NavigationViewBarTests: XCTestCase {
     expect(itemsViews(in: bar).last) === pageItemsView
 
     // when: push it again
-    page.navigationBarContent.value.trailingItems = [.title("Done", action: {})]
+    page.navigationTrailingBarButtonItems = [.title("Done", action: {})]
     navigationView.push(page, animated: true, completion: nil)
 
     // then: the page's items come back with its new content, under the ones that leave
@@ -506,7 +514,7 @@ class NavigationViewBarTests: XCTestCase {
     let window = try fixture.navigationView.window.unwrap()
     var tapCount = 0
     let page = BarPage(title: "Settings")
-    page.navigationBarContent.value.trailingItems = [
+    page.navigationTrailingBarButtonItems = [
       .title("Next", keyEquivalents: [.rightArrow, .upArrow, .downArrow], action: { tapCount += 1 }),
     ]
     let focusView = FocusView(frame: CGRect(x: 0, y: 100, width: 100, height: 100))
@@ -539,7 +547,7 @@ class NavigationViewBarTests: XCTestCase {
     let window = try fixture.navigationView.window.unwrap()
     var tapCount = 0
     let page = BarPage(title: "Settings")
-    page.navigationBarContent.value.trailingItems = [
+    page.navigationTrailingBarButtonItems = [
       .title("Edit", keyEquivalents: [KeyEquivalent("r", .command)], action: { tapCount += 1 }),
     ]
     let focusView = FocusView(frame: CGRect(x: 0, y: 100, width: 100, height: 100))
@@ -664,7 +672,7 @@ class NavigationViewBarTests: XCTestCase {
   /// - Returns: The page.
   private func makePage(title: String) -> BarPage {
     let page = BarPage(title: title)
-    page.navigationBarContent.value.trailingItems = [.title("Done", action: {})]
+    page.navigationTrailingBarButtonItems = [.title("Done", action: {})]
     return page
   }
 
@@ -731,11 +739,9 @@ private final class BarRouterFixture {
 
 private final class BarPage: BaseView, NavigationBarItemType {
 
-  let navigationBarContent: Binding<NavigationBarContent>
-
   init(title: String) {
-    navigationBarContent = Binding(wrappedValue: NavigationBarContent(title: title))
     super.init(frame: .zero)
+    navigationTitle = title
   }
 
   @available(*, unavailable)
