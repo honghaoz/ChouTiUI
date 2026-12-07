@@ -344,6 +344,29 @@ class NavigationBarTests: XCTestCase {
     expect(backCount) == 1
   }
 
+  func test_keys_repeat_focusedViewTakesPress() throws {
+    // given: a bar that shows a pushed page, in a window, that took the left arrow key while nothing had the focus
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    var backCount = 0
+    bar.onBack = { backCount += 1 }
+    bar.show(NavigationBarContent(title: "Settings"), of: BaseView(), backTitle: "Home", transition: .none)
+    let nsWindow = try bar.window.unwrap()
+    nsWindow.makeFirstResponder(nil)
+    expect(nsWindow.performKeyEquivalent(with: .arrowKey(in: nsWindow))) == true
+    expect(backCount).toEventually(beEqual(to: 1))
+
+    // when: hold the key later while a text field has the focus
+    let container = try bar.superview.unwrap()
+    let field = NSTextField(frame: CGRect(x: 0, y: 100, width: 200, height: 24))
+    container.addSubview(field)
+    nsWindow.makeFirstResponder(field)
+
+    // then: the bar leaves the press and its repeats to the text field
+    expect(nsWindow.performKeyEquivalent(with: .arrowKey(in: nsWindow))) == false
+    expect(nsWindow.performKeyEquivalent(with: .arrowKey(isARepeat: true, in: nsWindow))) == false
+  }
+
   func test_keys_leaving() throws {
     // given: a bar that shows a pushed page with a button that Command-R taps, in a window
     let (bar, window) = makeBar()

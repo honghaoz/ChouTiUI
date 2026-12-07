@@ -171,8 +171,11 @@ public final class NavigationBar: BaseView {
   /// the keyboard focus. Otherwise the focused view, such as a text field or a list that scrolls left and right, gets
   /// it first: the navigation view presses a button only if the key's action comes up to it.
   override public func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if !event.isARepeat, !Self.isShortcut(event), !isOutsideKeyboardFocus {
-      return false
+    if !event.isARepeat {
+      heldKey = nil // a new key ends the hold, also one that the focused view takes
+      if !Self.isShortcut(event), !isOutsideKeyboardFocus {
+        return false
+      }
     }
     return pressButton(with: event)
   }
