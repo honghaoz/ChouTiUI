@@ -65,6 +65,20 @@ class KeyEquivalentTests: XCTestCase {
   }
 
   #if canImport(AppKit)
+  func test_init_event() {
+    // given: shortcuts recorded from key presses
+    let leftArrow = KeyEquivalent(event: .arrowKey(kVK_LeftArrow, character: NSLeftArrowFunctionKey, modifierFlags: .capsLock, in: nil))
+    let commandT = KeyEquivalent(event: .characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: [.command, .capsLock], in: nil))
+
+    // then: they have the key code and the modifier keys, without Caps Lock and the arrow key flags
+    expect(leftArrow) == .leftArrow
+    expect(commandT) == KeyEquivalent(UInt16(kVK_ANSI_T), .command)
+
+    // then: they match the key presses
+    expect(leftArrow.matches(.arrowKey(kVK_LeftArrow, character: NSLeftArrowFunctionKey, in: nil))) == true
+    expect(commandT.matches(.characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: .command, in: nil))) == true
+  }
+
   func test_matches_keyCode() {
     // then: an arrow key matches its own key down, with Caps Lock or not, but not another key, another modifier key, or
     // its key up
@@ -105,6 +119,16 @@ class KeyEquivalentTests: XCTestCase {
     // then: no shortcut matches nothing, also a key that types no character
     expect(KeyEquivalent.none.matches(.characterKey("t", keyCode: kVK_ANSI_T, in: nil))) == false
     expect(KeyEquivalent.none.matches(.characterKey("", keyCode: kVK_ANSI_E, in: nil))) == false
+  }
+
+  func test_matches_array() {
+    // then: a list of shortcuts matches an event that presses any of them, and an empty list matches nothing
+    let shortcuts: [KeyEquivalent] = [.leftArrow, KeyEquivalent("t", .command)]
+    expect(shortcuts.matches(.arrowKey(kVK_LeftArrow, character: NSLeftArrowFunctionKey, in: nil))) == true
+    expect(shortcuts.matches(.characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: .command, in: nil))) == true
+    expect(shortcuts.matches(.characterKey("t", keyCode: kVK_ANSI_T, in: nil))) == false
+    expect([KeyEquivalent]().matches(.characterKey("t", keyCode: kVK_ANSI_T, in: nil))) == false
+    expect(Set(shortcuts).matches(.characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: .command, in: nil))) == true
   }
 
   func test_presets() {

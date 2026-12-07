@@ -169,6 +169,23 @@ public struct KeyEquivalent: Hashable {
   }
 
   #if canImport(AppKit)
+  /// Initialize a shortcut with a key press, such as the press of a user who records a shortcut.
+  ///
+  /// The shortcut has the event's key code and modifier keys, without Caps Lock and the flags that the arrow and function
+  /// keys add. So a recorded left arrow key equals `.leftArrow`. A recorded Command-W isn't equal to `.closeWindow`,
+  /// since that one names the character that the key types. They match the same presses until the keyboard layout
+  /// changes, after which the recorded one still follows the key and `.closeWindow` follows the character.
+  ///
+  /// - Parameter event: A key down event, the event that `matches(_:)` takes. A key up can miss a modifier key that was
+  ///   let go first, a modifier key alone isn't a shortcut, and other events have no key.
+  public init(event: NSEvent) {
+    ChouTi.assert(event.type == .keyDown, "the event must be a key down event", metadata: ["type": "\(event.type)"])
+    self.init(
+      keyCode: event.keyCode,
+      modifierFlags: event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(Constants.ignoredModifierFlags)
+    )
+  }
+
   /// Returns whether a key event presses the shortcut: a key down of the key with exactly its modifier keys. Caps Lock,
   /// and the flags that the arrow and function keys add, don't count.
   ///
@@ -220,6 +237,21 @@ public struct KeyEquivalent: Hashable {
   }
   #endif
 }
+
+// MARK: - Sequence
+
+#if canImport(AppKit)
+public extension Sequence<KeyEquivalent> {
+
+  /// Returns whether a key event presses any of the shortcuts.
+  ///
+  /// - Parameter event: The key event.
+  /// - Returns: Whether the event presses one of the shortcuts.
+  func matches(_ event: NSEvent) -> Bool {
+    contains { $0.matches(event) }
+  }
+}
+#endif
 
 // MARK: - ExpressibleByStringLiteral
 

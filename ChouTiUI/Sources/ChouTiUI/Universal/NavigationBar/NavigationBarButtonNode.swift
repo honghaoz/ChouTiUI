@@ -59,7 +59,7 @@ extension NavigationBarButtonItem {
     #if canImport(AppKit)
     .shouldPerformKeyEquivalent { [keyEquivalents] event in
       // holding a key taps the button only once, so it doesn't go on to the pages that it opens
-      !event.isARepeat && isEnabled() && keyEquivalents.contains { $0.matches(event) }
+      !event.isARepeat && isEnabled() && keyEquivalents.matches(event)
     }
     #endif
     .onUpdate { renderable, _ in
