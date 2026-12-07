@@ -80,6 +80,9 @@ public struct NavigationBarButtonItem {
   /// opens slides in.
   public let holdsPressedLook: Bool
 
+  /// The keyboard shortcuts that tap the button on macOS.
+  public let keyEquivalents: [KeyEquivalent]
+
   /// Whether the button has the shape of a back button.
   let isBack: Bool
 
@@ -97,6 +100,7 @@ public struct NavigationBarButtonItem {
   ///   - style: The button's style.
   ///   - isSelected: Whether the button shows its selected look.
   ///   - holdsPressedLook: Whether the button keeps its pressed look for a moment after a tap.
+  ///   - keyEquivalents: The keyboard shortcuts that tap the button on macOS.
   ///   - isBack: Whether the button has the shape of a back button. A back button is wider, so its arrow has space.
   ///   - accessibilityLabel: The name of the button for VoiceOver.
   ///   - action: The block to call when the button is tapped.
@@ -104,6 +108,7 @@ public struct NavigationBarButtonItem {
                style: Style,
                isSelected: Bool = false,
                holdsPressedLook: Bool = false,
+               keyEquivalents: [KeyEquivalent] = [],
                isBack: Bool = false,
                accessibilityLabel: String?,
                action: @escaping () -> Void)
@@ -112,6 +117,7 @@ public struct NavigationBarButtonItem {
     self.style = style
     self.isSelected = isSelected
     self.holdsPressedLook = holdsPressedLook
+    self.keyEquivalents = keyEquivalents
     self.isBack = isBack
     self.accessibilityLabel = accessibilityLabel
     self.action = action
@@ -134,6 +140,10 @@ public struct NavigationBarButtonItem {
   ///     button with a border looks pressed. A title without a border has no selected look.
   ///   - holdsPressedLook: Whether the button keeps its pressed look for a moment after a tap, so it stays pressed while
   ///     the page that it opens slides in.
+  ///   - keyEquivalents: The keyboard shortcuts that tap the button on macOS. Holding a key taps it only once. An arrow
+  ///     key without Command or Control taps it only when no view that has the keyboard focus takes the key. Another
+  ///     key without them, such as a letter, taps it only when the window or a view around the bar has the keyboard
+  ///     focus.
   ///   - action: The block to call when the button is tapped.
   /// - Returns: A button.
   public static func title(_ title: String,
@@ -141,6 +151,7 @@ public struct NavigationBarButtonItem {
                            accessibilityLabel: String? = nil,
                            isSelected: Bool = false,
                            holdsPressedLook: Bool = false,
+                           keyEquivalents: [KeyEquivalent] = [],
                            action: @escaping () -> Void) -> NavigationBarButtonItem
   {
     NavigationBarButtonItem(
@@ -148,6 +159,7 @@ public struct NavigationBarButtonItem {
       style: style,
       isSelected: isSelected,
       holdsPressedLook: holdsPressedLook,
+      keyEquivalents: keyEquivalents,
       accessibilityLabel: accessibilityLabel ?? title,
       action: action
     )
@@ -164,6 +176,10 @@ public struct NavigationBarButtonItem {
   ///   - isSelected: Whether the button shows its selected look, such as a button that turns a mode on.
   ///   - holdsPressedLook: Whether the button keeps its pressed look for a moment after a tap, so it stays pressed while
   ///     the page that it opens slides in.
+  ///   - keyEquivalents: The keyboard shortcuts that tap the button on macOS. Holding a key taps it only once. An arrow
+  ///     key without Command or Control taps it only when no view that has the keyboard focus takes the key. Another
+  ///     key without them, such as a letter, taps it only when the window or a view around the bar has the keyboard
+  ///     focus.
   ///   - action: The block to call when the button is tapped.
   /// - Returns: A button.
   public static func shape(_ shape: some Shape,
@@ -171,6 +187,7 @@ public struct NavigationBarButtonItem {
                            accessibilityLabel: String?,
                            isSelected: Bool = false,
                            holdsPressedLook: Bool = false,
+                           keyEquivalents: [KeyEquivalent] = [],
                            action: @escaping () -> Void) -> NavigationBarButtonItem
   {
     NavigationBarButtonItem(
@@ -178,6 +195,7 @@ public struct NavigationBarButtonItem {
       style: style,
       isSelected: isSelected,
       holdsPressedLook: holdsPressedLook,
+      keyEquivalents: keyEquivalents,
       accessibilityLabel: accessibilityLabel,
       action: action
     )
@@ -192,6 +210,10 @@ public struct NavigationBarButtonItem {
   ///   - isSelected: Whether the content is given the selected state, such as for a button that turns a mode on.
   ///   - holdsPressedLook: Whether the content keeps the pressed state for a moment after a tap, so it stays pressed
   ///     while the page that it opens slides in.
+  ///   - keyEquivalents: The keyboard shortcuts that tap the button on macOS. Holding a key taps it only once. An arrow
+  ///     key without Command or Control taps it only when no view that has the keyboard focus takes the key. Another
+  ///     key without them, such as a letter, taps it only when the window or a view around the bar has the keyboard
+  ///     focus.
   ///   - content: The content for the button's state.
   ///   - action: The block to call when the button is tapped.
   /// - Returns: A button.
@@ -200,6 +222,7 @@ public struct NavigationBarButtonItem {
                             accessibilityLabel: String? = nil,
                             isSelected: Bool = false,
                             holdsPressedLook: Bool = false,
+                            keyEquivalents: [KeyEquivalent] = [],
                             @ComposeContentBuilder content: @escaping (ButtonState) -> ComposeContent,
                             action: @escaping () -> Void) -> NavigationBarButtonItem
   {
@@ -208,18 +231,37 @@ public struct NavigationBarButtonItem {
       style: style,
       isSelected: isSelected,
       holdsPressedLook: holdsPressedLook,
+      keyEquivalents: keyEquivalents,
       accessibilityLabel: accessibilityLabel,
       action: action
     )
   }
 
-  /// Makes a back button.
+  /// Makes a back button, which the left arrow key also taps on macOS.
   ///
   /// - Parameters:
   ///   - title: The text.
   ///   - action: The block to call when the button is tapped.
   /// - Returns: A button.
   static func back(_ title: String, action: @escaping () -> Void) -> NavigationBarButtonItem {
-    NavigationBarButtonItem(content: .title(title), style: .bordered, isBack: true, accessibilityLabel: title, action: action)
+    NavigationBarButtonItem(
+      content: .title(title),
+      style: .bordered,
+      keyEquivalents: Constants.backKeyEquivalents,
+      isBack: true,
+      accessibilityLabel: title,
+      action: action
+    )
+  }
+
+  // MARK: - Constants
+
+  private enum Constants {
+
+    #if canImport(AppKit)
+    static let backKeyEquivalents: [KeyEquivalent] = [.leftArrow]
+    #else
+    static let backKeyEquivalents: [KeyEquivalent] = []
+    #endif
   }
 }

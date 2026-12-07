@@ -1,5 +1,5 @@
 //
-//  NSEvent+ArrowKey.swift
+//  NSEvent+KeyEvents.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/4/26.
@@ -61,6 +61,38 @@ extension NSEvent {
       windowNumber: window?.windowNumber ?? 0,
       context: nil,
       characters: characters,
+      charactersIgnoringModifiers: characters,
+      isARepeat: isARepeat,
+      keyCode: UInt16(keyCode)
+    )! // swiftlint:disable:this force_unwrapping
+  }
+
+  /// Makes a key down event of a key that types a character in a window.
+  ///
+  /// - Parameters:
+  ///   - characters: The characters that the key types with the modifier keys, apart from Shift's, such as "t".
+  ///   - typedCharacters: The characters that the key types with all the modifier keys, such as none for a key that
+  ///     waits for the next one, or `nil` for `characters`.
+  ///   - keyCode: The key's code, such as `kVK_ANSI_T`.
+  ///   - modifierFlags: The modifier keys that are down with the key.
+  ///   - isARepeat: Whether the event repeats a key held down.
+  ///   - window: The window.
+  /// - Returns: The event.
+  static func characterKey(_ characters: String,
+                           typedCharacters: String? = nil,
+                           keyCode: Int,
+                           modifierFlags: NSEvent.ModifierFlags = [],
+                           isARepeat: Bool = false,
+                           in window: NSWindow?) -> NSEvent
+  {
+    NSEvent.keyEvent(
+      with: .keyDown,
+      location: .zero,
+      modifierFlags: modifierFlags,
+      timestamp: ProcessInfo.processInfo.systemUptime,
+      windowNumber: window?.windowNumber ?? 0,
+      context: nil,
+      characters: typedCharacters ?? characters,
       charactersIgnoringModifiers: characters,
       isARepeat: isARepeat,
       keyCode: UInt16(keyCode)
