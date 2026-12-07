@@ -36,10 +36,12 @@ import Carbon.HIToolbox.Events
 import UIKit
 #endif
 
+import ChouTi
+
 /// A keyboard shortcut: a key and the modifier keys held with it.
 ///
-/// A key is either a key on the keyboard, such as an arrow key, or the character that a key types. A character can tell
-/// whether Shift is down, or the modifier keys can, as in a menu:
+/// A key is either a key on the keyboard, such as an arrow key, or the character that a key types. A character already
+/// tells whether Shift is down, so Shift is left out of its modifier keys:
 ///
 /// ```swift
 /// // Command-T
@@ -47,7 +49,6 @@ import UIKit
 ///
 /// // Command-Shift-T
 /// KeyEquivalent("T", .command)
-/// KeyEquivalent("t", [.command, .shift])
 ///
 /// // the right arrow key
 /// KeyEquivalent.rightArrow
@@ -150,10 +151,10 @@ public struct KeyEquivalent: Hashable {
   /// Initialize a shortcut with the character that a key types.
   ///
   /// - Parameters:
-  ///   - keyString: The character, such as "t". For a key with Shift, it's the character that the key types with Shift,
-  ///     such as "T". With Shift in the modifier keys, it can also be the one it types without, such as "t".
-  ///   - modifierFlags: The modifier keys held with the key.
+  ///   - keyString: The character, such as "t", or "T" for the key with Shift.
+  ///   - modifierFlags: The modifier keys held with the key, apart from Shift, which the character tells.
   public init(keyString: String, modifierFlags: KeyModifierFlags) {
+    ChouTi.assert(!modifierFlags.contains(.shift), "the character tells Shift, such as \"T\" for Shift-T", metadata: ["keyString": keyString])
     self.key = .keyString(keyString)
     self.modifierFlags = modifierFlags
   }
@@ -161,9 +162,8 @@ public struct KeyEquivalent: Hashable {
   /// Initialize a shortcut with the character that a key types.
   ///
   /// - Parameters:
-  ///   - keyString: The character, such as "t". For a key with Shift, it's the character that the key types with Shift,
-  ///     such as "T". With Shift in the modifier keys, it can also be the one it types without, such as "t".
-  ///   - modifierFlags: The modifier keys held with the key.
+  ///   - keyString: The character, such as "t", or "T" for the key with Shift.
+  ///   - modifierFlags: The modifier keys held with the key, apart from Shift, which the character tells.
   public init(_ keyString: String, _ modifierFlags: KeyModifierFlags) {
     self.init(keyString: keyString, modifierFlags: modifierFlags)
   }
@@ -189,20 +189,11 @@ public struct KeyEquivalent: Hashable {
       guard !keyString.isEmpty else {
         return false
       }
-      if modifierFlags.contains(.shift) {
-        // the modifier keys tell whether Shift is down, so the character is the one that the key types with Shift or
-        // without it. Command stays, since it switches some layouts to QWERTY.
-        let unshiftedCharacters = event.characters(byApplyingModifiers: event.modifierFlags.intersection(.command))
-        guard keyString == event.charactersIgnoringModifiers || keyString == unshiftedCharacters else {
-          return false
-        }
-      } else {
-        // the character tells whether Shift is down
-        guard event.charactersIgnoringModifiers == keyString else {
-          return false
-        }
-        eventModifierFlags.remove(.shift)
+      // the character tells whether Shift is down
+      guard event.charactersIgnoringModifiers == keyString else {
+        return false
       }
+      eventModifierFlags.remove(.shift)
     }
     return eventModifierFlags == modifierFlags
   }

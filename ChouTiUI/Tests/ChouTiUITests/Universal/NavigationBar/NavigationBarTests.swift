@@ -319,15 +319,18 @@ class NavigationBarTests: XCTestCase {
     expect(isPressHandled) == true
     expect(nsWindow.performKeyEquivalent(with: commandRRepeat)) == true
 
-    // when: another key repeats
+    // when: another key repeats, or the same key with other modifier keys
     // then: the bar leaves it
     expect(nsWindow.performKeyEquivalent(with: .characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: .command, isARepeat: true, in: nsWindow))) == false
+    let commandShiftRRepeat = NSEvent.characterKey("R", keyCode: kVK_ANSI_R, modifierFlags: [.command, .shift], isARepeat: true, in: nsWindow)
+    expect(nsWindow.performKeyEquivalent(with: commandShiftRRepeat)) == false
     expect(bar.pressButton(with: .arrowKey(isARepeat: true, in: nsWindow))) == false
 
     // when: hold the left arrow key, which comes up to the navigation view
     expect(bar.pressButton(with: .arrowKey(in: nsWindow))) == true
 
-    // then: the bar takes its repeats and no longer Command-R's
+    // then: the bar takes its repeats, also before the text field that has the focus, and no longer Command-R's
+    expect(nsWindow.performKeyEquivalent(with: .arrowKey(isARepeat: true, in: nsWindow))) == true
     expect(bar.pressButton(with: .arrowKey(isARepeat: true, in: nsWindow))) == true
     expect(nsWindow.performKeyEquivalent(with: commandRRepeat)) == false
 

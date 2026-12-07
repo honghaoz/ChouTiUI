@@ -56,8 +56,8 @@ public final class NavigationBar: BaseView {
   var onBack: (() -> Void)?
 
   #if canImport(AppKit)
-  /// The code of the key whose press the bar took last, so it takes the key's repeats while the key is held.
-  private var heldKeyCode: UInt16?
+  /// The key whose press the bar took last, with its modifier keys, so the bar takes the key's repeats while it's held.
+  private var heldKey: (keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags)?
 
   /// The block that returns whether the bar goes away, such as under a page that slides over it, so its buttons take no
   /// keys.
@@ -171,7 +171,7 @@ public final class NavigationBar: BaseView {
   /// the keyboard focus. Otherwise the focused view, such as a text field or a list that scrolls left and right, gets
   /// it first: the navigation view presses a button only if the key's action comes up to it.
   override public func performKeyEquivalent(with event: NSEvent) -> Bool {
-    if !Self.isShortcut(event), !isOutsideKeyboardFocus {
+    if !event.isARepeat, !Self.isShortcut(event), !isOutsideKeyboardFocus {
       return false
     }
     return pressButton(with: event)
@@ -186,12 +186,20 @@ public final class NavigationBar: BaseView {
   /// - Returns: Whether a button took the key.
   func pressButton(with event: NSEvent) -> Bool {
     guard !event.isARepeat else {
-      // also once the key's tap has changed or covered the buttons
-      return event.keyCode == heldKeyCode
+      // also once the key's tap has changed or covered the buttons, or moved the focus
+      return heldKey.map { $0 == Self.key(of: event) } ?? false
     }
     let isPressed = !isLeaving() && super.performKeyEquivalent(with: event)
-    heldKeyCode = isPressed ? event.keyCode : nil
+    heldKey = isPressed ? Self.key(of: event) : nil
     return isPressed
+  }
+
+  /// Returns the key of a key event, with its modifier keys apart from Caps Lock.
+  ///
+  /// - Parameter event: The key event.
+  /// - Returns: The key's code and modifier keys.
+  private static func key(of event: NSEvent) -> (keyCode: UInt16, modifierFlags: NSEvent.ModifierFlags) {
+    (event.keyCode, event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock))
   }
 
   /// Returns whether a key event is a shortcut that no focused view types or moves with: a key with Command or Control.
