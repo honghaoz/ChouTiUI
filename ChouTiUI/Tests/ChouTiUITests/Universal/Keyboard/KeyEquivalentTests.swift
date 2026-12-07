@@ -128,6 +128,7 @@ class KeyEquivalentTests: XCTestCase {
     expect(shortcuts.matches(.characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: .command, in: nil))) == true
     expect(shortcuts.matches(.characterKey("t", keyCode: kVK_ANSI_T, in: nil))) == false
     expect([KeyEquivalent]().matches(.characterKey("t", keyCode: kVK_ANSI_T, in: nil))) == false
+    expect(Set(shortcuts).matches(.characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: .command, in: nil))) == true
   }
 
   func test_presets() {

@@ -172,10 +172,12 @@ public struct KeyEquivalent: Hashable {
   /// Initialize a shortcut with the key of a key event, such as a key that a user presses to record a shortcut.
   ///
   /// The shortcut has the event's key code and modifier keys, without Caps Lock and the flags that the arrow and function
-  /// keys add, so a recorded left arrow key equals `.leftArrow`.
+  /// keys add. So a recorded left arrow key equals `.leftArrow`. A recorded Command-W matches the same presses as
+  /// `.closeWindow`, but isn't equal to it, since that one names the character that the key types.
   ///
-  /// - Parameter event: The key event.
+  /// - Parameter event: A key down, key up or modifier key event. Other events have no key.
   public init(event: NSEvent) {
+    ChouTi.assert([.keyDown, .keyUp, .flagsChanged].contains(event.type), "the event must be a key event", metadata: ["type": "\(event.type)"])
     self.init(
       keyCode: event.keyCode,
       modifierFlags: event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(Constants.ignoredModifierFlags)
@@ -237,7 +239,7 @@ public struct KeyEquivalent: Hashable {
 // MARK: - Array
 
 #if canImport(AppKit)
-public extension [KeyEquivalent] {
+public extension Sequence<KeyEquivalent> {
 
   /// Returns whether a key event presses any of the shortcuts.
   ///
