@@ -65,6 +65,20 @@ class KeyEquivalentTests: XCTestCase {
   }
 
   #if canImport(AppKit)
+  func test_init_event() {
+    // given: shortcuts recorded from key presses
+    let leftArrow = KeyEquivalent(event: .arrowKey(kVK_LeftArrow, character: NSLeftArrowFunctionKey, modifierFlags: .capsLock, in: nil))
+    let commandT = KeyEquivalent(event: .characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: [.command, .capsLock], in: nil))
+
+    // then: they have the key code and the modifier keys, without Caps Lock and the arrow key flags
+    expect(leftArrow) == .leftArrow
+    expect(commandT) == KeyEquivalent(UInt16(kVK_ANSI_T), .command)
+
+    // then: they match the key presses
+    expect(leftArrow.matches(.arrowKey(kVK_LeftArrow, character: NSLeftArrowFunctionKey, in: nil))) == true
+    expect(commandT.matches(.characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: .command, in: nil))) == true
+  }
+
   func test_matches_keyCode() {
     // then: an arrow key matches its own key down, with Caps Lock or not, but not another key, another modifier key, or
     // its key up

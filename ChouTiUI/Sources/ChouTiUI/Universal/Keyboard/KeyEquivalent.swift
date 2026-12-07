@@ -169,6 +169,19 @@ public struct KeyEquivalent: Hashable {
   }
 
   #if canImport(AppKit)
+  /// Initialize a shortcut with the key of a key event, such as a key that a user presses to record a shortcut.
+  ///
+  /// The shortcut has the event's key code and modifier keys, without Caps Lock and the flags that the arrow and function
+  /// keys add, so a recorded left arrow key equals `.leftArrow`.
+  ///
+  /// - Parameter event: The key event.
+  public init(event: NSEvent) {
+    self.init(
+      keyCode: event.keyCode,
+      modifierFlags: event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(Constants.ignoredModifierFlags)
+    )
+  }
+
   /// Returns whether a key event presses the shortcut: a key down of the key with exactly its modifier keys. Caps Lock,
   /// and the flags that the arrow and function keys add, don't count.
   ///
