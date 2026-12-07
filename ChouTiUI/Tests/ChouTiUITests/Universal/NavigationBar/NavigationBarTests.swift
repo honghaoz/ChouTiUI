@@ -181,6 +181,50 @@ class NavigationBarTests: XCTestCase {
     expect(leading.frame.size) == NavigationBarButtonItem.back("Home page", action: {}).size(at: leading.displayScale)
   }
 
+  func test_update_contentAndBackTitle_layOutOnce() {
+    // given: a bar that shows a pushed page with a title view, which counts its layouts
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    var widthCount = 0
+    let titleView = NavigationBarTitleView(
+      width: { widths in
+        widthCount += 1
+        return widths.preferred
+      },
+      content: { Spacer() }
+    )
+    bar.show(NavigationBarContent(titleView: titleView), of: BaseView(), backTitle: "Home", transition: .none)
+    bar.layoutIfNeeded()
+    widthCount = 0
+
+    // when: the content and the back title change, and the bar lays out
+    bar.update(NavigationBarContent(titleView: titleView, trailingItems: [.title("Done", action: {})]))
+    bar.update(backTitle: "Library")
+    bar.layoutIfNeeded()
+
+    // then: the items lay out once
+    expect(widthCount) == 1
+  }
+
+  func test_update_resize() throws {
+    // given: a bar that shows a pushed page
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    bar.show(NavigationBarContent(title: "Settings"), of: BaseView(), backTitle: "Home", transition: .none)
+    bar.layoutIfNeeded()
+    let itemsView = try itemsViews(in: bar).first.unwrap()
+
+    // when: the content changes, and the bar gets wider before it lays out
+    bar.update(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: {})]))
+    bar.frame.size.width = 400
+    bar.layoutIfNeeded()
+
+    // then: the button on the right side is at the new right edge
+    let trailing = itemsView.subviews[1]
+    expect(itemsView.frame.width) == 400
+    expect(trailing.frame.maxX > 360) == true
+  }
+
   func test_update_thenShow() throws {
     // given: a bar that shows a page, whose content changes before the bar lays out
     let (bar, window) = makeBar()

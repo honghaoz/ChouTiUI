@@ -253,8 +253,9 @@ public final class NavigationBar: BaseView {
   override public func layoutSubviews() {
     super.layoutSubviews()
 
-    showPendingChanges()
     background.frame = bounds
     itemsView?.frame = bounds
+    showPendingChanges()
+    itemsView?.layoutIfNeeded() // the items lay out once, at the bar's size, for all the changes
   }
 }

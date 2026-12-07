@@ -78,8 +78,12 @@ public protocol NavigationBarItemType: NavigationViewItemType {
 
   /// The content of the navigation bar.
   ///
-  /// The bar updates once for all the changes before its next layout. The default content is empty, stored on the
-  /// page's view.
+  /// The bar updates once for all the changes before its next layout.
+  ///
+  /// By default, the content starts empty and is stored on the page's view. A page can keep the content itself by
+  /// declaring this property, but only in the class that adopts the protocol. If a parent class adopts it and uses the
+  /// default, a subclass's own declaration of this property is ignored: the bar and the other properties still use the
+  /// parent class's content.
   var navigationBarContent: Binding<NavigationBarContent> { get }
 }
 
