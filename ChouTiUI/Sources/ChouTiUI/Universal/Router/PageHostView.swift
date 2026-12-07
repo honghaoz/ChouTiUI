@@ -172,7 +172,8 @@ final class PageHostView: BaseView {
     }
     context.scaleBy(x: scale, y: scale)
 
-    let pageFrame = CGRect(x: 0, y: 0, width: side, height: side).insetBy(dx: Constants.shadowMargin, dy: Constants.shadowMargin)
+    let imageFrame = CGRect(x: 0, y: 0, width: side, height: side)
+    let pageFrame = imageFrame.insetBy(dx: Constants.shadowMargin, dy: Constants.shadowMargin)
     let pagePath = Rectangle(cornerRadius: cornerRadius).path(in: pageFrame)
 
     // the page is drawn outside the image and only its shadow is moved in, so the cutout's smoothed edge clears the
@@ -238,7 +239,7 @@ final class PageHostView: BaseView {
     /// How far the shadow reaches out from the page, in points.
     static let shadowMargin: CGFloat = 24
 
-    /// The scale of the shadow image, which is drawn once for every screen.
+    /// The scale of the shadow image, which is drawn once for all screens, at the highest scale.
     static let shadowImageScale: CGFloat = 3
 
     /// How far a continuous corner bends along a side, as a multiple of its radius.
