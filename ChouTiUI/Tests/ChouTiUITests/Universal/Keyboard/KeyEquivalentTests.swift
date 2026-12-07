@@ -107,6 +107,15 @@ class KeyEquivalentTests: XCTestCase {
     expect(KeyEquivalent.none.matches(.characterKey("", keyCode: kVK_ANSI_E, in: nil))) == false
   }
 
+  func test_matches_array() {
+    // then: a list of shortcuts matches an event that presses any of them, and an empty list matches nothing
+    let shortcuts: [KeyEquivalent] = [.leftArrow, KeyEquivalent("t", .command)]
+    expect(shortcuts.matches(.arrowKey(kVK_LeftArrow, character: NSLeftArrowFunctionKey, in: nil))) == true
+    expect(shortcuts.matches(.characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: .command, in: nil))) == true
+    expect(shortcuts.matches(.characterKey("t", keyCode: kVK_ANSI_T, in: nil))) == false
+    expect([KeyEquivalent]().matches(.characterKey("t", keyCode: kVK_ANSI_T, in: nil))) == false
+  }
+
   func test_presets() {
     // then: the shortcuts have their keys
     expect(KeyEquivalent.enter) == KeyEquivalent("\r", [])

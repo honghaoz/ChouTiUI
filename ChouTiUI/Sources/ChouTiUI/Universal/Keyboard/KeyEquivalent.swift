@@ -221,6 +221,21 @@ public struct KeyEquivalent: Hashable {
   #endif
 }
 
+// MARK: - Array
+
+#if canImport(AppKit)
+public extension [KeyEquivalent] {
+
+  /// Returns whether a key event presses any of the shortcuts.
+  ///
+  /// - Parameter event: The key event.
+  /// - Returns: Whether the event presses one of the shortcuts.
+  func matches(_ event: NSEvent) -> Bool {
+    contains { $0.matches(event) }
+  }
+}
+#endif
+
 // MARK: - ExpressibleByStringLiteral
 
 extension KeyEquivalent: ExpressibleByStringLiteral {
