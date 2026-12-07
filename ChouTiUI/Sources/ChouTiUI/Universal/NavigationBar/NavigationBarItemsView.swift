@@ -298,6 +298,18 @@ final class NavigationBarItemsView: BaseView {
     #endif
   }
 
+  // MARK: - Keys
+
+  #if canImport(AppKit)
+  /// Returns whether a button here has a key event as its shortcut.
+  ///
+  /// - Parameter event: The key event.
+  /// - Returns: Whether a button has the shortcut.
+  func hasButton(withShortcut event: NSEvent) -> Bool {
+    (leadingItems + content.trailingItems).contains { $0.isShortcut(event) }
+  }
+  #endif
+
   // MARK: - Animation
 
   /// Animates the title and the buttons to their places. If they go away, they come back.

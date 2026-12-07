@@ -82,6 +82,11 @@ public final class NavigationView: BaseView, NavigationViewType {
       bar.onBack = { [weak self] in
         self?.onBack?()
       }
+      #if canImport(AppKit)
+      bar.isLeaving = { [weak self] in
+        self?.viewAppearance.value.isDisappearing == true
+      }
+      #endif
       updateBar(.none)
     }
   }

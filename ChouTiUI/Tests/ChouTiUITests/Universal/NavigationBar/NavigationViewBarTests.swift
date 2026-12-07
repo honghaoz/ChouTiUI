@@ -530,6 +530,38 @@ class NavigationViewBarTests: XCTestCase {
     expect(tapCount).toEventually(beEqual(to: 3))
   }
 
+  func test_keys_presentedOver() throws {
+    // given: a router with a pushed page that has a button that Command-R taps, and a view that has the focus
+    let clock = DebounceClock()
+    defer { clock.reset() }
+    let fixture = BarRouterFixture()
+    defer { fixture.close() }
+    let window = try fixture.navigationView.window.unwrap()
+    var tapCount = 0
+    let page = BarPage(title: "Settings")
+    page.navigationBarContent.value.trailingItems = [
+      .title("Edit", keyEquivalents: [KeyEquivalent("r", .command)], action: { tapCount += 1 }),
+    ]
+    let focusView = FocusView(frame: CGRect(x: 0, y: 100, width: 100, height: 100))
+    page.addSubview(focusView)
+    clock.advancePastDebounce()
+    fixture.router.push(page, animated: false)
+    clock.advancePastDebounce()
+    window.makeFirstResponder(focusView)
+
+    // when: a page slides up over the navigation view
+    fixture.router.present(BarPage(title: "Sheet"), animated: true)
+    expect(fixture.navigationView.viewAppearance.value) == .viewWillDisappear
+
+    // then: the bar takes no keys while the navigation view goes away, also those that come up to it
+    let commandR = NSEvent.characterKey("r", keyCode: kVK_ANSI_R, modifierFlags: .command, in: window)
+    expect(window.performKeyEquivalent(with: commandR)) == false
+    press(.arrowKey(in: window), in: window)
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    expect(tapCount) == 0
+    expect(fixture.backCount) == 0
+  }
+
   func test_back_leftArrowKey_sentByTheWindow() throws {
     // given: a router with a pushed page that has a row that scrolls left and right, with the focus, scrolled to the
     // middle

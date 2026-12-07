@@ -97,8 +97,24 @@ class KeyEquivalentTests: XCTestCase {
     expect(shifted.matches(.characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: .command, in: nil))) == false
     expect(shortcut.matches(.characterKey("T", keyCode: kVK_ANSI_T, modifierFlags: [.command, .shift], in: nil))) == false
 
-    // then: no shortcut matches nothing
+    // then: a key that types no character on its own, such as Option-E, matches by its key's character
+    let optionE = KeyEquivalent("e", .option)
+    expect(optionE.matches(.characterKey("e", typedCharacters: "", keyCode: kVK_ANSI_E, modifierFlags: .option, in: nil))) == true
+    expect(optionE.matches(.characterKey("e", typedCharacters: "", keyCode: kVK_ANSI_E, in: nil))) == false
+
+    // then: Shift in the modifier keys goes with the character that the key types without it, as in a menu
+    let menuShifted = KeyEquivalent("t", [.command, .shift])
+    expect(menuShifted.matches(.characterKey("T", keyCode: kVK_ANSI_T, modifierFlags: [.command, .shift], in: nil))) == true
+    expect(menuShifted.matches(.characterKey("T", keyCode: kVK_ANSI_T, modifierFlags: [.command, .shift, .capsLock], in: nil))) == true
+    expect(menuShifted.matches(.characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: .command, in: nil))) == false
+    expect(menuShifted.matches(.characterKey("R", keyCode: kVK_ANSI_R, modifierFlags: [.command, .shift], in: nil))) == false
+    let question = KeyEquivalent("/", .shift)
+    expect(question.matches(.characterKey("?", keyCode: kVK_ANSI_Slash, modifierFlags: .shift, in: nil))) == true
+    expect(question.matches(.characterKey("/", keyCode: kVK_ANSI_Slash, in: nil))) == false
+
+    // then: no shortcut matches nothing, also a key that types no character
     expect(KeyEquivalent.none.matches(.characterKey("t", keyCode: kVK_ANSI_T, in: nil))) == false
+    expect(KeyEquivalent.none.matches(.characterKey("", keyCode: kVK_ANSI_E, in: nil))) == false
   }
 
   func test_presets() {
