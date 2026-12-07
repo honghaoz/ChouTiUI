@@ -64,10 +64,13 @@ public final class PresentingView: BaseView, PresentingViewType {
   ///
   /// - Parameters:
   ///   - rootItem: The item to show until another one is presented.
-  ///   - cornerRadius: The corner radius of the presented pages. Pass the radius of the corners that the view fills. The
-  ///     default value is the radius of a standard window's corners on macOS, the radius of `NoNotchWindow`'s corners on
-  ///     iOS, and 0 on other platforms.
+  ///   - cornerRadius: The corner radius of the presented pages, which isn't negative. Pass the radius of the corners
+  ///     that the view fills. The default value is the radius of a standard window's corners on macOS, the radius of
+  ///     `NoNotchWindow`'s corners on iOS, and 0 on other platforms.
   public init(rootItem: RouterViewItemType, cornerRadius: CGFloat = PresentingView.defaultCornerRadius) {
+    ChouTi.assert(cornerRadius >= 0, "the corner radius can't be negative", metadata: [
+      "cornerRadius": "\(cornerRadius)",
+    ])
     self.rootItem = rootItem
     self.cornerRadius = cornerRadius
 

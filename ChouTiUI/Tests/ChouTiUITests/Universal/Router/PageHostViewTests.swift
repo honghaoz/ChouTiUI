@@ -44,17 +44,21 @@ class PageHostViewTests: XCTestCase {
     let pageView = BaseView()
     let hostView = PageHostView(pageView: pageView, cornerRadius: 12)
 
-    // then: it has a shadow below the page, and clips the page to the rounded corners
+    // then: it has a shadow below the page, which stretches the middle of the shadow image
     expect(hostView.unsafeLayer.masksToBounds) == false
     let shadowLayer = try hostView.shadowLayer().unwrap()
-    expect(hostView.unsafeLayer.sublayers?.first) === shadowLayer
-    expect(shadowLayer.shadowColor) == Color.black.cgColor
-    expect(shadowLayer.shadowOpacity) == 0.3
-    expect(shadowLayer.shadowRadius) == 8
-    expect(shadowLayer.shadowOffset) == .zero
+    expect(hostView.subviews.first?.unsafeLayer) === shadowLayer
+    expect(shadowLayer.contents as AnyObject?) === PageHostView.shadowImage(cornerRadius: 12)
+    let side = PageHostView.shadowImageSide(cornerRadius: 12)
+    expect(side) == 2 * 68 + 1
+    expect(shadowLayer.contentsCenter) == CGRect(x: 68 / side, y: 68 / side, width: 1 / side, height: 1 / side)
+    expect(shadowLayer.mask) == nil
     expect(shadowLayer.opacity) == 1
+
+    // then: it clips the page to the rounded corners
     let clipView = try pageView.superview.unwrap()
     expect(clipView.superview) === hostView
+    expect(hostView.subviews.last) === clipView
     expect(clipView.unsafeLayer.cornerRadius) == 12
     expect(clipView.unsafeLayer.cornerCurve) == .continuous
     expect(clipView.unsafeLayer.masksToBounds) == true
@@ -64,25 +68,108 @@ class PageHostViewTests: XCTestCase {
     // given: a host view
     let pageView = BaseView()
     let hostView = PageHostView(pageView: pageView, cornerRadius: 12)
-    let shadowLayer = try hostView.shadowLayer().unwrap()
+    let shadowView = try hostView.subviews.first.unwrap()
 
-    for size in [CGSize(width: 100, height: 200), CGSize(width: 10, height: 200), .zero] {
+    for size in [CGSize(width: 100, height: 200), CGSize(width: 300, height: 150)] {
       // when: its size changes
       hostView.frame = CGRect(origin: CGPoint(x: 5, y: 6), size: size)
       hostView.layoutIfNeeded()
 
-      // then: the page and the shadow fill it, and the shadow has the page's shape, which isn't more round than a side
+      // then: the page fills it, and the shadow reaches out around it
       let bounds = CGRect(origin: .zero, size: size)
       expect(pageView.frame) == bounds
-      expect(shadowLayer.frame) == bounds
-      let shadowCornerRadius = min(12, size.width / 2, size.height / 2)
-      expect(shadowLayer.shadowPath) == Rectangle(cornerRadius: shadowCornerRadius).path(in: bounds)
+      expect(shadowView.frame) == bounds.insetBy(dx: -24, dy: -24)
+      expect(shadowView.unsafeLayer.contentsScale) == 3
+    }
+  }
 
-      // then: the shadow is cut out under the page
-      let maskPath = try (shadowLayer.mask as? CAShapeLayer).unwrap().path.unwrap()
-      if size != .zero {
-        expect(maskPath.contains(CGPoint(x: size.width / 2, y: size.height / 2), using: .evenOdd)) == false
-        expect(maskPath.contains(CGPoint(x: -4, y: size.height / 2), using: .evenOdd)) == true
+  func test_layout_displayScaleChange() throws {
+    // given: a host view in a window
+    let hostView = PageHostView(pageView: BaseView(), cornerRadius: 12)
+    let window = RouterTestWindow(view: hostView)
+    defer { window.close() }
+    hostView.layoutIfNeeded()
+    let shadowLayer = try hostView.shadowLayer().unwrap()
+    expect(shadowLayer.contentsScale) == 3
+
+    // when: the window moves to a display with another scale, which sets the scale of the views' layers
+    shadowLayer.contentsScale = 2
+    #if canImport(AppKit)
+    hostView.viewDidChangeBackingProperties()
+    #endif
+    #if canImport(UIKit)
+    hostView.traitCollectionDidChange(UITraitCollection(displayScale: hostView.traitCollection.displayScale + 1))
+    #endif
+    hostView.layoutIfNeeded()
+
+    // then: the shadow image keeps its scale, so its corners keep their size
+    expect(shadowLayer.contentsScale) == 3
+  }
+
+  func test_layout_animated() throws {
+    // given: a host view in a window
+    let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    let window = RouterTestWindow(view: container)
+    defer { window.close() }
+    let hostView = PageHostView(pageView: BaseView(), cornerRadius: 12)
+    container.addSubview(hostView)
+    hostView.frame = CGRect(x: 0, y: 0, width: 200, height: 300)
+    hostView.layoutIfNeeded()
+    CATransaction.flush()
+    let shadowLayer = try hostView.shadowLayer().unwrap()
+
+    // when: its size changes in an animation, such as a rotation
+    #if canImport(AppKit)
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = 1
+      context.allowsImplicitAnimation = true
+      hostView.frame.size = CGSize(width: 100, height: 400)
+      hostView.layoutSubtreeIfNeeded()
+    }
+    #endif
+    #if canImport(UIKit)
+    UIView.animate(withDuration: 1) {
+      hostView.frame.size = CGSize(width: 100, height: 400)
+      hostView.layoutIfNeeded()
+    }
+    #endif
+
+    // then: the shadow's size animates with the page's
+    expect(shadowLayer.animationKeys()?.contains { $0.hasPrefix("bounds") }) == true
+    expect(shadowLayer.bounds.size) == CGSize(width: 148, height: 448)
+  }
+
+  func test_shadowImage() throws {
+    for cornerRadius: CGFloat in [0, 12, 20] {
+      // when: make the shadow image for a corner radius
+      let image = try PageHostView.shadowImage(cornerRadius: cornerRadius).unwrap()
+
+      // then: it's made once for the corner radius
+      expect(PageHostView.shadowImage(cornerRadius: cornerRadius)) === image
+
+      // then: it has its side at the scale of 3
+      let side = PageHostView.shadowImageSide(cornerRadius: cornerRadius)
+      let cap = Int((24 + cornerRadius * 1.6 + 24).rounded(.up)) * 3
+      expect(image.width) == Int(side * 3)
+      expect(image.height) == image.width
+
+      let alphas = try Self.alphas(of: image)
+      let middle = image.width / 2
+      // then: the page is cut out, and the shadow fades out to the image's edge
+      expect(alphas[middle][middle]) == 0
+      expect(alphas[middle][24 * 3 - 1]) > 20
+      expect(alphas[middle][24 * 3 - 1]) <= 77
+      expect(alphas[middle][0]) <= 1
+      expect(alphas[0][0]) == 0
+
+      // then: no part is darker than the shadow next to the page's side, as the page's smoothed corners clear only
+      // the shadow
+      expect(alphas.joined().max()) <= alphas[middle][24 * 3 - 1] + 1
+
+      // then: the corners end before the middle, which stretches, so the middle's sides are the same as the corners'
+      // sides next to them
+      for y in 0 ..< image.height {
+        expect(abs(alphas[y][cap - 1] - alphas[y][middle])) <= 1
       }
     }
   }
@@ -162,10 +249,36 @@ class PageHostViewTests: XCTestCase {
   }
 }
 
+extension PageHostViewTests {
+
+  /// Returns the alpha of each pixel of an image, by row.
+  ///
+  /// - Parameter image: The image.
+  /// - Returns: The alphas.
+  static func alphas(of image: CGImage) throws -> [[Int]] {
+    let width = image.width
+    let height = image.height
+    let context = try CGContext(
+      data: nil,
+      width: width,
+      height: height,
+      bitsPerComponent: 8,
+      bytesPerRow: width,
+      space: CGColorSpaceCreateDeviceGray(),
+      bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue
+    ).unwrap()
+    context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+    let bytes = try context.data.unwrap().assumingMemoryBound(to: UInt8.self)
+    return (0 ..< height).map { y in
+      (0 ..< width).map { x in Int(bytes[y * width + x]) }
+    }
+  }
+}
+
 extension PageHostView {
 
-  /// The layer that draws the page's shadow.
-  func shadowLayer() -> DropShadowLayer? {
-    unsafeLayer.sublayers?.first(where: { $0 is DropShadowLayer }) as? DropShadowLayer
+  /// The layer that shows the page's shadow.
+  func shadowLayer() -> CALayer? {
+    subviews.first?.unsafeLayer
   }
 }

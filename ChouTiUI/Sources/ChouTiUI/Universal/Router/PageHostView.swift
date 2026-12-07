@@ -39,13 +39,19 @@ import ChouTi
 import ComposeUI
 
 /// A view that shows a page with rounded corners and a shadow.
+///
+/// A page is expected to be bigger than its corners and the shadow next to them, which is about 90 points a side for a
+/// corner radius of 12. The shadow of a smaller page shrinks with it.
 final class PageHostView: BaseView {
 
   private let pageView: View
   private let cornerRadius: CGFloat
 
-  /// Draws the shadow around the page, but not under it, so that a page with a clear background doesn't show the shadow.
-  private let shadowLayer = DropShadowLayer()
+  /// Shows the shadow around the page, but not under it, so that a page with a clear background doesn't show the shadow.
+  ///
+  /// The shadow is a small image whose middle stretches to the page's size, so it draws without an offscreen pass, and
+  /// it follows the page when the page's size animates, such as in a rotation.
+  private let shadowView = BaseView()
 
   /// Clips the page to the rounded corners, so that the shadow isn't clipped.
   private let clipView = BaseView()
@@ -56,15 +62,16 @@ final class PageHostView: BaseView {
 
     super.init(frame: .zero)
 
-    unsafeLayer.addSublayer(shadowLayer)
+    let shadowLayer = shadowView.unsafeLayer
+    shadowLayer.contents = Self.shadowImage(cornerRadius: cornerRadius)
+    shadowLayer.contentsCenter = Self.shadowImageCenter(cornerRadius: cornerRadius)
+    addSubview(shadowView)
 
     clipView.unsafeLayer.cornerRadius = cornerRadius
     clipView.unsafeLayer.cornerCurve = .continuous
     clipView.unsafeLayer.masksToBounds = true
     addSubview(clipView)
     clipView.addSubview(pageView)
-
-    updateShadow()
   }
 
   @available(*, unavailable)
@@ -80,27 +87,27 @@ final class PageHostView: BaseView {
       pageView.frame = clipView.bounds
     }
 
-    shadowLayer.disableActions(for: "position", "bounds") {
-      shadowLayer.frame = bounds
-    }
-    updateShadow()
+    shadowView.frame = bounds.insetBy(dx: -Constants.shadowMargin, dy: -Constants.shadowMargin)
+    // the image's corners keep their size only at the image's scale, which the window sets to the display's on a
+    // display change
+    shadowView.unsafeLayer.contentsScale = Constants.shadowImageScale
   }
 
-  /// Updates the shadow for the view's size.
-  private func updateShadow() {
-    shadowLayer.update(
-      color: .black,
-      opacity: Constants.shadowOpacity,
-      radius: Constants.shadowRadius,
-      offset: .zero,
-      paths: { [cornerRadius] size in
-        // the same shape as the clipped page, which also cuts the shadow out under the page
-        let shadowCornerRadius = max(0, min(cornerRadius, size.width / 2, size.height / 2))
-        let path = Rectangle(cornerRadius: shadowCornerRadius).path(in: CGRect(origin: .zero, size: size))
-        return DropShadowPaths(shadowPath: path, cutoutPath: path)
-      }
-    )
+  #if canImport(AppKit)
+  override func viewDidChangeBackingProperties() {
+    super.viewDidChangeBackingProperties()
+    setNeedsLayout()
   }
+  #endif
+
+  #if canImport(UIKit)
+  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+    super.traitCollectionDidChange(previousTraitCollection)
+    if previousTraitCollection?.displayScale != traitCollection.displayScale {
+      setNeedsLayout()
+    }
+  }
+  #endif
 
   /// Shows or hides the shadow.
   ///
@@ -108,6 +115,7 @@ final class PageHostView: BaseView {
   ///   - isVisible: Whether the shadow is visible.
   ///   - animated: Whether to fade the shadow, along with a slide of this view.
   func setShadowVisible(_ isVisible: Bool, animated: Bool) {
+    let shadowLayer = shadowView.unsafeLayer
     let opacity: Float = isVisible ? 1 : 0
     guard shadowLayer.opacity != opacity else {
       return
@@ -130,11 +138,111 @@ final class PageHostView: BaseView {
     }
   }
 
+  // MARK: - Shadow Image
+
+  /// The shadow images by the corner radius, which pages with the same corners share.
+  private static var shadowImages: [CGFloat: CGImage] = [:]
+
+  /// Returns the shadow image for a page's corner radius: the page's shape with the shadow around it, cut out under
+  /// the page.
+  ///
+  /// The image has the shadow around a square page that is just big enough for the corners and the shadow next to them,
+  /// plus one point between them, which stretches to the page's size.
+  ///
+  /// - Parameter cornerRadius: The page's corner radius.
+  /// - Returns: The image.
+  static func shadowImage(cornerRadius: CGFloat) -> CGImage? {
+    if let image = shadowImages[cornerRadius] {
+      return image
+    }
+
+    let side = shadowImageSide(cornerRadius: cornerRadius)
+    let scale = Constants.shadowImageScale
+    let pixelSide = Int((side * scale).rounded(.up))
+    guard let context = CGContext(
+      data: nil,
+      width: pixelSide,
+      height: pixelSide,
+      bitsPerComponent: 8,
+      bytesPerRow: 0,
+      space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    ) else {
+      return nil
+    }
+    context.scaleBy(x: scale, y: scale)
+
+    let imageFrame = CGRect(x: 0, y: 0, width: side, height: side)
+    let pageFrame = imageFrame.insetBy(dx: Constants.shadowMargin, dy: Constants.shadowMargin)
+    let pagePath = Rectangle(cornerRadius: cornerRadius).path(in: pageFrame)
+
+    // the page is drawn outside the image and only its shadow is moved in, so the cutout's smoothed edge clears the
+    // shadow alone. a shadow's offset and blur are in pixels, whatever the context's scale
+    let distance = 2 * side
+    context.setShadow(
+      offset: CGSize(width: distance * scale, height: 0),
+      blur: Constants.shadowBlur * scale,
+      color: CGColor(gray: 0, alpha: Constants.shadowOpacity)
+    )
+    context.translateBy(x: -distance, y: 0)
+    context.addPath(pagePath)
+    context.fillPath()
+    context.translateBy(x: distance, y: 0)
+
+    // cut the shadow out under the page
+    context.setShadow(offset: .zero, blur: 0, color: nil)
+    context.setBlendMode(.clear)
+    context.addPath(pagePath)
+    context.fillPath()
+
+    let image = context.makeImage()
+    shadowImages[cornerRadius] = image
+    return image
+  }
+
+  /// Returns the side of the shadow image for a page's corner radius, in points.
+  ///
+  /// - Parameter cornerRadius: The page's corner radius.
+  /// - Returns: The side.
+  static func shadowImageSide(cornerRadius: CGFloat) -> CGFloat {
+    2 * shadowImageCap(cornerRadius: cornerRadius) + 1
+  }
+
+  /// Returns the part of the shadow image that stretches: the point in the middle.
+  ///
+  /// - Parameter cornerRadius: The page's corner radius.
+  /// - Returns: The part, in the unit coordinates of the image.
+  private static func shadowImageCenter(cornerRadius: CGFloat) -> CGRect {
+    let side = shadowImageSide(cornerRadius: cornerRadius)
+    let cap = shadowImageCap(cornerRadius: cornerRadius)
+    return CGRect(x: cap / side, y: cap / side, width: 1 / side, height: 1 / side)
+  }
+
+  /// Returns how far the shadow image's corners reach from its sides, in points: the shadow outside the page, the
+  /// page's continuous corner, and the shadow that the corner changes along the page's side.
+  ///
+  /// - Parameter cornerRadius: The page's corner radius.
+  /// - Returns: The length.
+  private static func shadowImageCap(cornerRadius: CGFloat) -> CGFloat {
+    (Constants.shadowMargin + cornerRadius * Constants.continuousCornerLength + Constants.shadowMargin).rounded(.up)
+  }
+
   // MARK: - Constants
 
   private enum Constants {
 
     static let shadowOpacity: CGFloat = 0.3
-    static let shadowRadius: CGFloat = 8
+
+    /// The blur of the shadow, in points, which matches a Core Animation shadow with a radius of 8.
+    static let shadowBlur: CGFloat = 17
+
+    /// How far the shadow reaches out from the page, in points.
+    static let shadowMargin: CGFloat = 24
+
+    /// The scale of the shadow image, which is drawn once for all screens, at the highest scale.
+    static let shadowImageScale: CGFloat = 3
+
+    /// How far a continuous corner bends along a side, as a multiple of its radius.
+    static let continuousCornerLength: CGFloat = 1.6
   }
 }
