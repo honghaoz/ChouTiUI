@@ -77,6 +77,9 @@ class KeyEquivalentTests: XCTestCase {
     // then: they match the key presses
     expect(leftArrow.matches(.arrowKey(kVK_LeftArrow, character: NSLeftArrowFunctionKey, in: nil))) == true
     expect(commandT.matches(.characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: .command, in: nil))) == true
+
+    // then: a key up makes the same shortcut as its key down
+    expect(KeyEquivalent(event: .arrowKey(kVK_LeftArrow, character: NSLeftArrowFunctionKey, type: .keyUp, in: nil))) == .leftArrow
   }
 
   func test_matches_keyCode() {
