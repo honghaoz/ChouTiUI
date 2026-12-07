@@ -292,46 +292,57 @@ class NavigationBarTests: XCTestCase {
   }
 
   func test_keys_repeat() throws {
-    // given: a bar that shows a pushed page with a button that Command-R taps, beside a focused text field, in a window
+    // given: a bar that shows a pushed page with a button that Command-R taps and that shows the next page without
+    // it, beside a focused text field, in a window
     let (bar, window) = makeBar()
     defer { window.close() }
     var backCount = 0
     var nextCount = 0
     bar.onBack = { backCount += 1 }
-    let next = NavigationBarButtonItem.title("Next", keyEquivalents: [KeyEquivalent("r", .command)], action: { nextCount += 1 })
+    let next = NavigationBarButtonItem.title("Next", keyEquivalents: [KeyEquivalent("r", .command)], action: {
+      nextCount += 1
+      bar.show(NavigationBarContent(title: "Next"), of: BaseView(), backTitle: "Settings", transition: .none)
+    })
     bar.show(NavigationBarContent(title: "Settings", trailingItems: [next]), of: BaseView(), backTitle: "Home", transition: .none)
     let container = try bar.superview.unwrap()
     let field = NSTextField(frame: CGRect(x: 0, y: 100, width: 200, height: 24))
     container.addSubview(field)
     let nsWindow = try bar.window.unwrap()
     nsWindow.makeFirstResponder(field)
+    let commandRRepeat = NSEvent.characterKey("r", keyCode: kVK_ANSI_R, modifierFlags: .command, isARepeat: true, in: nsWindow)
 
     // when: hold Command-R
     let isPressHandled = nsWindow.performKeyEquivalent(with: .characterKey("r", keyCode: kVK_ANSI_R, modifierFlags: .command, in: nsWindow))
-    let repeatEvent = NSEvent.characterKey("r", keyCode: kVK_ANSI_R, modifierFlags: .command, isARepeat: true, in: nsWindow)
-    let isRepeatHandled = nsWindow.performKeyEquivalent(with: repeatEvent)
-
-    // then: the bar takes the press and its repeats, so they don't go on to a menu, and the button is tapped once
-    expect(isPressHandled) == true
-    expect(isRepeatHandled) == true
     expect(nextCount).toEventually(beEqual(to: 1))
 
-    // when: the left arrow key's repeats come up to the navigation view
-    // then: the bar takes them without going back
-    expect(bar.pressButton(with: .arrowKey(isARepeat: true, in: nsWindow))) == true
+    // then: the bar takes the press, and the repeats once the button is gone, so they don't go on to a menu
+    expect(isPressHandled) == true
+    expect(nsWindow.performKeyEquivalent(with: commandRRepeat)) == true
 
     // when: another key repeats
     // then: the bar leaves it
     expect(nsWindow.performKeyEquivalent(with: .characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: .command, isARepeat: true, in: nsWindow))) == false
-    expect(bar.pressButton(with: .arrowKey(kVK_DownArrow, character: NSDownArrowFunctionKey, isARepeat: true, in: nsWindow))) == false
+    expect(bar.pressButton(with: .arrowKey(isARepeat: true, in: nsWindow))) == false
+
+    // when: hold the left arrow key, which comes up to the navigation view
+    expect(bar.pressButton(with: .arrowKey(in: nsWindow))) == true
+
+    // then: the bar takes its repeats and no longer Command-R's
+    expect(bar.pressButton(with: .arrowKey(isARepeat: true, in: nsWindow))) == true
+    expect(nsWindow.performKeyEquivalent(with: commandRRepeat)) == false
+
+    // when: press a key that no button has, and hold it
+    // then: the bar leaves its repeats too
+    expect(bar.pressButton(with: .arrowKey(kVK_DownArrow, character: NSDownArrowFunctionKey, in: nsWindow))) == false
+    expect(bar.pressButton(with: .arrowKey(isARepeat: true, in: nsWindow))) == false
 
     RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
     expect(nextCount) == 1
-    expect(backCount) == 0
+    expect(backCount) == 1
   }
 
   func test_keys_leaving() throws {
-    // given: a bar that shows a pushed page with a button that Command-R taps, in a window, and goes away
+    // given: a bar that shows a pushed page with a button that Command-R taps, in a window
     let (bar, window) = makeBar()
     defer { window.close() }
     var backCount = 0
@@ -340,7 +351,13 @@ class NavigationBarTests: XCTestCase {
     let next = NavigationBarButtonItem.title("Next", keyEquivalents: [KeyEquivalent("r", .command)], action: { nextCount += 1 })
     bar.show(NavigationBarContent(title: "Settings", trailingItems: [next]), of: BaseView(), backTitle: "Home", transition: .none)
     let nsWindow = try bar.window.unwrap()
+    expect(nsWindow.performKeyEquivalent(with: .characterKey("r", keyCode: kVK_ANSI_R, modifierFlags: .command, in: nsWindow))) == true
+    expect(nextCount).toEventually(beEqual(to: 1))
     bar.isLeaving = { true }
+
+    // then: it still takes the repeats of the key held before it went away
+    let commandRRepeat = NSEvent.characterKey("r", keyCode: kVK_ANSI_R, modifierFlags: .command, isARepeat: true, in: nsWindow)
+    expect(nsWindow.performKeyEquivalent(with: commandRRepeat)) == true
 
     // when: press the buttons' keys
     // then: the bar takes none of them
@@ -348,9 +365,10 @@ class NavigationBarTests: XCTestCase {
     expect(nsWindow.performKeyEquivalent(with: .arrowKey(in: nsWindow))) == false
     expect(bar.pressButton(with: .arrowKey(in: nsWindow))) == false
     expect(bar.pressButton(with: .arrowKey(isARepeat: true, in: nsWindow))) == false
+    expect(nsWindow.performKeyEquivalent(with: commandRRepeat)) == false
 
     RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
-    expect(nextCount) == 0
+    expect(nextCount) == 1
     expect(backCount) == 0
   }
 

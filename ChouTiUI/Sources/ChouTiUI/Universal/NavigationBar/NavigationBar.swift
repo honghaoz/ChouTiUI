@@ -56,6 +56,9 @@ public final class NavigationBar: BaseView {
   var onBack: (() -> Void)?
 
   #if canImport(AppKit)
+  /// The code of the key whose press the bar took last, so it takes the key's repeats while the key is held.
+  private var heldKeyCode: UInt16?
+
   /// The block that returns whether the bar goes away, such as under a page that slides over it, so its buttons take no
   /// keys.
   var isLeaving: () -> Bool = { false }
@@ -177,18 +180,18 @@ public final class NavigationBar: BaseView {
   /// Presses the button that a key is a shortcut of, if the bar shows one.
   ///
   /// Holding a key taps the button once, and the bar takes the key's repeats without a tap, so they don't go on to a
-  /// menu or to the views around. A bar that goes away, such as under a page that slides over it, takes no keys.
+  /// menu or to the views around. A bar that goes away, such as under a page that slides over it, takes no new keys.
   ///
   /// - Parameter event: The key event.
   /// - Returns: Whether a button took the key.
   func pressButton(with event: NSEvent) -> Bool {
-    guard !isLeaving() else {
-      return false
-    }
     guard !event.isARepeat else {
-      return itemsView?.hasButton(withShortcut: event) == true
+      // also once the key's tap has changed or covered the buttons
+      return event.keyCode == heldKeyCode
     }
-    return super.performKeyEquivalent(with: event)
+    let isPressed = !isLeaving() && super.performKeyEquivalent(with: event)
+    heldKeyCode = isPressed ? event.keyCode : nil
+    return isPressed
   }
 
   /// Returns whether a key event is a shortcut that no focused view types or moves with: a key with Command or Control.

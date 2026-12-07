@@ -57,9 +57,9 @@ extension NavigationBarButtonItem {
     .selected(isSelected)
     .pressedStateDurationAfterTap(holdsPressedLook ? Constants.pressedLookDurationAfterTap : nil)
     #if canImport(AppKit)
-    .shouldPerformKeyEquivalent { [self] event in
+    .shouldPerformKeyEquivalent { [keyEquivalents] event in
       // holding a key taps the button only once, so it doesn't go on to the pages that it opens
-      !event.isARepeat && isEnabled() && isShortcut(event)
+      !event.isARepeat && isEnabled() && keyEquivalents.contains { $0.matches(event) }
     }
     #endif
     .onUpdate { renderable, _ in
@@ -96,16 +96,6 @@ extension NavigationBarButtonItem {
         .frame(size(at: scale))
     }
   }
-
-  #if canImport(AppKit)
-  /// Returns whether a key event presses one of the button's keyboard shortcuts.
-  ///
-  /// - Parameter event: The key event.
-  /// - Returns: Whether the event presses a shortcut of the button.
-  func isShortcut(_ event: NSEvent) -> Bool {
-    keyEquivalents.contains { $0.matches(event) }
-  }
-  #endif
 
   // MARK: - Size
 

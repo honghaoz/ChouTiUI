@@ -112,6 +112,13 @@ class KeyEquivalentTests: XCTestCase {
     expect(question.matches(.characterKey("?", keyCode: kVK_ANSI_Slash, modifierFlags: .shift, in: nil))) == true
     expect(question.matches(.characterKey("/", keyCode: kVK_ANSI_Slash, in: nil))) == false
 
+    // then: so can the character that the key types with Shift
+    let shiftedMenuShifted = KeyEquivalent("T", [.command, .shift])
+    expect(shiftedMenuShifted.matches(.characterKey("T", keyCode: kVK_ANSI_T, modifierFlags: [.command, .shift], in: nil))) == true
+    expect(shiftedMenuShifted.matches(.characterKey("t", keyCode: kVK_ANSI_T, modifierFlags: .command, in: nil))) == false
+    let shiftedQuestion = KeyEquivalent("?", [.command, .shift])
+    expect(shiftedQuestion.matches(.characterKey("?", keyCode: kVK_ANSI_Slash, modifierFlags: [.command, .shift], in: nil))) == true
+
     // then: no shortcut matches nothing, also a key that types no character
     expect(KeyEquivalent.none.matches(.characterKey("t", keyCode: kVK_ANSI_T, in: nil))) == false
     expect(KeyEquivalent.none.matches(.characterKey("", keyCode: kVK_ANSI_E, in: nil))) == false

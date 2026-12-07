@@ -150,8 +150,8 @@ public struct KeyEquivalent: Hashable {
   /// Initialize a shortcut with the character that a key types.
   ///
   /// - Parameters:
-  ///   - keyString: The character, such as "t". With Shift, it's either the character that the key types with Shift,
-  ///     such as "T", or the one it types without, such as "t" with Shift in the modifier keys.
+  ///   - keyString: The character, such as "t". For a key with Shift, it's the character that the key types with Shift,
+  ///     such as "T". With Shift in the modifier keys, it can also be the one it types without, such as "t".
   ///   - modifierFlags: The modifier keys held with the key.
   public init(keyString: String, modifierFlags: KeyModifierFlags) {
     self.key = .keyString(keyString)
@@ -161,8 +161,8 @@ public struct KeyEquivalent: Hashable {
   /// Initialize a shortcut with the character that a key types.
   ///
   /// - Parameters:
-  ///   - keyString: The character, such as "t". With Shift, it's either the character that the key types with Shift,
-  ///     such as "T", or the one it types without, such as "t" with Shift in the modifier keys.
+  ///   - keyString: The character, such as "t". For a key with Shift, it's the character that the key types with Shift,
+  ///     such as "T". With Shift in the modifier keys, it can also be the one it types without, such as "t".
   ///   - modifierFlags: The modifier keys held with the key.
   public init(_ keyString: String, _ modifierFlags: KeyModifierFlags) {
     self.init(keyString: keyString, modifierFlags: modifierFlags)
@@ -190,8 +190,10 @@ public struct KeyEquivalent: Hashable {
         return false
       }
       if modifierFlags.contains(.shift) {
-        // the modifier keys tell whether Shift is down, so the character is the one that the key types without it
-        guard event.characters(byApplyingModifiers: []) == keyString else {
+        // the modifier keys tell whether Shift is down, so the character is the one that the key types with Shift or
+        // without it. Command stays, since it switches some layouts to QWERTY.
+        let unshiftedCharacters = event.characters(byApplyingModifiers: event.modifierFlags.intersection(.command))
+        guard keyString == event.charactersIgnoringModifiers || keyString == unshiftedCharacters else {
           return false
         }
       } else {
