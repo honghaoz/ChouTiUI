@@ -83,7 +83,7 @@ class NavigationBarTests: XCTestCase {
       // then: both are there, the old one is on top and doesn't take taps
       expect(itemsViews(in: bar).map { $0 === oldItemsView }) == [false, true]
       #if canImport(AppKit)
-      expect(oldItemsView.ignoreHitTest) == true
+      expect(oldItemsView.hitTest(CGPoint(x: bar.bounds.midX, y: bar.bounds.midY))) == nil
       #endif
       #if canImport(UIKit)
       expect(oldItemsView.isUserInteractionEnabled) == false
@@ -93,6 +93,30 @@ class NavigationBarTests: XCTestCase {
       expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
     }
   }
+
+  #if canImport(AppKit)
+  func test_show_animated_clickGoesToNewItems() throws {
+    // given: a bar in a window that shows a page with a button
+    let (bar, window) = makeBar()
+    defer { window.close() }
+    bar.show(NavigationBarContent(title: "Home", trailingItems: [.title("Push", action: {})]), of: BaseView(), backTitle: nil, transition: .none)
+    let oldItemsView = try itemsViews(in: bar).first.unwrap()
+
+    // when: push a page with a button in the same place
+    bar.show(NavigationBarContent(title: "Settings", trailingItems: [.title("Push", action: {})]), of: BaseView(), backTitle: "Home", transition: .push)
+    let newItemsView = try itemsViews(in: bar).first.unwrap()
+
+    // then: a click on the old button while it goes away goes to the new button, not to both
+    func views(of view: View) -> [View] {
+      [view] + view.subviews.flatMap { views(of: $0) }
+    }
+    let oldButton = try views(of: oldItemsView).compactMap { $0 as? ButtonView }.first.unwrap()
+    let newButton = try views(of: newItemsView).compactMap { $0 as? ButtonView }.last.unwrap() // after the back button
+    let point = oldButton.convert(CGPoint(x: oldButton.bounds.midX, y: oldButton.bounds.midY), to: bar.superview)
+    let hitView = try bar.hitTest(point).unwrap()
+    expect(hitView.isDescendant(of: newButton)) == true
+  }
+  #endif
 
   func test_show_notAnimated_duringTransition() {
     // given: a bar that animates from one content to another
