@@ -468,7 +468,7 @@ class NavigationBarItemsViewTests: XCTestCase {
 
     // then: they take taps again
     #if canImport(AppKit)
-    expect(view.ignoreHitTest) == false
+    expect(view.hitTest(CGPoint(x: view.frame.midX, y: view.frame.midY))) != nil
     #endif
     #if canImport(UIKit)
     expect(view.isUserInteractionEnabled) == true
