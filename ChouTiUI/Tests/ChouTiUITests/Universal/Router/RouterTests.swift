@@ -1536,6 +1536,26 @@ class RouterTests: XCTestCase {
     expect(hostingView.routerSubviews) == [root]
   }
 
+  func test_start_inWindow_fullSizeOnAppear() {
+    // given: a router without an appearance source, for a hosting view in a window
+    let hostingView = BaseView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    let window = RouterTestWindow(view: hostingView)
+    defer { window.close() }
+    let router = Router(mockViewsIn: hostingView)
+    let root = TestView()
+    var sizesOnEvents: [CGSize] = []
+    let cancellable = root.viewAppearance.publisher.dropFirst().sink { _ in
+      sizesOnEvents.append(root.bounds.size)
+    }
+    defer { cancellable.cancel() }
+
+    // when: the router starts
+    router.start(rootView: root)
+
+    // then: the root view is full size when it appears
+    expect(sizesOnEvents) == [hostingView.bounds.size, hostingView.bounds.size]
+  }
+
   #if canImport(AppKit)
   func test_start_hostingViewSubviewsChangedBeforeStart() {
     // given: a router for a hosting view in a window, whose subviews change before the router starts

@@ -362,14 +362,13 @@ open class Router {
 
     // normal view, just set as root
     routerState = .root(item)
-    setupRootView(item.view)
 
     #if DEBUG
     // before the root appears, since it can route as soon as it appears
     hasStarted = true
     #endif
 
-    setupContentView()
+    setupContentView(rootView: item.view)
     applyLatestAppearance()
   }
 
@@ -391,14 +390,13 @@ open class Router {
       self?.back()
     }
     routerState = .push(navigationView)
-    setupRootView(navigationView)
 
     #if DEBUG
     // before the root appears, since it can route as soon as it appears
     hasStarted = true
     #endif
 
-    setupContentView()
+    setupContentView(rootView: navigationView)
     applyLatestAppearance()
   }
 
@@ -828,17 +826,22 @@ open class Router {
     setupRootView(rootView)
   }
 
-  /// Puts the content view, which holds the root view, in the hosting view.
+  /// Puts the content view in the hosting view, with the root view in it.
   ///
   /// The router does it when it starts, so the root view goes in front of the hosting view's other subviews. When the
-  /// content view is the appearance source, it sends its events here, if the hosting view is in a window.
-  private func setupContentView() {
+  /// content view is the appearance source, it sends its events as it enters the hosting view, if the hosting view is in
+  /// a window, so it and the root view are full size by then.
+  ///
+  /// - Parameter rootView: The root view.
+  private func setupContentView(rootView: View) {
     #if canImport(UIKit)
     ChouTi.assert(hostingView.subviews.isEmpty, "hostingView should have no subviews")
     #endif
 
+    contentView.frame = hostingView.bounds
+    contentView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    setupRootView(rootView)
     hostingView.addSubview(contentView)
-    contentView.makeFullSizeInSuperView()
   }
 
   /// Make `view` as a rootView of `contentView`.
