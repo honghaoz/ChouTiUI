@@ -193,9 +193,9 @@ open class Router {
   ///   - viewFactory: The factory that makes the presenting and navigation views. Child routers use it too. The default
   ///     one makes a `PresentingView`, and a `NavigationView` with a `NavigationBar`.
   ///   - appearanceSource: The source of the hosting view's appearance events. When it's `nil`, the router uses the
-  ///     hosting view's view controller on iOS, which should conform to `RouterAppearanceSource`, and follows whether the
-  ///     hosting view is in a window on macOS. The router keeps only the source's publisher, not the source, so keep the
-  ///     source alive as long as the router.
+  ///     hosting view's view controller on iOS if it conforms to `RouterAppearanceSource`. Otherwise, the hosting view
+  ///     appears when it enters a window and disappears when it leaves one. The router keeps only the source's publisher,
+  ///     not the source, so keep the source alive as long as the router.
   public init(hostingView: View,
               viewFactory: RouterViewFactory = DefaultRouterViewFactory(),
               appearanceSource: RouterAppearanceSource? = nil)
@@ -242,11 +242,8 @@ open class Router {
     if let viewController = viewController(of: hostingView) as? RouterAppearanceSource {
       return RouterViewItemAppearanceProvider(source: viewController)
     }
-    ChouTi.assertFailure("the hosting view's view controller should conform to RouterAppearanceSource, or pass an appearance source")
-    return RouterViewItemAppearanceProvider()
-    #else
-    return RouterViewItemAppearanceProvider(hostingView: hostingView)
     #endif
+    return RouterViewItemAppearanceProvider(hostingView: hostingView)
   }
 
   #if canImport(UIKit)
@@ -822,10 +819,20 @@ open class Router {
   private func setupRootView(_ view: View) {
     assertOnMainThread()
     #if canImport(UIKit)
-    ChouTi.assert(hostingView.subviews.isEmpty, "hostingView should have no subviews")
+    ChouTi.assert(hostingView.subviews.allSatisfy { $0 is WindowTrackingView }, "hostingView should have no subviews")
     #endif
 
-    hostingView.addSubview(view)
+    // below the window tracking view, which then hears about a window change after the root view's views
+    if let trackingView = hostingView.subviews.first(where: { $0 is WindowTrackingView }) {
+      #if canImport(AppKit)
+      hostingView.addSubview(view, positioned: .below, relativeTo: trackingView)
+      #endif
+      #if canImport(UIKit)
+      hostingView.insertSubview(view, belowSubview: trackingView)
+      #endif
+    } else {
+      hostingView.addSubview(view)
+    }
     view.makeFullSizeInSuperView()
   }
 }

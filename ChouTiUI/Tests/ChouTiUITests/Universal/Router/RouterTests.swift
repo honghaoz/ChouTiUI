@@ -1303,7 +1303,6 @@ class RouterTests: XCTestCase {
     expect(presentedRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
   }
 
-  #if canImport(AppKit)
   func test_window_childRouter() {
     // given: a router without an appearance source in a window, whose root view appeared
     let clock = DebounceClock()
@@ -1380,7 +1379,7 @@ class RouterTests: XCTestCase {
     // given: a started router in a plain view, which isn't in a window
     let clock = DebounceClock()
     defer { clock.reset() }
-    let hostingView = NSView()
+    let hostingView = View()
     let router = Router(mockViewsIn: hostingView)
     let root = TestView()
     let rootRecorder = AppearanceRecorder(root)
@@ -1404,7 +1403,12 @@ class RouterTests: XCTestCase {
     expect(presentedRecorder.events).toEventually(beEqual(to: [.viewWillAppear, .viewDidAppear]))
 
     // when: the hosting view leaves the window
+    #if canImport(AppKit)
     hostingView.window?.contentView = NSView()
+    #endif
+    #if canImport(UIKit)
+    hostingView.removeFromSuperview()
+    #endif
 
     // then: the presented view disappears
     expect(presentedRecorder.events) == [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
@@ -1461,17 +1465,17 @@ class RouterTests: XCTestCase {
       router.start(rootView: TestView())
     }
 
-    // then: the router is released
+    // then: the router is released, and leaves no tracking view in the hosting view
     expect(weakRouter).toEventually(beNil())
+    expect(hostingView.subviews.contains { $0 is WindowTrackingView }) == false
   }
-  #endif
 
   #if canImport(UIKit)
-  func test_appearanceSource_missing() {
-    // given: a hosting view whose view controller is not an appearance source
-    let viewController = UIViewController()
+  func test_window_viewControllerNotASource() {
+    // given: a hosting view in a window, whose view controller is not an appearance source
     let hostingView = BaseView()
-    viewController.view.addSubview(hostingView)
+    let window = RouterTestWindow(view: hostingView)
+    defer { window.close() }
 
     var assertionMessage: String?
     Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
@@ -1482,11 +1486,12 @@ class RouterTests: XCTestCase {
     // when: make a router for it and start it
     let router = Router(mockViewsIn: hostingView)
     let root = TestView()
+    let rootRecorder = AppearanceRecorder(root)
     router.start(rootView: root)
 
-    // then: it asserts, and treats the hosting view as always visible instead of crashing
-    expect(assertionMessage) == "the hosting view's view controller should conform to RouterAppearanceSource, or pass an appearance source"
-    expect(root.viewAppearance.value).toEventually(beEqual(to: .viewDidAppear))
+    // then: it doesn't assert, and the root view appears as the hosting view is in a window
+    expect(assertionMessage) == nil
+    expect(rootRecorder.events) == [.viewWillAppear, .viewDidAppear]
   }
   #endif
 

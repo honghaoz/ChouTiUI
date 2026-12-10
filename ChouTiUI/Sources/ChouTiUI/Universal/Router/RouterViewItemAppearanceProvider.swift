@@ -37,41 +37,27 @@ final class RouterViewItemAppearanceProvider {
   /// The appearance events.
   let viewAppearancePublisher: AnyPublisher<RouterViewItemAppearance, Never>
 
-  #if canImport(AppKit)
   /// The source that this provider makes, which nothing else keeps alive.
   private let windowSource: WindowAppearanceSource?
-  #endif
 
   /// Provides the events of an appearance source.
   ///
   /// It keeps only the source's publisher, so a view controller that owns the router isn't retained by it.
   init(source: RouterAppearanceSource) {
     viewAppearancePublisher = source.viewAppearancePublisher
-    #if canImport(AppKit)
     windowSource = nil
-    #endif
   }
 
   /// Provides the events that a container view sends to an item, such as a child router's hosting view.
   init(item: RouterViewItemType) {
     viewAppearancePublisher = item.viewAppearance.publisher
-    #if canImport(AppKit)
     windowSource = nil
-    #endif
   }
 
-  #if canImport(AppKit)
   /// Provides the events of a hosting view that appears when it enters a window and disappears when it leaves.
   init(hostingView: View) {
     let source = WindowAppearanceSource(view: hostingView)
     viewAppearancePublisher = source.viewAppearancePublisher
     windowSource = source
   }
-  #else
-  /// Provides the events of a view that is always visible: each subscriber gets `viewDidAppear` as the current state,
-  /// which never changes.
-  init() {
-    viewAppearancePublisher = Just(.viewDidAppear).eraseToAnyPublisher()
-  }
-  #endif
 }
