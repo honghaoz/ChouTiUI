@@ -193,7 +193,7 @@ open class Router {
   ///
   /// - Parameters:
   ///   - hostingView: The hosting or container view the router manages. Strongly retained by the router. The router
-  ///     adds its own view to it and leaves it there, so use a hosting view for one router only.
+  ///     adds its own view to it when it starts, and leaves it there, so use a hosting view for one router only.
   ///   - viewFactory: The factory that makes the presenting and navigation views. Child routers use it too. The default
   ///     one makes a `PresentingView`, and a `NavigationView` with a `NavigationBar`.
   ///   - appearanceSource: The source of the hosting view's appearance events. When it's `nil`, the router uses the
@@ -204,10 +204,6 @@ open class Router {
               viewFactory: RouterViewFactory = DefaultRouterViewFactory(),
               appearanceSource: RouterAppearanceSource? = nil)
   {
-    #if canImport(UIKit)
-    ChouTi.assert(hostingView.subviews.isEmpty, "hostingView should have no subviews")
-    #endif
-
     self.routerState = .uninitialized
     self.hostingView = hostingView
     self.viewFactory = viewFactory
@@ -220,7 +216,6 @@ open class Router {
       appearanceSource: appearanceSource
     )
 
-    setupContentView()
     setupAppearanceObservation()
   }
 
@@ -238,7 +233,6 @@ open class Router {
     self.viewFactory = parentRouter.viewFactory
     self.parentRouter = parentRouter
 
-    setupContentView()
     setupAppearanceObservation()
   }
 
@@ -375,6 +369,7 @@ open class Router {
     hasStarted = true
     #endif
 
+    setupContentView()
     applyLatestAppearance()
   }
 
@@ -403,6 +398,7 @@ open class Router {
     hasStarted = true
     #endif
 
+    setupContentView()
     applyLatestAppearance()
   }
 
@@ -832,8 +828,15 @@ open class Router {
     setupRootView(rootView)
   }
 
-  /// Puts the content view in the hosting view.
+  /// Puts the content view, which holds the root view, in the hosting view.
+  ///
+  /// The router does it when it starts, so the root view goes in front of the hosting view's other subviews. When the
+  /// content view is the appearance source, it sends its events here, if the hosting view is in a window.
   private func setupContentView() {
+    #if canImport(UIKit)
+    ChouTi.assert(hostingView.subviews.isEmpty, "hostingView should have no subviews")
+    #endif
+
     hostingView.addSubview(contentView)
     contentView.makeFullSizeInSuperView()
   }
@@ -843,7 +846,6 @@ open class Router {
   /// - Parameter view: The view.
   private func setupRootView(_ view: View) {
     assertOnMainThread()
-    ChouTi.assert(contentView.superview === hostingView, "the router's content view should stay in the hosting view")
     ChouTi.assert(contentView.subviews.isEmpty, "contentView should have no subviews")
 
     contentView.addSubview(view)

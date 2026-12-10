@@ -1510,11 +1510,15 @@ class RouterTests: XCTestCase {
     expect(root.viewAppearance.value) == .viewDidAppear
   }
 
-  func test_start_contentViewRemoved() {
-    // given: a router whose content view the app took out of the hosting view
+  func test_init_leavesHostingViewAlone() {
+    // given: a router that never starts
     let hostingView = BaseView()
-    let router = Router(mockViewsIn: hostingView)
-    hostingView.subviews.forEach { $0.removeFromSuperview() }
+    autoreleasepool {
+      _ = Router(mockViewsIn: hostingView)
+    }
+
+    // then: it adds nothing to the hosting view
+    expect(hostingView.subviews.isEmpty) == true
 
     var assertionMessage: String?
     Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
@@ -1522,12 +1526,38 @@ class RouterTests: XCTestCase {
     }
     defer { Assert.resetTestAssertionFailureHandler() }
 
-    // when: start the router
-    router.start(rootView: TestView())
+    // when: another router starts in the hosting view
+    let router = Router(mockViewsIn: hostingView)
+    let root = TestView()
+    router.start(rootView: root)
 
-    // then: it asserts, as the router's content view is the router's
-    expect(assertionMessage) == "the router's content view should stay in the hosting view"
+    // then: it shows its root view without asserting
+    expect(assertionMessage) == nil
+    expect(hostingView.routerSubviews) == [root]
   }
+
+  #if canImport(AppKit)
+  func test_start_hostingViewSubviewsChangedBeforeStart() {
+    // given: a router for a hosting view in a window, whose subviews change before the router starts
+    let hostingView = BaseView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    let window = RouterTestWindow(view: hostingView)
+    defer { window.close() }
+    let router = Router(mockViewsIn: hostingView)
+    hostingView.subviews = [View()]
+    let background = View(frame: hostingView.bounds)
+    hostingView.addSubview(background)
+
+    // when: the router starts
+    let root = TestView()
+    router.start(rootView: root)
+    hostingView.layoutSubtreeIfNeeded()
+
+    // then: the root view is in front of the other subviews, and appears
+    expect(hostingView.subviews.last) === root.superview
+    expect(hostingView.hitTest(CGPoint(x: 50, y: 50))) === root
+    expect(root.viewAppearance.value) == .viewDidAppear
+  }
+  #endif
 
   #if canImport(UIKit)
   func test_window_viewControllerNotASource() {
