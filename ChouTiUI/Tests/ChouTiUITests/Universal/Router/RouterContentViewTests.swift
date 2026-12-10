@@ -137,7 +137,7 @@ class RouterContentViewTests: XCTestCase {
     defer { window.close() }
     let contentView = RouterContentView()
 
-    var events: [RouterViewItemAppearance] = []
+    var events: [RouterPageAppearance] = []
     var isRemoved = false
     let cancellable = contentView.viewAppearancePublisher.sink { appearance in
       events.append(appearance)
@@ -195,8 +195,8 @@ class RouterContentViewTests: XCTestCase {
   ///   - contentView: The content view.
   ///   - block: The block that changes where the content view is.
   /// - Returns: The events.
-  private func events(of contentView: RouterContentView, during block: () -> Void) -> [RouterViewItemAppearance] {
-    var events: [RouterViewItemAppearance] = []
+  private func events(of contentView: RouterContentView, during block: () -> Void) -> [RouterPageAppearance] {
+    var events: [RouterPageAppearance] = []
     let cancellable = contentView.viewAppearancePublisher.sink { events.append($0) }
     block()
     cancellable.cancel()

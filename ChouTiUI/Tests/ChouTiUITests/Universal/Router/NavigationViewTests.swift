@@ -44,7 +44,7 @@ class NavigationViewTests: XCTestCase {
   func test_init() {
     // given: a navigation view
     let root = PlainPage()
-    let navigationView = makeNavigationView(rootItem: root)
+    let navigationView = makeNavigationView(rootPage: root)
 
     // then: it shows the root page
     navigationView.layoutIfNeeded()
@@ -56,7 +56,7 @@ class NavigationViewTests: XCTestCase {
   func test_push_pop() {
     // given: a visible navigation view
     let root = PlainPage()
-    let navigationView = makeNavigationView(rootItem: root)
+    let navigationView = makeNavigationView(rootPage: root)
     navigationView.updateViewAppearance(to: .viewDidAppear)
     let rootRecorder = AppearanceRecorder(root)
     let page = PlainPage()
@@ -89,7 +89,7 @@ class NavigationViewTests: XCTestCase {
   func test_push_twice_pop_twice() {
     // given: a visible navigation view
     let root = PlainPage()
-    let navigationView = makeNavigationView(rootItem: root)
+    let navigationView = makeNavigationView(rootPage: root)
     navigationView.updateViewAppearance(to: .viewDidAppear)
     let first = PlainPage()
     let second = PlainPage()
@@ -123,7 +123,7 @@ class NavigationViewTests: XCTestCase {
   func test_pop_rootPage() {
     // given: a visible navigation view that shows its root page
     let root = PlainPage()
-    let navigationView = makeNavigationView(rootItem: root)
+    let navigationView = makeNavigationView(rootPage: root)
     navigationView.updateViewAppearance(to: .viewDidAppear)
     let rootRecorder = AppearanceRecorder(root)
 
@@ -140,7 +140,7 @@ class NavigationViewTests: XCTestCase {
   func test_push_pageInStack() {
     // given: a navigation view with two pages
     let root = PlainPage()
-    let navigationView = makeNavigationView(rootItem: root)
+    let navigationView = makeNavigationView(rootPage: root)
     let page = PlainPage()
     navigationView.push(page, animated: false, completion: nil)
     var assertionMessages: [String] = []
@@ -160,22 +160,21 @@ class NavigationViewTests: XCTestCase {
     expect(page.isDescendant(of: navigationView)) == true
   }
 
-  func test_push_pageObject() {
+  func test_push_releasedAfterPop() {
     // given: a navigation view
-    let navigationView = makeNavigationView(rootItem: PlainPage())
+    let navigationView = makeNavigationView(rootPage: PlainPage())
 
-    // when: push a page object that only the stack keeps
-    weak var weakPage: PageController?
-    let pageView = BaseView()
+    // when: push a page that only the stack keeps
+    weak var weakPage: PlainPage?
     autoreleasepool {
-      let page = PageController(view: pageView)
+      let page = PlainPage()
       weakPage = page
       navigationView.push(page, animated: false, completion: nil)
     }
 
     // then: the page stays while it is in the stack
     expect(weakPage) != nil
-    expect(pageView.isDescendant(of: navigationView)) == true
+    expect(weakPage?.isDescendant(of: navigationView)) == true
 
     // when: pop it
     autoreleasepool {
@@ -188,7 +187,7 @@ class NavigationViewTests: XCTestCase {
 
   func test_push_animated_notInWindow() {
     // given: a navigation view that isn't in a window
-    let navigationView = makeNavigationView(rootItem: PlainPage())
+    let navigationView = makeNavigationView(rootPage: PlainPage())
 
     // when: push a page with animation
     var isCompleted = false
@@ -203,7 +202,7 @@ class NavigationViewTests: XCTestCase {
   func test_push_pop_animated() throws {
     // given: a visible navigation view in a window
     let root = PlainPage()
-    let (navigationView, window) = makeNavigationViewInWindow(rootItem: root)
+    let (navigationView, window) = makeNavigationViewInWindow(rootPage: root)
     defer { window.close() }
     navigationView.updateViewAppearance(to: .viewDidAppear)
     let rootHost = try navigationView.subviews.first.unwrap()
@@ -253,7 +252,7 @@ class NavigationViewTests: XCTestCase {
   func test_pop_animated_showsOnlyTwoPages() throws {
     // given: a navigation view in a window with three pages
     let root = PlainPage()
-    let navigationView = makeNavigationView(rootItem: root)
+    let navigationView = makeNavigationView(rootPage: root)
     let window = RouterTestWindow(view: navigationView)
     defer { window.close() }
     let first = PlainPage()
@@ -276,7 +275,7 @@ class NavigationViewTests: XCTestCase {
   func test_pop_whilePushing() throws {
     // given: a visible navigation view in a window that is pushing a page
     let root = PlainPage()
-    let navigationView = makeNavigationView(rootItem: root)
+    let navigationView = makeNavigationView(rootPage: root)
     let window = RouterTestWindow(view: navigationView)
     defer { window.close() }
     navigationView.updateViewAppearance(to: .viewDidAppear)
@@ -307,7 +306,7 @@ class NavigationViewTests: XCTestCase {
   func test_push_pageThatIsBeingPopped() throws {
     // given: a visible navigation view in a window that is popping a page
     let root = PlainPage()
-    let navigationView = makeNavigationView(rootItem: root)
+    let navigationView = makeNavigationView(rootPage: root)
     let window = RouterTestWindow(view: navigationView)
     defer { window.close() }
     navigationView.updateViewAppearance(to: .viewDidAppear)
@@ -334,7 +333,7 @@ class NavigationViewTests: XCTestCase {
   func test_push_whilePopping() throws {
     // given: a visible navigation view in a window that is popping a page
     let root = PlainPage()
-    let navigationView = makeNavigationView(rootItem: root)
+    let navigationView = makeNavigationView(rootPage: root)
     let window = RouterTestWindow(view: navigationView)
     defer { window.close() }
     navigationView.updateViewAppearance(to: .viewDidAppear)
@@ -366,7 +365,7 @@ class NavigationViewTests: XCTestCase {
   func test_push_twice_animated() {
     // given: a visible navigation view in a window
     let root = PlainPage()
-    let navigationView = makeNavigationView(rootItem: root)
+    let navigationView = makeNavigationView(rootPage: root)
     let window = RouterTestWindow(view: navigationView)
     defer { window.close() }
     navigationView.updateViewAppearance(to: .viewDidAppear)
@@ -392,7 +391,7 @@ class NavigationViewTests: XCTestCase {
   func test_pop_twice_animated() {
     // given: a visible navigation view in a window with three pages
     let root = PlainPage()
-    let navigationView = makeNavigationView(rootItem: root)
+    let navigationView = makeNavigationView(rootPage: root)
     let window = RouterTestWindow(view: navigationView)
     defer { window.close() }
     navigationView.updateViewAppearance(to: .viewDidAppear)
@@ -421,7 +420,7 @@ class NavigationViewTests: XCTestCase {
   func test_pop_notAnimated_whilePushing() throws {
     // given: a visible navigation view in a window that is pushing a page
     let root = PlainPage()
-    let navigationView = makeNavigationView(rootItem: root)
+    let navigationView = makeNavigationView(rootPage: root)
     let window = RouterTestWindow(view: navigationView)
     defer { window.close() }
     navigationView.updateViewAppearance(to: .viewDidAppear)
@@ -446,7 +445,7 @@ class NavigationViewTests: XCTestCase {
   func test_push_notAnimated_whilePushing() {
     // given: a visible navigation view in a window that is pushing a page
     let root = PlainPage()
-    let (navigationView, window) = makeNavigationViewInWindow(rootItem: root)
+    let (navigationView, window) = makeNavigationViewInWindow(rootPage: root)
     defer { window.close() }
     navigationView.updateViewAppearance(to: .viewDidAppear)
     let first = PlainPage()
@@ -457,7 +456,7 @@ class NavigationViewTests: XCTestCase {
     // when: push another page without animation
     let second = PlainPage()
     let secondRecorder = AppearanceRecorder(second)
-    var firstEventsAtCompletion: [RouterViewItemAppearance] = []
+    var firstEventsAtCompletion: [RouterPageAppearance] = []
     navigationView.push(second, animated: false, completion: {
       completions.append("second")
       firstEventsAtCompletion = firstRecorder.events
@@ -483,7 +482,7 @@ class NavigationViewTests: XCTestCase {
     autoreleasepool {
       let container = BaseView(frame: CGRect(x: 0, y: 0, width: 300, height: 480))
       let window = RouterTestWindow(view: container)
-      let navigationView = makeNavigationView(rootItem: PlainPage())
+      let navigationView = makeNavigationView(rootPage: PlainPage())
       weakNavigationView = navigationView
       container.addSubview(navigationView)
       navigationView.push(PlainPage(), animated: true, completion: { completedCount += 1 })
@@ -502,7 +501,7 @@ class NavigationViewTests: XCTestCase {
 
   func test_layout() throws {
     // given: a navigation view with two pages
-    let navigationView = makeNavigationView(rootItem: PlainPage())
+    let navigationView = makeNavigationView(rootPage: PlainPage())
     let page = PlainPage()
     navigationView.push(page, animated: false, completion: nil)
     navigationView.layoutIfNeeded()
@@ -618,7 +617,7 @@ class NavigationViewTests: XCTestCase {
 
   func test_viewAppearance_hidden() {
     // given: a navigation view that hasn't appeared
-    let navigationView = makeNavigationView(rootItem: PlainPage())
+    let navigationView = makeNavigationView(rootPage: PlainPage())
     let page = PlainPage()
     let pageRecorder = AppearanceRecorder(page)
 
@@ -707,12 +706,12 @@ class NavigationViewTests: XCTestCase {
 
   private struct Factory: RouterViewFactory {
 
-    func makePresentingView(rootItem: RouterViewItemType) -> PresentingViewType {
-      PresentingView(rootItem: rootItem)
+    func makePresentingView(rootPage: RouterPageType) -> PresentingViewType {
+      PresentingView(rootPage: rootPage)
     }
 
-    func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationViewType {
-      NavigationView(rootItem: rootItem)
+    func makeNavigationView(rootPage: NavigationPageType) -> NavigationViewType {
+      NavigationView(rootPage: rootPage)
     }
   }
 
@@ -729,8 +728,8 @@ class NavigationViewTests: XCTestCase {
     }
   }
 
-  private func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationView {
-    let navigationView = NavigationView(rootItem: rootItem)
+  private func makeNavigationView(rootPage: NavigationPageType) -> NavigationView {
+    let navigationView = NavigationView(rootPage: rootPage)
     navigationView.frame = CGRect(x: 0, y: 0, width: 300, height: 480)
     navigationView.layoutIfNeeded()
     return navigationView
@@ -738,12 +737,12 @@ class NavigationViewTests: XCTestCase {
 
   /// Makes a navigation view in a window that doesn't size it.
   ///
-  /// - Parameter rootItem: The first page.
+  /// - Parameter rootPage: The first page.
   /// - Returns: The navigation view, and its window, which must be closed.
-  private func makeNavigationViewInWindow(rootItem: NavigationViewItemType = PlainPage()) -> (navigationView: NavigationView, window: RouterTestWindow) {
+  private func makeNavigationViewInWindow(rootPage: NavigationPageType = PlainPage()) -> (navigationView: NavigationView, window: RouterTestWindow) {
     let container = BaseView(frame: CGRect(x: 0, y: 0, width: 300, height: 480))
     let window = RouterTestWindow(view: container)
-    let navigationView = makeNavigationView(rootItem: rootItem)
+    let navigationView = makeNavigationView(rootPage: rootPage)
     container.addSubview(navigationView)
     return (navigationView, window)
   }

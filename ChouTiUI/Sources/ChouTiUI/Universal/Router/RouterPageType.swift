@@ -1,5 +1,5 @@
 //
-//  RouterViewItemType.swift
+//  RouterPageType.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 10/16/21.
@@ -36,41 +36,35 @@ import ChouTi
 ///
 /// A view becomes a page by conforming to this protocol, with no other code:
 /// ```swift
-/// final class SettingsPage: BaseView, RouterViewItemType {}
+/// final class SettingsPage: BaseView, RouterPageType {}
 /// ```
-///
-/// An object that owns a view can be a page too, by returning the view.
-public protocol RouterViewItemType: AnyObject {
-
-  /// The page's view. It must stay the same, since the view holds the page's appearance.
-  var view: View { get }
-}
+public protocol RouterPageType: View {}
 
 private enum AssociateKey {
   static var viewAppearance: UInt8 = 0
 }
 
-/// An item's appearance, and the appearance that the item is being brought to.
-private final class ItemAppearance {
+/// A page's appearance, and the appearance that the page is being brought to.
+private final class PageAppearance {
 
   private enum Constants {
 
-    /// The number of events after which a chain of observers that change the item's appearance is taken for a loop.
+    /// The number of events after which a chain of observers that change the page's appearance is taken for a loop.
     static let maxEventCount = 100
   }
 
-  let binding = Binding<RouterViewItemAppearance>(.viewDidDisappear)
+  let binding = Binding<RouterPageAppearance>(.viewDidDisappear)
 
-  private var targetAppearance: RouterViewItemAppearance = .viewDidDisappear
+  private var targetAppearance: RouterPageAppearance = .viewDidDisappear
   private var isSending = false
 
-  /// Brings the item to an appearance, one event at a time.
+  /// Brings the page to an appearance, one event at a time.
   ///
-  /// An observer can call this for the same item, such as when a page presents a view as it appears. Then the event
+  /// An observer can call this for the same page, such as when a page presents a view as it appears. Then the event
   /// that is being sent reaches all observers first, and the next events lead to the new appearance.
   ///
-  /// - Parameter appearance: The appearance to bring the item to.
-  func update(to appearance: RouterViewItemAppearance) {
+  /// - Parameter appearance: The appearance to bring the page to.
+  func update(to appearance: RouterPageAppearance) {
     targetAppearance = appearance
     guard !isSending else {
       return
@@ -84,7 +78,7 @@ private final class ItemAppearance {
     var eventCount = 0
     while let next = nextAppearance {
       guard eventCount < Constants.maxEventCount else {
-        ChouTi.assertFailure("an item's observers keep changing its appearance")
+        ChouTi.assertFailure("a page's observers keep changing its appearance")
         return
       }
       eventCount += 1
@@ -92,8 +86,8 @@ private final class ItemAppearance {
     }
   }
 
-  /// The next event on the way to the target appearance, or `nil` when the item is there.
-  private var nextAppearance: RouterViewItemAppearance? {
+  /// The next event on the way to the target appearance, or `nil` when the page is there.
+  private var nextAppearance: RouterPageAppearance? {
     let current = binding.value
     switch targetAppearance {
     case .viewWillAppear:
@@ -114,50 +108,50 @@ private final class ItemAppearance {
   }
 }
 
-public extension RouterViewItemType {
+public extension RouterPageType {
 
-  /// The item's appearance, which `updateViewAppearance(to:)` changes.
+  /// The page's appearance, which `updateViewAppearance(to:)` changes.
   ///
-  /// It's not a protocol requirement, so an item can't have an appearance that container views don't change.
-  var viewAppearance: any BindingType<RouterViewItemAppearance> {
-    itemAppearance.binding
+  /// It's not a protocol requirement, so a page can't have an appearance that container views don't change.
+  var viewAppearance: any BindingType<RouterPageAppearance> {
+    pageAppearance.binding
   }
 
-  /// Brings the item to the given appearance, with each event in order and only once.
+  /// Brings the page to the given appearance, with each event in order and only once.
   ///
-  /// A container view, such as a presenting view or a navigation view, calls it for the items it shows, usually through
-  /// a `RouterViewItemAppearanceCoordinator`.
+  /// A container view, such as a presenting view or a navigation view, calls it for the pages it shows, usually through
+  /// a `RouterPageAppearanceCoordinator`.
   ///
-  /// An item that is appearing or appeared doesn't get `viewWillAppear` again, and an item that skips from disappeared
+  /// A page that is appearing or appeared doesn't get `viewWillAppear` again, and a page that skips from disappeared
   /// to `viewDidAppear` gets `viewWillAppear` first. The disappear events work the same way.
   ///
-  /// When it is called from an observer of the same item, the event that is being sent reaches all observers first, and
-  /// the next events lead to the new appearance. Other items don't wait for it. For example, when a page presents a view
+  /// When it is called from an observer of the same page, the event that is being sent reaches all observers first, and
+  /// the next events lead to the new appearance. Other pages don't wait for it. For example, when a page presents a view
   /// as it appears, the view gets its events before the page starts disappearing.
   ///
-  /// - Parameter newAppearance: The appearance to bring the item to.
-  func updateViewAppearance(to newAppearance: RouterViewItemAppearance) {
-    itemAppearance.update(to: newAppearance)
+  /// - Parameter newAppearance: The appearance to bring the page to.
+  func updateViewAppearance(to newAppearance: RouterPageAppearance) {
+    pageAppearance.update(to: newAppearance)
   }
 
-  /// Sets the item's appearance without the events that lead to it.
+  /// Sets the page's appearance without the events that lead to it.
   ///
-  /// It is for an item that takes the place of another one, which already got those events.
+  /// It is for a page that takes the place of another one, which already got those events.
   ///
   /// - Parameter appearance: The appearance to set.
-  internal func setViewAppearance(_ appearance: RouterViewItemAppearance) {
-    let binding = itemAppearance.binding
+  internal func setViewAppearance(_ appearance: RouterPageAppearance) {
+    let binding = pageAppearance.binding
     if binding.value != appearance {
       binding.value = appearance
     }
   }
 
-  private var itemAppearance: ItemAppearance {
-    if let existing = view.getAssociatedObject(for: &AssociateKey.viewAppearance) as? ItemAppearance {
+  private var pageAppearance: PageAppearance {
+    if let existing = getAssociatedObject(for: &AssociateKey.viewAppearance) as? PageAppearance {
       return existing
     } else {
-      let newValue = ItemAppearance()
-      view.setAssociatedObject(newValue, for: &AssociateKey.viewAppearance)
+      let newValue = PageAppearance()
+      setAssociatedObject(newValue, for: &AssociateKey.viewAppearance)
       return newValue
     }
   }

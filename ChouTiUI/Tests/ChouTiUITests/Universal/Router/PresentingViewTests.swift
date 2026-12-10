@@ -44,7 +44,7 @@ class PresentingViewTests: XCTestCase {
   func test_init() {
     // given: a presenting view
     let root = TestView()
-    let presentingView = makePresentingView(rootItem: root)
+    let presentingView = makePresentingView(rootPage: root)
 
     // then: it shows the root view
     presentingView.layoutIfNeeded()
@@ -55,7 +55,7 @@ class PresentingViewTests: XCTestCase {
   func test_present_dismiss() {
     // given: a visible presenting view
     let root = TestView()
-    let presentingView = makePresentingView(rootItem: root)
+    let presentingView = makePresentingView(rootPage: root)
     presentingView.updateViewAppearance(to: .viewDidAppear)
     let rootRecorder = AppearanceRecorder(root)
     let page = TestView()
@@ -89,7 +89,7 @@ class PresentingViewTests: XCTestCase {
 
   func test_present_twice() {
     // given: a visible presenting view that presented a page
-    let presentingView = makePresentingView(rootItem: TestView())
+    let presentingView = makePresentingView(rootPage: TestView())
     presentingView.updateViewAppearance(to: .viewDidAppear)
     let first = TestView()
     presentingView.present(first, animated: false, completion: nil)
@@ -116,7 +116,7 @@ class PresentingViewTests: XCTestCase {
   func test_dismiss_withoutPresentedPage() {
     // given: a presenting view that presents nothing
     let root = TestView()
-    let presentingView = makePresentingView(rootItem: root)
+    let presentingView = makePresentingView(rootPage: root)
 
     // when: dismiss
     var isCompleted = false
@@ -127,9 +127,9 @@ class PresentingViewTests: XCTestCase {
     expect(presentingView.subviews) == [root]
   }
 
-  func test_present_presentedItem() {
+  func test_present_presentedPage() {
     // given: a presenting view that presented a page
-    let presentingView = makePresentingView(rootItem: TestView())
+    let presentingView = makePresentingView(rootPage: TestView())
     let page = TestView()
     presentingView.present(page, animated: false, completion: nil)
     var assertionMessages: [String] = []
@@ -143,33 +143,33 @@ class PresentingViewTests: XCTestCase {
     presentingView.present(page, animated: false, completion: { isCompleted = true })
 
     // then: it asserts and completes
-    expect(assertionMessages) == ["the item is already presented"]
+    expect(assertionMessages) == ["the page is already presented"]
     expect(isCompleted) == true
   }
 
-  func test_present_rootItem() {
+  func test_present_rootPage() {
     // given: a presenting view
     let root = TestView()
-    let presentingView = makePresentingView(rootItem: root)
+    let presentingView = makePresentingView(rootPage: root)
     var assertionMessages: [String] = []
     Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
       assertionMessages.append(message)
     }
     defer { Assert.resetTestAssertionFailureHandler() }
 
-    // when: present the root item
+    // when: present the root page
     var isCompleted = false
     presentingView.present(root, animated: false, completion: { isCompleted = true })
 
     // then: it asserts and completes, and the root view is still shown
-    expect(assertionMessages) == ["the item is already presented"]
+    expect(assertionMessages) == ["the page is already presented"]
     expect(isCompleted) == true
     expect(presentingView.subviews) == [root]
   }
 
   func test_present_fromCompletion() {
     // given: a presenting view
-    let presentingView = makePresentingView(rootItem: TestView())
+    let presentingView = makePresentingView(rootPage: TestView())
     let first = TestView()
     let second = TestView()
 
@@ -185,7 +185,7 @@ class PresentingViewTests: XCTestCase {
 
   func test_present_animated_notInWindow() {
     // given: a presenting view that isn't in a window
-    let presentingView = makePresentingView(rootItem: TestView())
+    let presentingView = makePresentingView(rootPage: TestView())
 
     // when: present a page with animation
     var isCompleted = false
@@ -200,7 +200,7 @@ class PresentingViewTests: XCTestCase {
   func test_present_dismiss_animated() {
     // given: a visible presenting view in a window
     let root = TestView()
-    let presentingView = makePresentingView(rootItem: root)
+    let presentingView = makePresentingView(rootPage: root)
     let window = RouterTestWindow(view: presentingView)
     defer { window.close() }
     presentingView.updateViewAppearance(to: .viewDidAppear)
@@ -244,7 +244,7 @@ class PresentingViewTests: XCTestCase {
 
   func test_present_animation() throws {
     // given: a presenting view in a window
-    let presentingView = makePresentingView(rootItem: TestView())
+    let presentingView = makePresentingView(rootPage: TestView())
     let window = RouterTestWindow(view: presentingView)
     defer { window.close() }
 
@@ -269,7 +269,7 @@ class PresentingViewTests: XCTestCase {
   func test_dismiss_whilePresenting() {
     // given: a visible presenting view in a window that is presenting a page
     let root = TestView()
-    let presentingView = makePresentingView(rootItem: root)
+    let presentingView = makePresentingView(rootPage: root)
     let window = RouterTestWindow(view: presentingView)
     defer { window.close() }
     presentingView.updateViewAppearance(to: .viewDidAppear)
@@ -296,10 +296,10 @@ class PresentingViewTests: XCTestCase {
     expect(rootRecorder.events) == [.viewWillDisappear, .viewWillAppear, .viewDidAppear]
   }
 
-  func test_present_itemThatIsBeingDismissed() {
+  func test_present_pageThatIsBeingDismissed() {
     // given: a visible presenting view in a window that is dismissing a page
     let root = TestView()
-    let presentingView = makePresentingView(rootItem: root)
+    let presentingView = makePresentingView(rootPage: root)
     let window = RouterTestWindow(view: presentingView)
     defer { window.close() }
     presentingView.updateViewAppearance(to: .viewDidAppear)
@@ -326,7 +326,7 @@ class PresentingViewTests: XCTestCase {
   func test_dismiss_notAnimated_whilePresenting() {
     // given: a visible presenting view in a window that is presenting a page
     let root = TestView()
-    let presentingView = makePresentingView(rootItem: root)
+    let presentingView = makePresentingView(rootPage: root)
     let window = RouterTestWindow(view: presentingView)
     defer { window.close() }
     presentingView.updateViewAppearance(to: .viewDidAppear)
@@ -351,10 +351,10 @@ class PresentingViewTests: XCTestCase {
     expect(completions) == ["present", "dismiss"]
   }
 
-  func test_present_notAnimated_itemThatIsBeingDismissed() {
+  func test_present_notAnimated_pageThatIsBeingDismissed() {
     // given: a visible presenting view in a window that is dismissing a page
     let root = TestView()
-    let presentingView = makePresentingView(rootItem: root)
+    let presentingView = makePresentingView(rootPage: root)
     let window = RouterTestWindow(view: presentingView)
     defer { window.close() }
     presentingView.updateViewAppearance(to: .viewDidAppear)
@@ -384,7 +384,7 @@ class PresentingViewTests: XCTestCase {
   func test_present_animated_dismissedByObserver() {
     // given: a visible presenting view in a window, and a page that is dismissed as it appears
     let root = TestView()
-    let presentingView = makePresentingView(rootItem: root)
+    let presentingView = makePresentingView(rootPage: root)
     let window = RouterTestWindow(view: presentingView)
     defer { window.close() }
     presentingView.updateViewAppearance(to: .viewDidAppear)
@@ -413,7 +413,7 @@ class PresentingViewTests: XCTestCase {
   func test_dismiss_animated_presentedByObserver() {
     // given: a visible presenting view in a window, and a page that is presented again as it disappears
     let root = TestView()
-    let presentingView = makePresentingView(rootItem: root)
+    let presentingView = makePresentingView(rootPage: root)
     let window = RouterTestWindow(view: presentingView)
     defer { window.close() }
     presentingView.updateViewAppearance(to: .viewDidAppear)
@@ -441,7 +441,7 @@ class PresentingViewTests: XCTestCase {
 
   func test_present_notAnimated_whilePresentingAnotherPage() {
     // given: a visible presenting view in a window that is presenting a page
-    let presentingView = makePresentingView(rootItem: TestView())
+    let presentingView = makePresentingView(rootPage: TestView())
     let window = RouterTestWindow(view: presentingView)
     defer { window.close() }
     presentingView.updateViewAppearance(to: .viewDidAppear)
@@ -465,7 +465,7 @@ class PresentingViewTests: XCTestCase {
   func test_present_whileDismissing() {
     // given: a visible presenting view in a window that is dismissing a page
     let root = TestView()
-    let presentingView = makePresentingView(rootItem: root)
+    let presentingView = makePresentingView(rootPage: root)
     let window = RouterTestWindow(view: presentingView)
     defer { window.close() }
     presentingView.updateViewAppearance(to: .viewDidAppear)
@@ -496,7 +496,7 @@ class PresentingViewTests: XCTestCase {
 
   func test_dismiss_whileDismissing_order() throws {
     // given: a presenting view in a window that is dismissing a page
-    let presentingView = makePresentingView(rootItem: TestView())
+    let presentingView = makePresentingView(rootPage: TestView())
     let window = RouterTestWindow(view: presentingView)
     defer { window.close() }
     presentingView.present(TestView(), animated: false, completion: nil)
@@ -520,7 +520,7 @@ class PresentingViewTests: XCTestCase {
   func test_present_twice_animated() {
     // given: a presenting view in a window that is presenting a page
     let root = TestView()
-    let presentingView = makePresentingView(rootItem: root)
+    let presentingView = makePresentingView(rootPage: root)
     let window = RouterTestWindow(view: presentingView)
     defer { window.close() }
     let first = TestView()
@@ -547,7 +547,7 @@ class PresentingViewTests: XCTestCase {
     autoreleasepool {
       let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
       let window = RouterTestWindow(view: container)
-      let presentingView = makePresentingView(rootItem: TestView())
+      let presentingView = makePresentingView(rootPage: TestView())
       weakPresentingView = presentingView
       container.addSubview(presentingView)
       presentingView.present(TestView(), animated: true, completion: { completedCount += 1 })
@@ -566,7 +566,7 @@ class PresentingViewTests: XCTestCase {
 
   func test_layout() throws {
     // given: a presenting view in a window that presented a page
-    let presentingView = makePresentingView(rootItem: TestView())
+    let presentingView = makePresentingView(rootPage: TestView())
     let window = RouterTestWindow(view: presentingView)
     defer { window.close() }
     let page = TestView()
@@ -595,7 +595,7 @@ class PresentingViewTests: XCTestCase {
   func test_layout_beforeAppearance() {
     // given: a visible presenting view in a window
     let root = TestView()
-    let presentingView = makePresentingView(rootItem: root)
+    let presentingView = makePresentingView(rootPage: root)
     let window = RouterTestWindow(view: presentingView)
     defer { window.close() }
     presentingView.updateViewAppearance(to: .viewDidAppear)
@@ -637,7 +637,7 @@ class PresentingViewTests: XCTestCase {
 
   func test_layout_whilePresenting() throws {
     // given: a presenting view that is presenting a page
-    let presentingView = makePresentingView(rootItem: TestView())
+    let presentingView = makePresentingView(rootPage: TestView())
     let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
     let window = RouterTestWindow(view: container)
     defer { window.close() }
@@ -660,7 +660,7 @@ class PresentingViewTests: XCTestCase {
 
   func test_layout_whileDismissing() throws {
     // given: a presenting view that is dismissing a page
-    let presentingView = makePresentingView(rootItem: TestView())
+    let presentingView = makePresentingView(rootPage: TestView())
     let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
     let window = RouterTestWindow(view: container)
     defer { window.close() }
@@ -693,7 +693,7 @@ class PresentingViewTests: XCTestCase {
 
   func test_cornerRadius() throws {
     // given: a presenting view with a corner radius that presented a page
-    let presentingView = PresentingView(rootItem: TestView(), cornerRadius: 12)
+    let presentingView = PresentingView(rootPage: TestView(), cornerRadius: 12)
     presentingView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
     presentingView.present(TestView(), animated: false, completion: nil)
     presentingView.layoutIfNeeded()
@@ -711,7 +711,7 @@ class PresentingViewTests: XCTestCase {
 
   func test_cornerRadius_default() throws {
     // given: a presenting view with the default corner radius that presented a page
-    let presentingView = PresentingView(rootItem: TestView())
+    let presentingView = PresentingView(rootPage: TestView())
     presentingView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
     presentingView.present(TestView(), animated: false, completion: nil)
     presentingView.layoutIfNeeded()
@@ -732,7 +732,7 @@ class PresentingViewTests: XCTestCase {
 
   func test_viewAppearance_hidden() {
     // given: a hidden presenting view
-    let presentingView = makePresentingView(rootItem: TestView())
+    let presentingView = makePresentingView(rootPage: TestView())
     let page = TestView()
     let pageRecorder = AppearanceRecorder(page)
 
@@ -894,12 +894,12 @@ class PresentingViewTests: XCTestCase {
 
   private struct Factory: RouterViewFactory {
 
-    func makePresentingView(rootItem: RouterViewItemType) -> PresentingViewType {
-      PresentingView(rootItem: rootItem)
+    func makePresentingView(rootPage: RouterPageType) -> PresentingViewType {
+      PresentingView(rootPage: rootPage)
     }
 
-    func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationViewType {
-      MockRouterViewFactory().makeNavigationView(rootItem: rootItem)
+    func makeNavigationView(rootPage: NavigationPageType) -> NavigationViewType {
+      MockRouterViewFactory().makeNavigationView(rootPage: rootPage)
     }
   }
 
@@ -916,8 +916,8 @@ class PresentingViewTests: XCTestCase {
     }
   }
 
-  private func makePresentingView(rootItem: RouterViewItemType) -> PresentingView {
-    let presentingView = PresentingView(rootItem: rootItem)
+  private func makePresentingView(rootPage: RouterPageType) -> PresentingView {
+    let presentingView = PresentingView(rootPage: rootPage)
     presentingView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
     return presentingView
   }

@@ -1,5 +1,5 @@
 //
-//  NavigationViewItemTypeTests.swift
+//  NavigationPageTypeTests.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/1/26.
@@ -37,7 +37,7 @@ import XCTest
 @testable import ChouTiUI
 
 @MainActor
-class NavigationViewItemTypeTests: XCTestCase {
+class NavigationPageTypeTests: XCTestCase {
 
   func test_navigationId() {
     // given: two pages
@@ -47,17 +47,6 @@ class NavigationViewItemTypeTests: XCTestCase {
     // then: each page keeps one id, different from the other page's
     expect(page.navigationId) == page.navigationId
     expect(page.navigationId) != otherPage.navigationId
-  }
-
-  func test_navigationId_sharedByItemsOfTheSameView() {
-    // given: a page
-    let page = PlainPage()
-
-    // when: another item has the page's view
-    let item = PageController(view: page)
-
-    // then: the item has the page's id
-    expect(item.navigationId) == page.navigationId
   }
 
   func test_navigationBarContent() {
@@ -111,7 +100,7 @@ class NavigationViewItemTypeTests: XCTestCase {
   }
 }
 
-private final class OwnContentPage: BaseView, NavigationViewItemType {
+private final class OwnContentPage: BaseView, NavigationPageType {
 
   let content = Binding(wrappedValue: NavigationBarContent(title: "Home"))
 

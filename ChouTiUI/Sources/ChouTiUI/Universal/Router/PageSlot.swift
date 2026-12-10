@@ -1,5 +1,5 @@
 //
-//  ContainerPage.swift
+//  PageSlot.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/3/26.
@@ -37,13 +37,14 @@ import UIKit
 
 import ChouTi
 
-/// A page in a container view, such as a presenting view or a navigation view.
+/// The place of a page in a container view, such as a presenting view or a navigation view, with the view that
+/// slides it.
 @MainActor
-final class ContainerPage {
+final class PageSlot {
 
-  var item: RouterViewItemType
+  var page: RouterPageType
 
-  /// The view that slides, which has the item's view in it.
+  /// The view that slides, which has the page in it.
   let hostView: PageHostView
 
   /// The slides of the host view.
@@ -52,14 +53,14 @@ final class ContainerPage {
   /// Whether the page was dismissed or popped, and still slides out.
   var isLeaving: Bool = false
 
-  /// Initialize a page.
+  /// Initialize a slot.
   ///
   /// - Parameters:
-  ///   - item: The item that the page shows.
-  ///   - cornerRadius: The corner radius of the page.
-  init(item: RouterViewItemType, cornerRadius: CGFloat) {
-    self.item = item
-    let hostView = PageHostView(pageView: item.view, cornerRadius: cornerRadius)
+  ///   - page: The page that the slot shows.
+  ///   - cornerRadius: The corner radius of the slot.
+  init(page: RouterPageType, cornerRadius: CGFloat) {
+    self.page = page
+    let hostView = PageHostView(pageView: page, cornerRadius: cornerRadius)
     self.hostView = hostView
     self.slides = ViewSlides(view: hostView)
   }

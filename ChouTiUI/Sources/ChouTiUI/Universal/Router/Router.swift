@@ -46,7 +46,7 @@ import ChouTi
 ///
 /// Example:
 /// ```swift
-/// final class HomePage: BaseView, NavigationViewItemType {
+/// final class HomePage: BaseView, NavigationPageType {
 ///
 ///   // the router keeps its pages, so a page keeps the router weakly
 ///   private weak var router: Router?
@@ -75,8 +75,8 @@ open class Router {
     switch routerState {
     case .uninitialized:
       return nil
-    case .root(let item):
-      return item.view
+    case .root(let page):
+      return page
     case .push(let navigationView):
       return navigationView
     case .present(let presentingView),
@@ -112,7 +112,7 @@ open class Router {
     /// a root view
     /// - can present
     /// - can't push
-    case root(RouterViewItemType)
+    case root(RouterPageType)
 
     /// is presenting a view
     /// - can't push/pop (if presented a navigation view, push/pop should be in another router)
@@ -156,7 +156,7 @@ open class Router {
   private var childHostingView: RouterHostingView? { hostingView as? RouterHostingView }
 
   /// The provider that provides view appearance calls.
-  private let viewAppearanceProvider: RouterViewItemAppearanceProvider
+  private let viewAppearanceProvider: RouterPageAppearanceProvider
 
   /// The factory that makes the presenting and navigation views.
   private let viewFactory: RouterViewFactory
@@ -185,7 +185,7 @@ open class Router {
   private var appearanceObservationToken: Cancellable?
 
   /// The latest appearance event of the hosting view, which the router applies to its root when it starts.
-  private var latestAppearance: RouterViewItemAppearance?
+  private var latestAppearance: RouterPageAppearance?
 
   // MARK: - Init
 
@@ -229,7 +229,7 @@ open class Router {
     let childHostingView = RouterHostingView()
     self.hostingView = childHostingView
     self.contentView = RouterContentView()
-    self.viewAppearanceProvider = RouterViewItemAppearanceProvider(item: childHostingView)
+    self.viewAppearanceProvider = RouterPageAppearanceProvider(page: childHostingView)
     self.viewFactory = parentRouter.viewFactory
     self.parentRouter = parentRouter
 
@@ -245,18 +245,18 @@ open class Router {
   /// - Returns: The provider.
   private static func makeViewAppearanceProvider(hostingView: View,
                                                  contentView: RouterContentView,
-                                                 appearanceSource: RouterAppearanceSource?) -> RouterViewItemAppearanceProvider
+                                                 appearanceSource: RouterAppearanceSource?) -> RouterPageAppearanceProvider
   {
     if let appearanceSource {
-      return RouterViewItemAppearanceProvider(source: appearanceSource)
+      return RouterPageAppearanceProvider(source: appearanceSource)
     }
 
     #if canImport(UIKit)
     if let viewController = viewController(of: hostingView) as? RouterAppearanceSource {
-      return RouterViewItemAppearanceProvider(source: viewController)
+      return RouterPageAppearanceProvider(source: viewController)
     }
     #endif
-    return RouterViewItemAppearanceProvider(source: contentView)
+    return RouterPageAppearanceProvider(source: contentView)
   }
 
   #if canImport(UIKit)
@@ -295,7 +295,7 @@ open class Router {
   /// layout, so the page is in the window when it appears.
   ///
   /// - Parameter newAppearance: The hosting view's new appearance.
-  private func updateRootAppearance(to newAppearance: RouterViewItemAppearance) {
+  private func updateRootAppearance(to newAppearance: RouterPageAppearance) {
     if case .uninitialized = routerState {
       // a source can send its current state before the router starts, `start` applies it
       return
@@ -314,13 +314,13 @@ open class Router {
     switch routerState {
     case .uninitialized:
       break
-    case .root(let item):
-      item.updateViewAppearance(to: newAppearance)
+    case .root(let page):
+      page.updateViewAppearance(to: newAppearance)
     case .push(let navigationView):
       navigationView.updateViewAppearance(to: newAppearance)
     case .present(let presentingView),
          .childRouter(let presentingView, _):
-      // the presenting view passes it to its top item, such as a child router's hosting view
+      // the presenting view passes it to its top page, such as a child router's hosting view
       presentingView.updateViewAppearance(to: newAppearance)
     }
   }
@@ -353,22 +353,22 @@ open class Router {
   ///
   /// ⚠️ The `rootView` is strongly retained by the router. The `rootView` should not retain the router, otherwise, a retain cycle is created.
   ///
-  /// - Parameter item: The root view item.
-  public func start(rootView item: RouterViewItemType) {
+  /// - Parameter page: The root page.
+  public func start(rootView page: RouterPageType) {
     logger?.debug()
     #if DEBUG
     ChouTi.assert(!hasStarted, "router can only start once")
     #endif
 
     // normal view, just set as root
-    routerState = .root(item)
+    routerState = .root(page)
 
     #if DEBUG
     // before the root appears, since it can route as soon as it appears
     hasStarted = true
     #endif
 
-    setupContentView(rootView: item.view)
+    setupContentView(rootView: page)
     applyLatestAppearance()
   }
 
@@ -378,14 +378,14 @@ open class Router {
   ///
   /// ⚠️ The `navigationView` is strongly retained by the router. The `navigationView` should not retain the router, otherwise, a retain cycle is created.
   ///
-  /// - Parameter item: The root navigation view item.
-  public func start(navigationView item: NavigationViewItemType) {
+  /// - Parameter page: The root page of the navigation view.
+  public func start(navigationView page: NavigationPageType) {
     logger?.debug()
     #if DEBUG
     ChouTi.assert(!hasStarted, "router can only start once")
     #endif
 
-    let navigationView = viewFactory.makeNavigationView(rootItem: item)
+    let navigationView = viewFactory.makeNavigationView(rootPage: page)
     navigationView.onBack = { [weak self] in
       self?.back()
     }
@@ -416,12 +416,12 @@ open class Router {
   /// is ignored.
   ///
   /// - Parameters:
-  ///   - navigationItemView: The page to push.
+  ///   - page: The page to push.
   ///   - animated: Whether to animate the push.
   ///   - completion: The block to call once the push finishes. It isn't called when the push is ignored.
   /// - Returns: Whether the router pushes the page, instead of ignoring the call.
   @discardableResult
-  public func push(_ navigationItemView: NavigationViewItemType, animated: Bool = true, completion: BlockVoid? = nil) -> Bool {
+  public func push(_ page: NavigationPageType, animated: Bool = true, completion: BlockVoid? = nil) -> Bool {
     logger?.debug()
     assertOnMainThread()
     #if DEBUG
@@ -443,7 +443,7 @@ open class Router {
       return false
     case .push(let navigationView):
       pendingNavigationCount += 1
-      navigationView.push(navigationItemView, animated: animated, completion: { [weak self] in
+      navigationView.push(page, animated: animated, completion: { [weak self] in
         self?.endNavigationTransition()
         completion?()
       })
@@ -516,11 +516,11 @@ open class Router {
   /// from its own event.
   ///
   /// - Parameters:
-  ///   - item: The view to present.
+  ///   - page: The view to present.
   ///   - animated: Whether to animate the presentation.
   /// - Returns: Whether the router presents the view, instead of ignoring the call.
   @discardableResult
-  public func present(_ item: RouterViewItemType, animated: Bool = true) -> Bool {
+  public func present(_ page: RouterPageType, animated: Bool = true) -> Bool {
     logger?.debug()
     assertOnMainThread()
     #if DEBUG
@@ -531,7 +531,7 @@ open class Router {
       return false
     }
 
-    return present(item, animated: animated, newState: { .present($0) })
+    return present(page, animated: animated, newState: { .present($0) })
   }
 
   // MARK: - Dismiss
@@ -680,14 +680,14 @@ open class Router {
     return nil
   }
 
-  /// Presents an item, and moves the router to a new state.
+  /// Presents a page, and moves the router to a new state.
   ///
   /// - Parameters:
-  ///   - item: The item to present.
+  ///   - page: The page to present.
   ///   - animated: Whether to animate the presentation.
   ///   - newState: Makes the new state with the presenting view.
-  /// - Returns: Whether the router presents the item.
-  private func present(_ item: RouterViewItemType, animated: Bool, newState: (PresentingViewType) -> RouterState) -> Bool {
+  /// - Returns: Whether the router presents the page.
+  private func present(_ page: RouterPageType, animated: Bool, newState: (PresentingViewType) -> RouterState) -> Bool {
     guard let presentingView = presentingViewToPresentIn() else {
       return false
     }
@@ -697,7 +697,7 @@ open class Router {
 
     let presentedChildRouter = presentedChildRouter
     beginPresentationTransition(.present)
-    presentingView.present(item, animated: animated, completion: { [weak self] in
+    presentingView.present(page, animated: animated, completion: { [weak self] in
       // keep a presented child router until here, so it passes its events to its root even if it's dismissed meanwhile
       _ = presentedChildRouter
       self?.endPresentationTransition()
@@ -705,7 +705,7 @@ open class Router {
     return true
   }
 
-  /// The presenting view to present an item in. It wraps the root view if needed.
+  /// The presenting view to present a page in. It wraps the root view if needed.
   ///
   /// - Returns: The presenting view, or `nil` if the router can't present.
   private func presentingViewToPresentIn() -> PresentingViewType? {
@@ -713,8 +713,8 @@ open class Router {
     case .uninitialized:
       ChouTi.assertFailure("uninitialized router, must call start(rootView:) or start(navigationView:) first.")
       return nil
-    case .root(let item):
-      return item.view as? PresentingViewType ?? wrappingPresentingView ?? wrapRootViewInPresentingView(item)
+    case .root(let page):
+      return page as? PresentingViewType ?? wrappingPresentingView ?? wrapRootViewInPresentingView(page)
     case .push(let navigationView):
       return wrappingPresentingView ?? wrapRootViewInPresentingView(navigationView)
     case .present(let presentingView):
@@ -759,8 +759,8 @@ open class Router {
       return
     }
     switch routerState {
-    case .root(let item):
-      unwrapRootView(item.view, from: wrappingPresentingView)
+    case .root(let page):
+      unwrapRootView(page, from: wrappingPresentingView)
     case .push(let navigationView):
       unwrapRootView(navigationView, from: wrappingPresentingView)
     case .uninitialized,
@@ -789,15 +789,14 @@ open class Router {
   ///
   /// The root view leaves the hosting view before the factory runs, so the presenting view can take it in right away.
   ///
-  /// - Parameter rootItem: The root item.
+  /// - Parameter rootPage: The root page.
   /// - Returns: The presenting view.
-  private func wrapRootViewInPresentingView(_ rootItem: RouterViewItemType) -> PresentingViewType {
+  private func wrapRootViewInPresentingView(_ rootPage: RouterPageType) -> PresentingViewType {
     assertOnMainThread()
-    let rootView = rootItem.view
-    ChouTi.assert(rootView.superview === contentView)
-    rootView.removeFromSuperview()
+    ChouTi.assert(rootPage.superview === contentView)
+    rootPage.removeFromSuperview()
 
-    let presentingView = viewFactory.makePresentingView(rootItem: rootItem)
+    let presentingView = viewFactory.makePresentingView(rootPage: rootPage)
     wrappingPresentingView = presentingView
     setupRootView(presentingView)
     // the presenting view takes the root view's place, so it starts with the hosting view's appearance. its root view
@@ -857,4 +856,4 @@ open class Router {
 }
 
 /// The hosting view of a child router, which is the page that the parent router presents.
-private final class RouterHostingView: BaseView, RouterViewItemType {}
+private final class RouterHostingView: BaseView, RouterPageType {}

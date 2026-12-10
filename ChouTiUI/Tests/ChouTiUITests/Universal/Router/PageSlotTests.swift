@@ -1,5 +1,5 @@
 //
-//  ContainerPageTests.swift
+//  PageSlotTests.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/3/26.
@@ -36,15 +36,15 @@ import XCTest
 @testable import ChouTiUI
 
 @MainActor
-class ContainerPageTests: XCTestCase {
+class PageSlotTests: XCTestCase {
 
   func test_init() {
     // given: a page
     let view = TestView()
-    let page = ContainerPage(item: view, cornerRadius: 12)
+    let page = PageSlot(page: view, cornerRadius: 12)
 
-    // then: its host view has the item's view, and nothing slides
-    expect(page.item.view) === view
+    // then: its host view has the page's view, and nothing slides
+    expect(page.page) === view
     expect(view.isDescendant(of: page.hostView)) == true
     expect(page.slides.isSliding) == false
     expect(page.isLeaving) == false
@@ -52,7 +52,7 @@ class ContainerPageTests: XCTestCase {
 
   func test_slides() {
     // given: a page
-    let page = ContainerPage(item: TestView(), cornerRadius: 0)
+    let page = PageSlot(page: TestView(), cornerRadius: 0)
 
     // when: move it with its slides
     page.slides.moveAlong(to: CGRect(x: 10, y: 20, width: 30, height: 40), animated: false)

@@ -46,12 +46,12 @@ import ChouTi
 public final class NavigationView: BaseView, NavigationViewType {
 
   /// The pages in the stack and the popped pages that still slide out, from the bottom to the top.
-  private var pages: [ContainerPage] = []
+  private var slots: [PageSlot] = []
 
   /// The pages in the stack, from the bottom to the top.
-  private var stackPages: [ContainerPage] { pages.filter { !$0.isLeaving } }
+  private var stackSlots: [PageSlot] { slots.filter { !$0.isLeaving } }
 
-  private var appearanceCoordinator: RouterViewItemAppearanceCoordinator! // swiftlint:disable:this implicitly_unwrapped_optional
+  private var appearanceCoordinator: RouterPageAppearanceCoordinator! // swiftlint:disable:this implicitly_unwrapped_optional
 
   /// The navigation bar, over the top of the pages.
   private let bar: NavigationBar?
@@ -64,17 +64,17 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// Initialize a navigation view.
   ///
   /// - Parameters:
-  ///   - rootItem: The first page, which can't be popped.
+  ///   - rootPage: The first page, which can't be popped.
   ///   - bar: The navigation bar to show over the top of the pages. It shows the top page's `navigationBarContent`,
   ///     and its back button calls `onBack`.
-  public init(rootItem: NavigationViewItemType, bar: NavigationBar? = nil) {
+  public init(rootPage: NavigationPageType, bar: NavigationBar? = nil) {
     self.bar = bar
 
     super.init(frame: .zero)
 
     clipsToBounds = true
-    pages = [ContainerPage(item: rootItem, cornerRadius: 0)]
-    appearanceCoordinator = RouterViewItemAppearanceCoordinator(container: self, item: rootItem)
+    slots = [PageSlot(page: rootPage, cornerRadius: 0)]
+    appearanceCoordinator = RouterPageAppearanceCoordinator(container: self, page: rootPage)
     updateHierarchy()
 
     if let bar {
@@ -104,89 +104,88 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// the back button does nothing.
   public var onBack: BlockVoid?
 
-  public func push(_ item: NavigationViewItemType, animated: Bool = true, completion: BlockVoid?) {
+  public func push(_ page: NavigationPageType, animated: Bool = true, completion: BlockVoid?) {
     assertOnMainThread()
-    let itemView = item.view
-    guard !stackPages.contains(where: { $0.item.view === itemView }) else {
+    guard !stackSlots.contains(where: { $0.page === page }) else {
       ChouTi.assertFailure("the page is already in the stack")
       completion?()
       return
     }
 
-    let coveredPage = topPage
-    let page: ContainerPage
-    if let index = pages.firstIndex(where: { $0.item.view === itemView }) {
+    let coveredSlot = topSlot
+    let slot: PageSlot
+    if let index = slots.firstIndex(where: { $0.page === page }) {
       // it still slides out, so it turns around in place
-      page = pages.remove(at: index)
-      page.item = item
-      page.isLeaving = false
+      slot = slots.remove(at: index)
+      slot.page = page
+      slot.isLeaving = false
     } else {
-      page = ContainerPage(item: item, cornerRadius: 0)
-      page.hostView.frame = bounds.translate(dx: bounds.width)
+      slot = PageSlot(page: page, cornerRadius: 0)
+      slot.hostView.frame = bounds.translate(dx: bounds.width)
     }
-    pages.append(page)
-    moveToTop(page.hostView)
+    slots.append(slot)
+    moveToTop(slot.hostView)
     updateBar(animated ? .push : .none)
-    transition(page, over: coveredPage, from: coveredPage.item, to: item, animated: animated, completion: completion)
+    transition(slot, over: coveredSlot, from: coveredSlot.page, to: page, animated: animated, completion: completion)
   }
 
   public func pop(animated: Bool = true, completion: BlockVoid?) {
     assertOnMainThread()
-    guard stackPages.count > 1 else {
+    guard stackSlots.count > 1 else {
       completion?()
       return
     }
 
-    let page = topPage
-    page.isLeaving = true
-    let newTopPage = topPage
+    let slot = topSlot
+    slot.isLeaving = true
+    let newTopSlot = topSlot
     updateBar(animated ? .pop : .none)
-    transition(page, over: newTopPage, from: page.item, to: newTopPage.item, animated: animated, completion: completion)
+    transition(slot, over: newTopSlot, from: slot.page, to: newTopSlot.page, animated: animated, completion: completion)
   }
 
   // MARK: - Transition
 
   /// The top page of the stack, which always has the first page.
-  private var topPage: ContainerPage {
-    let stackPages = stackPages
-    return stackPages[stackPages.count - 1]
+  private var topSlot: PageSlot {
+    let stackSlots = stackSlots
+    return stackSlots[stackSlots.count - 1]
   }
 
-  /// Slides a page, and the page below it, to where they belong now.
+  /// Slides a page's slot, and the slot below it, to where they belong now.
   ///
   /// - Parameters:
-  ///   - page: The page to slide.
-  ///   - pageBelow: The page below it.
-  ///   - leavingItem: The item that the transition hides.
-  ///   - arrivingItem: The item that the transition shows.
+  ///   - slot: The slot to slide.
+  ///   - slotBelow: The slot below it.
+  ///   - leavingPage: The page that the transition hides.
+  ///   - arrivingPage: The page that the transition shows.
   ///   - animated: Whether to animate the slides.
   ///   - completion: The block to call once the slides end.
-  private func transition(_ page: ContainerPage,
-                          over pageBelow: ContainerPage,
-                          from leavingItem: RouterViewItemType,
-                          to arrivingItem: RouterViewItemType,
+  private func transition(_ slot: PageSlot,
+                          over slotBelow: PageSlot,
+                          from leavingPage: RouterPageType,
+                          to arrivingPage: RouterPageType,
                           animated: Bool,
                           completion: BlockVoid?)
   {
-    let slide = page.slides.begin(end: { [weak self, appearanceCoordinator] in
+    let slide = slot.slides.begin(end: { [weak self, appearanceCoordinator] in
       self?.updateHierarchy()
-      appearanceCoordinator?.end(from: leavingItem, to: arrivingItem)
+      appearanceCoordinator?.end(from: leavingPage, to: arrivingPage)
       completion?()
     })
     updateHierarchy()
 
-    let isAnimated = page.slides.move(slide, to: frame(of: page), animated: animated)
-    pageBelow.slides.moveAlong(to: frame(of: pageBelow), animated: animated)
+    let isAnimated = slot.slides.move(slide, to: frame(of: slot), animated: animated)
+    slotBelow.slides.moveAlong(to: frame(of: slotBelow), animated: animated)
     // a popped page ends right at the view's edge, where its shadow must not be seen anymore
-    page.hostView.setShadowVisible(!page.isLeaving, animated: isAnimated)
+    slot.hostView.setShadowVisible(!slot.isLeaving, animated: isAnimated)
 
     // the pages have their sizes before their observers run
     layoutIfNeeded()
 
     // the pages are where they belong by now, since an observer can begin another transition
-    appearanceCoordinator.begin(from: leavingItem, to: arrivingItem)
+    appearanceCoordinator.begin(from: leavingPage, to: arrivingPage)
     if !isAnimated {
-      page.slides.endAll()
+      slot.slides.endAll()
     }
   }
 
@@ -200,46 +199,46 @@ public final class NavigationView: BaseView, NavigationViewType {
       return
     }
 
-    let page = topPage
-    let content = barContent(of: page)
-    let previousPage = stackPages.dropLast().last
-    let previousContent = previousPage.flatMap { barContent(of: $0) }
-    let backTitle = previousPage.map { _ in previousContent?.value.title ?? "" }
+    let slot = topSlot
+    let content = barContent(of: slot)
+    let previousSlot = stackSlots.dropLast().last
+    let previousContent = previousSlot.flatMap { barContent(of: $0) }
+    let backTitle = previousSlot.map { _ in previousContent?.value.title ?? "" }
     bar.frame = barFrame // the bar animates at its size, even before the first layout
-    bar.show(content?.value ?? NavigationBarContent(), of: page.item.view, backTitle: backTitle, transition: transition)
+    bar.show(content?.value ?? NavigationBarContent(), of: slot.page, backTitle: backTitle, transition: transition)
     barContentObservations = [
       content?.observe { [weak bar] in bar?.update($0) },
       previousContent?.observe { [weak bar] in bar?.update(backTitle: $0.title) },
     ].compactMap { $0 }
   }
 
-  /// The bar content of a page.
+  /// The bar content of a slot's page.
   ///
-  /// - Parameter page: The page.
+  /// - Parameter slot: The slot.
   /// - Returns: The bar content, or `nil` if the page isn't a navigation page.
-  private func barContent(of page: ContainerPage) -> Binding<NavigationBarContent>? {
-    (page.item as? NavigationViewItemType)?.navigationBarContent
+  private func barContent(of slot: PageSlot) -> Binding<NavigationBarContent>? {
+    (slot.page as? NavigationPageType)?.navigationBarContent
   }
 
   // MARK: - Hierarchy
 
   /// Adds the pages that can be seen, and removes the others.
   private func updateHierarchy() {
-    for page in pages where page.isLeaving && !page.slides.isSliding {
-      page.hostView.removePageView()
-      page.hostView.removeFromSuperview()
+    for slot in slots where slot.isLeaving && !slot.slides.isSliding {
+      slot.hostView.removePageView()
+      slot.hostView.removeFromSuperview()
     }
-    pages.removeAll { $0.isLeaving && !$0.slides.isSliding }
+    slots.removeAll { $0.isLeaving && !$0.slides.isSliding }
 
     // from the top down, a page in the stack covers the pages below it once it's in place
     var visibleViews: [View] = []
     var isCovered = false
-    for page in pages.reversed() where page.isLeaving || !isCovered {
-      visibleViews.insert(page.hostView, at: 0)
-      isCovered = isCovered || (!page.isLeaving && !page.slides.isSliding)
+    for slot in slots.reversed() where slot.isLeaving || !isCovered {
+      visibleViews.insert(slot.hostView, at: 0)
+      isCovered = isCovered || (!slot.isLeaving && !slot.slides.isSliding)
     }
     // a page that comes back slides in from under the page over it
-    updateSubviews(of: pages.map(\.hostView), visible: visibleViews, willAdd: { $0.frame = coveredFrame })
+    updateSubviews(of: slots.map(\.hostView), visible: visibleViews, willAdd: { $0.frame = coveredFrame })
   }
 
   /// Moves a page's view over the other pages, and under the bar.
@@ -311,8 +310,8 @@ public final class NavigationView: BaseView, NavigationViewType {
   override public func layoutSubviews() {
     super.layoutSubviews()
 
-    for page in pages where page.hostView.superview === self {
-      page.hostView.frame = frame(of: page)
+    for slot in slots where slot.hostView.superview === self {
+      slot.hostView.frame = frame(of: slot)
     }
     bar?.frame = barFrame
   }
@@ -322,18 +321,18 @@ public final class NavigationView: BaseView, NavigationViewType {
     CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: NavigationBar.defaultHeight)
   }
 
-  /// The frame that a page is in, or slides to.
+  /// The frame that a slot is in, or slides to.
   ///
   /// A page that slides in fills the view, so it slides relative to the view's left edge. A page that slides out keeps
   /// its width beyond the view, so it slides relative to the view's right edge.
   ///
-  /// - Parameter page: The page.
+  /// - Parameter slot: The slot.
   /// - Returns: The frame.
-  private func frame(of page: ContainerPage) -> CGRect {
-    if page.isLeaving {
-      return CGRect(x: bounds.maxX, y: bounds.minY, width: page.hostView.frame.width, height: bounds.height)
+  private func frame(of slot: PageSlot) -> CGRect {
+    if slot.isLeaving {
+      return CGRect(x: bounds.maxX, y: bounds.minY, width: slot.hostView.frame.width, height: bounds.height)
     }
-    return page === topPage ? bounds : coveredFrame
+    return slot === topSlot ? bounds : coveredFrame
   }
 
   /// The frame of a page that is under another one.

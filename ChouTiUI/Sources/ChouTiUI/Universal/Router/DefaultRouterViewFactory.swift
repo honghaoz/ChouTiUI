@@ -37,11 +37,11 @@ public struct DefaultRouterViewFactory: RouterViewFactory {
   /// Initialize a factory.
   public nonisolated init() {}
 
-  public func makePresentingView(rootItem: RouterViewItemType) -> PresentingViewType {
-    PresentingView(rootItem: rootItem)
+  public func makePresentingView(rootPage: RouterPageType) -> PresentingViewType {
+    PresentingView(rootPage: rootPage)
   }
 
-  public func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationViewType {
-    NavigationView(rootItem: rootItem, bar: NavigationBar())
+  public func makeNavigationView(rootPage: NavigationPageType) -> NavigationViewType {
+    NavigationView(rootPage: rootPage, bar: NavigationBar())
   }
 }

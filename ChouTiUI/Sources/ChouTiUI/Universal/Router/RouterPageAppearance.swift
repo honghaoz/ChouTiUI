@@ -1,5 +1,5 @@
 //
-//  RouterViewItemAppearance.swift
+//  RouterPageAppearance.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 6/21/22.
@@ -30,7 +30,7 @@
 
 import Foundation
 
-public enum RouterViewItemAppearance {
+public enum RouterPageAppearance {
 
   case viewWillAppear // appearing
   case viewDidAppear // appeared

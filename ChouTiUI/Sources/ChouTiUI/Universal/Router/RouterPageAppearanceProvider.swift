@@ -1,8 +1,8 @@
 //
-//  View+RouterViewItemType.swift
+//  RouterPageAppearanceProvider.swift
 //  ChouTiUI
 //
-//  Created by Honghao Zhang on 5/31/23.
+//  Created by Honghao Zhang on 6/21/22.
 //  Copyright © 2020 Honghao Zhang.
 //
 //  MIT License
@@ -28,10 +28,24 @@
 //  IN THE SOFTWARE.
 //
 
+import Combine
 import Foundation
 
-public extension RouterViewItemType where Self: View {
+/// Provides the appearance events that a router forwards to its top page.
+final class RouterPageAppearanceProvider {
 
-  /// A view that is a page is its own view.
-  var view: View { self }
+  /// The appearance events.
+  let viewAppearancePublisher: AnyPublisher<RouterPageAppearance, Never>
+
+  /// Provides the events of an appearance source.
+  ///
+  /// It keeps only the source's publisher, so a view controller that owns the router isn't retained by it.
+  init(source: RouterAppearanceSource) {
+    viewAppearancePublisher = source.viewAppearancePublisher
+  }
+
+  /// Provides the events that a container view sends to a page, such as a child router's hosting view.
+  init(page: RouterPageType) {
+    viewAppearancePublisher = page.viewAppearance.publisher
+  }
 }
