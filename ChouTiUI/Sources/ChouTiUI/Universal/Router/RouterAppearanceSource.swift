@@ -39,5 +39,5 @@ public protocol RouterAppearanceSource: AnyObject {
   ///
   /// It must send the current state to each new subscriber, then every change, as a `CurrentValueSubject` does. So a
   /// router knows whether the view is visible no matter when the router is made.
-  var viewAppearancePublisher: AnyPublisher<RouterViewItemAppearance, Never> { get }
+  var viewAppearancePublisher: AnyPublisher<RouterPageAppearance, Never> { get }
 }

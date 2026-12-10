@@ -43,30 +43,20 @@ import ChouTiTest
 @testable import ChouTiUI
 
 /// A view that can be shown as a page.
-final class TestView: BaseView, RouterViewItemType {}
+final class TestView: BaseView, RouterPageType {}
 
 /// A page that can be pushed onto a navigation view.
-final class PlainPage: BaseView, NavigationViewItemType {}
+final class PlainPage: BaseView, NavigationPageType {}
 
-/// A page object that owns its view.
-final class PageController: NavigationViewItemType {
-
-  let view: View
-
-  init(view: View) {
-    self.view = view
-  }
-}
-
-/// Records the appearance events an item receives.
+/// Records the appearance events a page receives.
 final class AppearanceRecorder {
 
-  private(set) var events: [RouterViewItemAppearance] = []
+  private(set) var events: [RouterPageAppearance] = []
 
   private var observation: BindingObservation?
 
-  init(_ item: RouterViewItemType) {
-    observation = item.viewAppearance.observe { [weak self] in
+  init(_ page: RouterPageType) {
+    observation = page.viewAppearance.observe { [weak self] in
       self?.events.append($0)
     }
   }
@@ -89,27 +79,27 @@ final class RouterTestHost {
   /// Makes the hosting view appear.
   ///
   /// Call it after the router starts.
-  func appear(rootItem: RouterViewItemType) {
+  func appear(rootPage: RouterPageType) {
     appearanceSource.send(.viewWillAppear)
     appearanceSource.send(.viewDidAppear)
-    expect(rootItem.viewAppearance.value) == .viewDidAppear
+    expect(rootPage.viewAppearance.value) == .viewDidAppear
   }
 }
 
 /// An appearance source whose events the test sends.
 final class MockAppearanceSource: RouterAppearanceSource {
 
-  private let subject: CurrentValueSubject<RouterViewItemAppearance, Never>
+  private let subject: CurrentValueSubject<RouterPageAppearance, Never>
 
   /// - Parameter appearance: The current state, which each new subscriber gets.
-  init(_ appearance: RouterViewItemAppearance = .viewDidDisappear) {
+  init(_ appearance: RouterPageAppearance = .viewDidDisappear) {
     subject = CurrentValueSubject(appearance)
   }
 
-  var viewAppearancePublisher: AnyPublisher<RouterViewItemAppearance, Never> { subject.eraseToAnyPublisher() }
+  var viewAppearancePublisher: AnyPublisher<RouterPageAppearance, Never> { subject.eraseToAnyPublisher() }
 
   /// Sends an appearance event.
-  func send(_ appearance: RouterViewItemAppearance) {
+  func send(_ appearance: RouterPageAppearance) {
     subject.send(appearance)
   }
 }
@@ -118,9 +108,9 @@ final class MockAppearanceSource: RouterAppearanceSource {
 /// A view controller that is the appearance source of its view.
 final class MockRootViewController: UIViewController, RouterAppearanceSource {
 
-  private let subject = CurrentValueSubject<RouterViewItemAppearance, Never>(.viewDidDisappear)
+  private let subject = CurrentValueSubject<RouterPageAppearance, Never>(.viewDidDisappear)
 
-  var viewAppearancePublisher: AnyPublisher<RouterViewItemAppearance, Never> { subject.eraseToAnyPublisher() }
+  var viewAppearancePublisher: AnyPublisher<RouterPageAppearance, Never> { subject.eraseToAnyPublisher() }
 
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
@@ -242,23 +232,23 @@ final class MockRouterViewFactory: RouterViewFactory {
   /// Whether the views call their completions twice, which they must not do.
   var completesTwice = false
 
-  /// Whether a presenting view adds its root item's view as soon as it is made, instead of leaving it for later.
+  /// Whether a presenting view adds its root page's view as soon as it is made, instead of leaving it for later.
   var presentingViewAddsRootViewWhenMade = false
 
-  /// Whether a presenting view that adds its root item's view right away puts it in an inner container view.
+  /// Whether a presenting view that adds its root page's view right away puts it in an inner container view.
   var presentingViewNestsRootView = false
 
   private(set) var presentingViews: [MockPresentingView] = []
   private(set) var navigationViews: [MockNavigationView] = []
 
-  func makePresentingView(rootItem: RouterViewItemType) -> PresentingViewType {
-    let view = MockPresentingView(rootItem: rootItem, factory: self)
+  func makePresentingView(rootPage: RouterPageType) -> PresentingViewType {
+    let view = MockPresentingView(rootPage: rootPage, factory: self)
     presentingViews.append(view)
     return view
   }
 
-  func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationViewType {
-    let view = MockNavigationView(rootItem: rootItem, factory: self)
+  func makeNavigationView(rootPage: NavigationPageType) -> NavigationViewType {
+    let view = MockNavigationView(rootPage: rootPage, factory: self)
     navigationViews.append(view)
     return view
   }
@@ -274,31 +264,31 @@ final class MockRouterViewFactory: RouterViewFactory {
   }
 }
 
-/// A presenting view that records the items a router presents, shows the top presented item, and sends the items their
+/// A presenting view that records the pages a router presents, shows the top presented page, and sends the pages their
 /// appearance events.
 final class MockPresentingView: BaseView, PresentingViewType {
 
-  let rootItem: RouterViewItemType
-  private(set) var presentedItems: [RouterViewItemType] = []
+  let rootPage: RouterPageType
+  private(set) var presentedPages: [RouterPageType] = []
 
   private unowned let factory: MockRouterViewFactory
   private var pendingCompletions: [BlockVoid] = []
-  private var appearanceCoordinator: RouterViewItemAppearanceCoordinator! // swiftlint:disable:this implicitly_unwrapped_optional
+  private var appearanceCoordinator: RouterPageAppearanceCoordinator! // swiftlint:disable:this implicitly_unwrapped_optional
 
-  fileprivate init(rootItem: RouterViewItemType, factory: MockRouterViewFactory) {
-    self.rootItem = rootItem
+  fileprivate init(rootPage: RouterPageType, factory: MockRouterViewFactory) {
+    self.rootPage = rootPage
     self.factory = factory
     super.init(frame: .zero)
     if factory.presentingViewAddsRootViewWhenMade {
       if factory.presentingViewNestsRootView {
         let container = BaseView()
         addSubview(container)
-        container.addSubview(rootItem.view)
+        container.addSubview(rootPage)
       } else {
-        addSubview(rootItem.view)
+        addSubview(rootPage)
       }
     }
-    appearanceCoordinator = RouterViewItemAppearanceCoordinator(container: self, item: rootItem)
+    appearanceCoordinator = RouterPageAppearanceCoordinator(container: self, page: rootPage)
   }
 
   @available(*, unavailable)
@@ -306,34 +296,34 @@ final class MockPresentingView: BaseView, PresentingViewType {
     fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
   }
 
-  private var topItem: RouterViewItemType { presentedItems.last ?? rootItem }
+  private var topPage: RouterPageType { presentedPages.last ?? rootPage }
 
-  func present(_ item: RouterViewItemType, animated: Bool, completion: BlockVoid?) {
-    let oldTopItem = topItem
-    presentedItems.append(item)
-    addSubview(item.view)
-    transition(from: oldTopItem, to: item, completion: completion)
+  func present(_ page: RouterPageType, animated: Bool, completion: BlockVoid?) {
+    let oldTopPage = topPage
+    presentedPages.append(page)
+    addSubview(page)
+    transition(from: oldTopPage, to: page, completion: completion)
   }
 
   func dismiss(animated: Bool, completion: BlockVoid?) {
-    guard let item = presentedItems.popLast() else {
+    guard let page = presentedPages.popLast() else {
       completion?()
       return
     }
-    transition(from: item, to: topItem, completion: { [weak self] in
+    transition(from: page, to: topPage, completion: { [weak self] in
       // it can be presented again during the dismissal
-      if self?.presentedItems.contains(where: { $0.view === item.view }) != true {
-        item.view.removeFromSuperview()
+      if self?.presentedPages.contains(where: { $0 === page }) != true {
+        page.removeFromSuperview()
       }
       completion?()
     })
   }
 
-  private func transition(from disappearingItem: RouterViewItemType, to appearingItem: RouterViewItemType, completion: BlockVoid?) {
-    appearanceCoordinator.begin(from: disappearingItem, to: appearingItem)
+  private func transition(from disappearingPage: RouterPageType, to appearingPage: RouterPageType, completion: BlockVoid?) {
+    appearanceCoordinator.begin(from: disappearingPage, to: appearingPage)
     let completesTwice = factory.completesTwice
     let finish: BlockVoid = { [appearanceCoordinator] in
-      appearanceCoordinator?.end(from: disappearingItem, to: appearingItem)
+      appearanceCoordinator?.end(from: disappearingPage, to: appearingPage)
       completion?()
       if completesTwice {
         completion?()
@@ -357,19 +347,19 @@ final class MockPresentingView: BaseView, PresentingViewType {
 /// appearance events.
 final class MockNavigationView: BaseView, NavigationViewType {
 
-  private(set) var items: [NavigationViewItemType]
+  private(set) var pages: [NavigationPageType]
 
   var onBack: BlockVoid?
 
   private unowned let factory: MockRouterViewFactory
   private var pendingCompletions: [BlockVoid] = []
-  private var appearanceCoordinator: RouterViewItemAppearanceCoordinator! // swiftlint:disable:this implicitly_unwrapped_optional
+  private var appearanceCoordinator: RouterPageAppearanceCoordinator! // swiftlint:disable:this implicitly_unwrapped_optional
 
-  fileprivate init(rootItem: NavigationViewItemType, factory: MockRouterViewFactory) {
-    self.items = [rootItem]
+  fileprivate init(rootPage: NavigationPageType, factory: MockRouterViewFactory) {
+    self.pages = [rootPage]
     self.factory = factory
     super.init(frame: .zero)
-    appearanceCoordinator = RouterViewItemAppearanceCoordinator(container: self, item: rootItem)
+    appearanceCoordinator = RouterPageAppearanceCoordinator(container: self, page: rootPage)
   }
 
   @available(*, unavailable)
@@ -377,19 +367,19 @@ final class MockNavigationView: BaseView, NavigationViewType {
     fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
   }
 
-  private var topItem: NavigationViewItemType { items[items.count - 1] }
+  private var topPage: NavigationPageType { pages[pages.count - 1] }
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    if items[0].view.superview !== self {
-      addSubview(items[0].view)
+    if pages[0].superview !== self {
+      addSubview(pages[0])
     }
   }
 
-  func push(_ item: NavigationViewItemType, animated: Bool, completion: BlockVoid?) {
-    let oldTopItem = topItem
-    items.append(item)
-    transition(from: oldTopItem, to: item, completion: completion)
+  func push(_ page: NavigationPageType, animated: Bool, completion: BlockVoid?) {
+    let oldTopPage = topPage
+    pages.append(page)
+    transition(from: oldTopPage, to: page, completion: completion)
   }
 
   /// Finishes the transition that has waited the longest.
@@ -405,19 +395,19 @@ final class MockNavigationView: BaseView, NavigationViewType {
   }
 
   func pop(animated: Bool, completion: BlockVoid?) {
-    guard items.count > 1 else {
+    guard pages.count > 1 else {
       completion?()
       return
     }
-    let item = items.removeLast()
-    transition(from: item, to: topItem, completion: completion)
+    let page = pages.removeLast()
+    transition(from: page, to: topPage, completion: completion)
   }
 
-  private func transition(from disappearingItem: RouterViewItemType, to appearingItem: RouterViewItemType, completion: BlockVoid?) {
-    appearanceCoordinator.begin(from: disappearingItem, to: appearingItem)
+  private func transition(from disappearingPage: RouterPageType, to appearingPage: RouterPageType, completion: BlockVoid?) {
+    appearanceCoordinator.begin(from: disappearingPage, to: appearingPage)
     let completesTwice = factory.completesTwice
     let finish: BlockVoid = { [appearanceCoordinator] in
-      appearanceCoordinator?.end(from: disappearingItem, to: appearingItem)
+      appearanceCoordinator?.end(from: disappearingPage, to: appearingPage)
       completion?()
       if completesTwice {
         completion?()

@@ -1,5 +1,5 @@
 //
-//  RouterViewItemAppearanceCoordinatorTests.swift
+//  RouterPageAppearanceCoordinatorTests.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/2/26.
@@ -35,14 +35,14 @@ import XCTest
 
 @testable import ChouTiUI
 
-class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
+class RouterPageAppearanceCoordinatorTests: XCTestCase {
 
   private var container: TestView!
   private var first: TestView!
   private var second: TestView!
   private var firstRecorder: AppearanceRecorder!
   private var secondRecorder: AppearanceRecorder!
-  private var coordinator: RouterViewItemAppearanceCoordinator!
+  private var coordinator: RouterPageAppearanceCoordinator!
 
   override func setUp() {
     super.setUp()
@@ -51,11 +51,11 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
     second = TestView()
     firstRecorder = AppearanceRecorder(first)
     secondRecorder = AppearanceRecorder(second)
-    coordinator = RouterViewItemAppearanceCoordinator(container: container, item: first)
+    coordinator = RouterPageAppearanceCoordinator(container: container, page: first)
   }
 
   func test_containerAppearance() {
-    // given: a container view that shows an item, which gets nothing yet
+    // given: a container view that shows a page, which gets nothing yet
     expect(firstRecorder.events) == []
 
     // when: the container view appears, then disappears
@@ -64,53 +64,34 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
     container.updateViewAppearance(to: .viewWillDisappear)
     container.updateViewAppearance(to: .viewDidDisappear)
 
-    // then: the item gets the same events
+    // then: the page gets the same events
     expect(firstRecorder.events) == [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
   }
 
-  func test_containerAppearance_containerWrapsView() {
-    // given: a container view that is passed as an item object, which nothing keeps
-    let containerView = TestView()
-    let item = TestView()
-    let recorder = AppearanceRecorder(item)
-    let coordinator = RouterViewItemAppearanceCoordinator(container: PageController(view: containerView), item: item)
-
-    // when: the container view appears
-    containerView.updateViewAppearance(to: .viewDidAppear)
-
-    // then: the item appears
-    expect(recorder.events) == [.viewWillAppear, .viewDidAppear]
-    _ = coordinator
-  }
-
   func test_containerAppearance_coordinatorDoesNotRetainContainer() {
-    // given: a coordinator whose container view is passed as an item object
-    weak var weakContainer: PageController?
-    weak var weakContainerView: TestView?
-    var coordinator: RouterViewItemAppearanceCoordinator?
+    // given: a coordinator for a container view that nothing else keeps
+    weak var weakContainer: TestView?
+    var coordinator: RouterPageAppearanceCoordinator?
     autoreleasepool {
-      let containerView = TestView()
-      let container = PageController(view: containerView)
+      let container = TestView()
       weakContainer = container
-      weakContainerView = containerView
-      coordinator = RouterViewItemAppearanceCoordinator(container: container, item: TestView())
+      coordinator = RouterPageAppearanceCoordinator(container: container, page: TestView())
     }
 
-    // then: it keeps neither the item object nor its view
+    // then: it doesn't keep the container view
     expect(weakContainer) == nil
-    expect(weakContainerView) == nil
     _ = coordinator
   }
 
   func test_transition_endsAfterContainerIsReleased() {
     // given: a visible container view with a transition, which is released before the transition ends
-    var coordinator: RouterViewItemAppearanceCoordinator?
+    var coordinator: RouterPageAppearanceCoordinator?
     let leaving = TestView()
     let arriving = TestView()
     let arrivingRecorder = AppearanceRecorder(arriving)
     autoreleasepool {
       let container = TestView()
-      coordinator = RouterViewItemAppearanceCoordinator(container: container, item: leaving)
+      coordinator = RouterPageAppearanceCoordinator(container: container, page: leaving)
       container.updateViewAppearance(to: .viewDidAppear)
       coordinator?.begin(from: leaving, to: arriving)
     }
@@ -118,7 +99,7 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
     // when: the transition ends
     coordinator?.end(from: leaving, to: arriving)
 
-    // then: the item that came in is hidden
+    // then: the page that came in is hidden
     expect(arrivingRecorder.events) == [.viewWillAppear, .viewWillDisappear, .viewDidDisappear]
     expect(leaving.viewAppearance.value) == .viewDidDisappear
   }
@@ -131,7 +112,7 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
     // when: begin a transition
     coordinator.begin(from: first, to: second)
 
-    // then: the items start disappearing and appearing
+    // then: the pages start disappearing and appearing
     expect(coordinator.isIdle) == false
     expect(firstRecorder.events) == [.viewWillDisappear]
     expect(secondRecorder.events) == [.viewWillAppear]
@@ -152,7 +133,7 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
     coordinator.begin(from: first, to: second)
     coordinator.end(from: first, to: second)
 
-    // then: the items get nothing
+    // then: the pages get nothing
     expect(firstRecorder.events) == []
     expect(secondRecorder.events) == []
 
@@ -160,7 +141,7 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
     container.updateViewAppearance(to: .viewWillAppear)
     container.updateViewAppearance(to: .viewDidAppear)
 
-    // then: only the shown item appears
+    // then: only the shown page appears
     expect(firstRecorder.events) == []
     expect(secondRecorder.events) == [.viewWillAppear, .viewDidAppear]
   }
@@ -173,14 +154,14 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
     container.updateViewAppearance(to: .viewWillAppear)
     container.updateViewAppearance(to: .viewDidAppear)
 
-    // then: the arriving item waits for the transition to finish appearing
+    // then: the arriving page waits for the transition to finish appearing
     expect(firstRecorder.events) == []
     expect(secondRecorder.events) == [.viewWillAppear]
 
     // when: the transition ends
     coordinator.end(from: first, to: second)
 
-    // then: the item appears
+    // then: the page appears
     expect(firstRecorder.events) == []
     expect(secondRecorder.events) == [.viewWillAppear, .viewDidAppear]
   }
@@ -195,7 +176,7 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
     container.updateViewAppearance(to: .viewWillDisappear)
     coordinator.end(from: first, to: second)
 
-    // then: the shown item waits for the container view to disappear
+    // then: the shown page waits for the container view to disappear
     expect(firstRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
     expect(secondRecorder.events) == [.viewWillAppear, .viewWillDisappear]
 
@@ -203,7 +184,7 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
     container.updateViewAppearance(to: .viewWillAppear)
     container.updateViewAppearance(to: .viewDidAppear)
 
-    // then: the item appears again
+    // then: the page appears again
     expect(secondRecorder.events) == [.viewWillAppear, .viewWillDisappear, .viewWillAppear, .viewDidAppear]
     expect(firstRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
   }
@@ -218,7 +199,7 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
     container.updateViewAppearance(to: .viewWillDisappear)
     container.updateViewAppearance(to: .viewDidDisappear)
 
-    // then: both items disappear
+    // then: both pages disappear
     expect(firstRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
     expect(secondRecorder.events) == [.viewWillAppear, .viewWillDisappear, .viewDidDisappear]
 
@@ -240,39 +221,39 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
     coordinator.begin(from: second, to: first)
     coordinator.end(from: second, to: first)
 
-    // then: the items wait for the first transition
+    // then: the pages wait for the first transition
     expect(firstRecorder.events) == [.viewWillDisappear, .viewWillAppear]
     expect(secondRecorder.events) == [.viewWillAppear, .viewWillDisappear]
 
     // when: the first transition ends
     coordinator.end(from: first, to: second)
 
-    // then: the items end where the latest transition moved them
+    // then: the pages end where the latest transition moved them
     expect(firstRecorder.events) == [.viewWillDisappear, .viewWillAppear, .viewDidAppear]
     expect(secondRecorder.events) == [.viewWillAppear, .viewWillDisappear, .viewDidDisappear]
     expect(coordinator.isIdle) == true
   }
 
   func test_transition_startedByEarlierContainerObserver() {
-    // given: a visible container view, whose first observer changes the item as the container view starts disappearing
+    // given: a visible container view, whose first observer changes the page as the container view starts disappearing
     let container = TestView()
     let arriving = TestView()
     let leaving = TestView()
-    var coordinator: RouterViewItemAppearanceCoordinator?
+    var coordinator: RouterPageAppearanceCoordinator?
     let observation = container.viewAppearance.observe {
       if $0 == .viewWillDisappear {
         coordinator?.begin(from: leaving, to: arriving)
         coordinator?.end(from: leaving, to: arriving)
       }
     }
-    coordinator = RouterViewItemAppearanceCoordinator(container: container, item: leaving)
+    coordinator = RouterPageAppearanceCoordinator(container: container, page: leaving)
     container.updateViewAppearance(to: .viewDidAppear)
     let arrivingRecorder = AppearanceRecorder(arriving)
 
     // when: the container view disappears
     container.updateViewAppearance(to: .viewDidDisappear)
 
-    // then: the item that came in never appeared
+    // then: the page that came in never appeared
     expect(arrivingRecorder.events) == []
     expect(leaving.viewAppearance.value) == .viewDidDisappear
     _ = observation
@@ -284,7 +265,7 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
       let container = TestView()
       let leaving = TestView()
       let arriving = TestView()
-      let coordinator = RouterViewItemAppearanceCoordinator(container: container, item: leaving)
+      let coordinator = RouterPageAppearanceCoordinator(container: container, page: leaving)
       container.updateViewAppearance(to: .viewDidAppear)
       coordinator.begin(from: leaving, to: arriving)
       var names: [String] = []
@@ -302,7 +283,7 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
       // when: the container view disappears
       container.updateViewAppearance(to: .viewDidDisappear)
 
-      // then: the leaving item gets its event first
+      // then: the leaving page gets its event first
       expect(names) == ["leaving", "arriving"]
       _ = (leavingObservation, arrivingObservation)
     }
@@ -310,16 +291,16 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
 
   func test_overlappingTransitions_containerDisappears_order() {
     for _ in 0 ..< 50 {
-      // given: a visible container view with two overlapping transitions, so two items are leaving
+      // given: a visible container view with two overlapping transitions, so two pages are leaving
       let container = TestView()
-      let items = [TestView(), TestView(), TestView()]
-      let coordinator = RouterViewItemAppearanceCoordinator(container: container, item: items[0])
+      let pages = [TestView(), TestView(), TestView()]
+      let coordinator = RouterPageAppearanceCoordinator(container: container, page: pages[0])
       container.updateViewAppearance(to: .viewDidAppear)
-      coordinator.begin(from: items[0], to: items[1])
-      coordinator.begin(from: items[1], to: items[2])
+      coordinator.begin(from: pages[0], to: pages[1])
+      coordinator.begin(from: pages[1], to: pages[2])
       var indexes: [Int] = []
-      let observations = items.enumerated().map { index, item in
-        item.viewAppearance.observe {
+      let observations = pages.enumerated().map { index, page in
+        page.viewAppearance.observe {
           if $0 == .viewDidDisappear {
             indexes.append(index)
           }
@@ -329,14 +310,14 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
       // when: the container view disappears
       container.updateViewAppearance(to: .viewDidDisappear)
 
-      // then: the items get their events in the order that they came in
+      // then: the pages get their events in the order that they came in
       expect(indexes) == [0, 1, 2]
       _ = observations
     }
   }
 
-  func test_transition_startedByLeavingItem() {
-    // given: a visible container view, whose first item goes back as soon as another item replaces it
+  func test_transition_startedByLeavingPage() {
+    // given: a visible container view, whose first page goes back as soon as another page replaces it
     container.updateViewAppearance(to: .viewDidAppear)
     var didGoBack = false
     let observation = first.viewAppearance.observe { [unowned self] in // swiftlint:disable:this unowned_variable_capture
@@ -347,18 +328,18 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
       }
     }
 
-    // when: a transition to the other item begins and ends
+    // when: a transition to the other page begins and ends
     coordinator.begin(from: first, to: second)
     coordinator.end(from: first, to: second)
 
-    // then: the first item is shown, and the other item is hidden
+    // then: the first page is shown, and the other page is hidden
     expect(first.viewAppearance.value) == .viewDidAppear
     expect(second.viewAppearance.value) == .viewDidDisappear
     expect(coordinator.isIdle) == true
     _ = observation
   }
 
-  func test_replace_withAnItemThatATransitionMoves() {
+  func test_replace_withAPageThatATransitionMoves() {
     // given: a visible container view with two transitions, whose second one ends
     container.updateViewAppearance(to: .viewDidAppear)
     let third = TestView()
@@ -366,11 +347,11 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
     coordinator.begin(from: second, to: third)
     coordinator.end(from: second, to: third)
 
-    // when: replace the shown item with the first item, then the first transition ends
+    // when: replace the shown page with the first page, then the first transition ends
     coordinator.replace(third, with: first)
     coordinator.end(from: first, to: second)
 
-    // then: the first item is shown
+    // then: the first page is shown
     expect(first.viewAppearance.value) == .viewDidAppear
     expect(third.viewAppearance.value) == .viewDidDisappear
     expect(coordinator.isIdle) == true
@@ -381,35 +362,23 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
     container.updateViewAppearance(to: .viewDidAppear)
     firstRecorder.reset()
 
-    // when: replace its item
+    // when: replace its page
     coordinator.replace(first, with: second)
 
-    // then: the old item disappears and the new one appears
+    // then: the old page disappears and the new one appears
     expect(firstRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
     expect(secondRecorder.events) == [.viewWillAppear, .viewDidAppear]
 
     // when: the container view disappears
     container.updateViewAppearance(to: .viewDidDisappear)
 
-    // then: only the new item disappears
+    // then: only the new page disappears
     expect(firstRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
     expect(secondRecorder.events) == [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
   }
 
-  func test_replace_withTheSameView() {
-    // given: a visible container view
-    container.updateViewAppearance(to: .viewDidAppear)
-    firstRecorder.reset()
-
-    // when: replace its item with another item of the same view
-    coordinator.replace(first, with: PageController(view: first))
-
-    // then: the view's appearance stays
-    expect(firstRecorder.events) == []
-  }
-
   func test_end_withoutBegin() {
-    // given: items with no transition
+    // given: pages with no transition
     var assertionMessages: [String] = []
     Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
       assertionMessages.append(message)
@@ -419,7 +388,7 @@ class RouterViewItemAppearanceCoordinatorTests: XCTestCase {
     // when: end a transition
     coordinator.end(from: first, to: second)
 
-    // then: it asserts, and leaves the items alone
+    // then: it asserts, and leaves the pages alone
     expect(assertionMessages) == Array(repeating: "ending a transition that didn't begin", count: 2)
     expect(firstRecorder.events) == []
     expect(secondRecorder.events) == []

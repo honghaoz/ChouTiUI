@@ -34,18 +34,18 @@ import Foundation
 @MainActor
 public protocol RouterViewFactory {
 
-  /// Makes a presenting view that shows the given item until it presents another one.
+  /// Makes a presenting view that shows the given page until it presents another one.
   ///
-  /// The root item's view has no superview when this is called, so the presenting view can add it right away, anywhere
+  /// The root page has no superview when this is called, so the presenting view can add it right away, anywhere
   /// inside itself. The router takes it back when it dismisses the presenting view.
   ///
-  /// - Parameter rootItem: The item the presenting view starts with, such as the router's root view.
-  /// - Returns: A presenting view, which passes the appearance events it gets to its top item.
-  func makePresentingView(rootItem: RouterViewItemType) -> PresentingViewType
+  /// - Parameter rootPage: The page the presenting view starts with, such as the router's root view.
+  /// - Returns: A presenting view, which passes the appearance events it gets to its top page.
+  func makePresentingView(rootPage: RouterPageType) -> PresentingViewType
 
   /// Makes a navigation view whose stack starts with the given page.
   ///
-  /// - Parameter rootItem: The root page.
+  /// - Parameter rootPage: The root page.
   /// - Returns: A navigation view.
-  func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationViewType
+  func makeNavigationView(rootPage: NavigationPageType) -> NavigationViewType
 }

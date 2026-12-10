@@ -36,7 +36,7 @@ import ComposeUI
 import ChouTiUI
 
 /// A page that pushes and pops pages with a `Router` on a `NavigationView`, from its buttons and its navigation bar.
-final class NavigationDemoPage: BaseView, NavigationViewItemType {
+final class NavigationDemoPage: BaseView, NavigationPageType {
 
   private weak var router: Router?
 

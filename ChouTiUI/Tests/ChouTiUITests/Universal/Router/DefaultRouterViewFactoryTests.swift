@@ -37,13 +37,13 @@ import XCTest
 class DefaultRouterViewFactoryTests: XCTestCase {
 
   func test_makePresentingView() throws {
-    // given: a root item
+    // given: a root page
     let root = PlainPage()
 
     // when: make a presenting view for it
-    let presentingView = DefaultRouterViewFactory().makePresentingView(rootItem: root)
+    let presentingView = DefaultRouterViewFactory().makePresentingView(rootPage: root)
 
-    // then: it's a presenting view that shows the item
+    // then: it's a presenting view that shows the page
     expect(presentingView is PresentingView) == true
     expect(root.isDescendant(of: presentingView)) == true
   }
@@ -53,7 +53,7 @@ class DefaultRouterViewFactoryTests: XCTestCase {
     let root = PlainPage()
 
     // when: make a navigation view for it
-    let navigationView = DefaultRouterViewFactory().makeNavigationView(rootItem: root)
+    let navigationView = DefaultRouterViewFactory().makeNavigationView(rootPage: root)
 
     // then: it's a navigation view with a bar, which shows the page under the bar
     expect(navigationView is NavigationView) == true

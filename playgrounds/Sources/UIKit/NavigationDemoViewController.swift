@@ -39,9 +39,9 @@ class NavigationDemoViewController: UIViewController, RouterAppearanceSource {
   private let hostingView = BaseView()
   private var router: Router?
 
-  private let appearanceSubject = CurrentValueSubject<RouterViewItemAppearance, Never>(.viewDidDisappear)
+  private let appearanceSubject = CurrentValueSubject<RouterPageAppearance, Never>(.viewDidDisappear)
 
-  var viewAppearancePublisher: AnyPublisher<RouterViewItemAppearance, Never> { appearanceSubject.eraseToAnyPublisher() }
+  var viewAppearancePublisher: AnyPublisher<RouterPageAppearance, Never> { appearanceSubject.eraseToAnyPublisher() }
 
   override func viewDidLoad() {
     super.viewDidLoad()

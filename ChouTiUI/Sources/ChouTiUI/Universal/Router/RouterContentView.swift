@@ -51,9 +51,9 @@ import ChouTi
 /// wait for.
 final class RouterContentView: View, RouterAppearanceSource {
 
-  var viewAppearancePublisher: AnyPublisher<RouterViewItemAppearance, Never> { subject.eraseToAnyPublisher() }
+  var viewAppearancePublisher: AnyPublisher<RouterPageAppearance, Never> { subject.eraseToAnyPublisher() }
 
-  private let subject = CurrentValueSubject<RouterViewItemAppearance, Never>(.viewDidDisappear)
+  private let subject = CurrentValueSubject<RouterPageAppearance, Never>(.viewDidDisappear)
 
   #if canImport(AppKit)
   override func hitTest(_ point: NSPoint) -> NSView? {
@@ -86,7 +86,7 @@ final class RouterContentView: View, RouterAppearanceSource {
       return
     }
 
-    let willEvent: RouterViewItemAppearance = isInWindow ? .viewWillAppear : .viewWillDisappear
+    let willEvent: RouterPageAppearance = isInWindow ? .viewWillAppear : .viewWillDisappear
     subject.send(willEvent)
 
     // a subscriber can move the view to or from a window during the first event, which sends its own events instead

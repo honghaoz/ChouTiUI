@@ -36,7 +36,7 @@ import ComposeUI
 import ChouTiUI
 
 /// A page that presents and dismisses pages with a `PresentingView`.
-final class PresentingDemoPage: BaseView, RouterViewItemType {
+final class PresentingDemoPage: BaseView, RouterPageType {
 
   /// The presenting view that shows the page. Set it on the root page after making the presenting view.
   weak var presentingView: PresentingView?

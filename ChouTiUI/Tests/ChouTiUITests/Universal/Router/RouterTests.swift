@@ -51,7 +51,7 @@ class RouterTests: XCTestCase {
 
     // when: start with a root view
     router.start(rootView: root)
-    host.appear(rootItem: root)
+    host.appear(rootPage: root)
 
     // then: the root view fills the hosting view and appears
     expect(host.hostingView.routerSubviews) == [root]
@@ -72,7 +72,7 @@ class RouterTests: XCTestCase {
 
     // when: start with a navigation page
     router.start(navigationView: page)
-    host.appear(rootItem: page)
+    host.appear(rootPage: page)
 
     // then: a navigation view fills the hosting view and its root page appears
     let navigationView = try router.navigationView.unwrap()
@@ -92,7 +92,7 @@ class RouterTests: XCTestCase {
     let root = TestView()
     let rootRecorder = AppearanceRecorder(root)
     router.start(rootView: root)
-    host.appear(rootItem: root)
+    host.appear(rootPage: root)
     rootRecorder.reset()
 
     // when: present a view
@@ -129,7 +129,7 @@ class RouterTests: XCTestCase {
     let router = Router(mockViewsIn: host.hostingView, appearanceSource: host.appearanceSource)
     let root = TestView()
     router.start(rootView: root)
-    host.appear(rootItem: root)
+    host.appear(rootPage: root)
     let first = TestView()
     let firstRecorder = AppearanceRecorder(first)
     clock.advancePastDebounce()
@@ -177,7 +177,7 @@ class RouterTests: XCTestCase {
     let page = PlainPage()
     let pageRecorder = AppearanceRecorder(page)
     router.start(navigationView: page)
-    host.appear(rootItem: page)
+    host.appear(rootPage: page)
     let navigationView = try router.navigationView.unwrap()
     pageRecorder.reset()
 
@@ -200,7 +200,7 @@ class RouterTests: XCTestCase {
 
     // then: the navigation view is back and its page appears again
     expect(host.hostingView.routerSubviews) == [navigationView]
-    expect(router.navigationView?.view) === navigationView
+    expect(router.navigationView === navigationView) == true
     expect(pageRecorder.events) == [.viewWillAppear, .viewDidAppear]
   }
 
@@ -212,7 +212,7 @@ class RouterTests: XCTestCase {
     let router = Router(mockViewsIn: host.hostingView, appearanceSource: host.appearanceSource)
     let root = TestView()
     router.start(rootView: root)
-    host.appear(rootItem: root)
+    host.appear(rootPage: root)
     let presented = TestView()
     let presentedRecorder = AppearanceRecorder(presented)
     clock.advancePastDebounce()
@@ -235,7 +235,7 @@ class RouterTests: XCTestCase {
     let router = Router(mockViewsIn: host.hostingView, appearanceSource: host.appearanceSource)
     let root = TestView()
     router.start(rootView: root)
-    host.appear(rootItem: root)
+    host.appear(rootPage: root)
     clock.advancePastDebounce()
     router.present(TestView(), animated: false)
 
@@ -260,7 +260,7 @@ class RouterTests: XCTestCase {
     let first = PlainPage()
     let firstRecorder = AppearanceRecorder(first)
     router.start(navigationView: first)
-    host.appear(rootItem: first)
+    host.appear(rootPage: first)
     firstRecorder.reset()
 
     // when: push a page
@@ -296,7 +296,7 @@ class RouterTests: XCTestCase {
     let router = Router(mockViewsIn: host.hostingView, appearanceSource: host.appearanceSource)
     let first = PlainPage()
     router.start(navigationView: first)
-    host.appear(rootItem: first)
+    host.appear(rootPage: first)
     clock.advancePastDebounce()
     router.push(PlainPage(), animated: false)
 
@@ -320,7 +320,7 @@ class RouterTests: XCTestCase {
     let router = Router(mockViewsIn: host.hostingView, appearanceSource: host.appearanceSource)
     let first = PlainPage()
     router.start(navigationView: first)
-    host.appear(rootItem: first)
+    host.appear(rootPage: first)
     clock.advancePastDebounce()
     router.push(PlainPage(), animated: false)
 
@@ -352,7 +352,7 @@ class RouterTests: XCTestCase {
     let page = PlainPage()
     let pageRecorder = AppearanceRecorder(page)
     router.start(navigationView: page)
-    host.appear(rootItem: page)
+    host.appear(rootPage: page)
     pageRecorder.reset()
 
     // when: pop
@@ -383,7 +383,7 @@ class RouterTests: XCTestCase {
     let router = Router(hostingView: host.hostingView, viewFactory: factory, appearanceSource: host.appearanceSource)
     let root = PlainPage()
     router.start(navigationView: root)
-    host.appear(rootItem: root)
+    host.appear(rootPage: root)
     let navigationView = try router.navigationView.unwrap()
     clock.advancePastDebounce()
     router.push(PlainPage(), animated: false)
@@ -425,7 +425,7 @@ class RouterTests: XCTestCase {
     navigationView.onBack?()
 
     // then: the router pops, and ignores a presentation until the pop finishes
-    expect(navigationView.items.map(\.view)) == [root]
+    expect(navigationView.pages.map { $0 as View }) == [root]
     clock.advancePastDebounce()
     expect(router.present(TestView(), animated: false)) == false
     factory.completePendingTransitions()
@@ -448,14 +448,14 @@ class RouterTests: XCTestCase {
     navigationView.onBack?()
 
     // then: going back is ignored
-    expect(navigationView.items.count) == 2
+    expect(navigationView.pages.count) == 2
 
     // when: go back once the debounce interval passed
     clock.advancePastDebounce()
     navigationView.onBack?()
 
     // then: the router pops
-    expect(navigationView.items.count) == 1
+    expect(navigationView.pages.count) == 1
   }
 
   func test_back_whilePresenting() throws {
@@ -476,7 +476,7 @@ class RouterTests: XCTestCase {
     navigationView.onBack?()
 
     // then: it is ignored
-    expect(navigationView.items.count) == 2
+    expect(navigationView.pages.count) == 2
 
     // when: the router presents a child router instead
     clock.advancePastDebounce()
@@ -489,7 +489,7 @@ class RouterTests: XCTestCase {
     navigationView.onBack?()
 
     // then: it is ignored too
-    expect(navigationView.items.count) == 2
+    expect(navigationView.pages.count) == 2
 
     // when: the child router is dismissed
     clock.advancePastDebounce()
@@ -498,7 +498,7 @@ class RouterTests: XCTestCase {
     navigationView.onBack?()
 
     // then: the router pops
-    expect(navigationView.items.count) == 1
+    expect(navigationView.pages.count) == 1
   }
 
   func test_back_afterRouterIsGone() throws {
@@ -515,7 +515,7 @@ class RouterTests: XCTestCase {
     navigationView.onBack?()
 
     // then: nothing happens
-    expect(navigationView.items.count) == 1
+    expect(navigationView.pages.count) == 1
   }
 
   // MARK: - Child Router
@@ -529,7 +529,7 @@ class RouterTests: XCTestCase {
     let root = TestView()
     let rootRecorder = AppearanceRecorder(root)
     router.start(rootView: root)
-    host.appear(rootItem: root)
+    host.appear(rootPage: root)
     rootRecorder.reset()
 
     let childRouter = Router(parentRouter: router)
@@ -568,7 +568,7 @@ class RouterTests: XCTestCase {
     let router = Router(mockViewsIn: host.hostingView, appearanceSource: host.appearanceSource)
     let root = TestView()
     router.start(rootView: root)
-    host.appear(rootItem: root)
+    host.appear(rootPage: root)
     let childRouter = Router(parentRouter: router)
     let childRoot = TestView()
     let childRootRecorder = AppearanceRecorder(childRoot)
@@ -653,9 +653,9 @@ class RouterTests: XCTestCase {
     // then: the factory makes the navigation view
     let navigationView = try factory.navigationViews.first.unwrap()
     expect(factory.navigationViews.count) == 1
-    expect(navigationView.items.map(\.view)) == [page]
+    expect(navigationView.pages.map { $0 as View }) == [page]
     expect(host.hostingView.routerSubviews) == [navigationView]
-    expect(router.navigationView?.view) === navigationView
+    expect(router.navigationView) === navigationView
 
     // when: push a page
     let pushed = PlainPage()
@@ -663,7 +663,7 @@ class RouterTests: XCTestCase {
     router.push(pushed, animated: false)
 
     // then: the navigation view pushes it
-    expect(navigationView.items.map(\.view)) == [page, pushed]
+    expect(navigationView.pages.map { $0 as View }) == [page, pushed]
 
     // when: present a view
     let presented = TestView()
@@ -672,8 +672,8 @@ class RouterTests: XCTestCase {
 
     // then: the factory makes a presenting view that wraps the navigation view
     let presentingView = try factory.presentingViews.first.unwrap()
-    expect(presentingView.rootItem.view) === navigationView
-    expect(presentingView.presentedItems.map(\.view)) == [presented]
+    expect(presentingView.rootPage) === navigationView
+    expect(presentingView.presentedPages.map { $0 as View }) == [presented]
     expect(host.hostingView.routerSubviews) == [presentingView]
 
     // when: dismiss
@@ -681,7 +681,7 @@ class RouterTests: XCTestCase {
     router.dismiss(animated: false)
 
     // then: the navigation view is back
-    expect(presentingView.presentedItems.isEmpty) == true
+    expect(presentingView.presentedPages.isEmpty) == true
     expect(host.hostingView.routerSubviews) == [navigationView]
   }
 
@@ -704,7 +704,7 @@ class RouterTests: XCTestCase {
     expect(factory.navigationViews.count) == 1
     let presentingView = try factory.presentingViews.first.unwrap()
     let childNavigationView = try factory.navigationViews.first.unwrap()
-    let presentedView = try presentingView.presentedItems.first.unwrap().view
+    let presentedView = try presentingView.presentedPages.first.unwrap()
     expect(presentedView.routerSubviews) == [childNavigationView]
   }
 
@@ -725,8 +725,8 @@ class RouterTests: XCTestCase {
 
     // then: the factory makes a presenting view that wraps the root view
     let presentingView = try factory.presentingViews.first.unwrap()
-    expect(presentingView.rootItem.view) === root
-    expect(presentingView.presentedItems.map(\.view)) == [presented]
+    expect(presentingView.rootPage) === root
+    expect(presentingView.presentedPages.map { $0 as View }) == [presented]
     expect(host.hostingView.routerSubviews) == [presentingView]
 
     // when: dismiss
@@ -784,7 +784,7 @@ class RouterTests: XCTestCase {
     router.present(TestView(), animated: false)
 
     // then: it is ignored
-    expect(presentingView.presentedItems.map(\.view)) == [first]
+    expect(presentingView.presentedPages.map { $0 as View }) == [first]
 
     // when: the presentation finishes, then present another view
     factory.completePendingTransitions()
@@ -793,7 +793,7 @@ class RouterTests: XCTestCase {
     router.present(second, animated: false)
 
     // then: the view is presented
-    expect(presentingView.presentedItems.map(\.view)) == [first, second]
+    expect(presentingView.presentedPages.map { $0 as View }) == [first, second]
   }
 
   func test_push_whilePushing() throws {
@@ -817,7 +817,7 @@ class RouterTests: XCTestCase {
     router.push(second, animated: false)
 
     // then: the navigation view pushes it, since a navigation view handles overlapping pushes
-    expect(navigationView.items.map(\.view)) == [root, first, second]
+    expect(navigationView.pages.map { $0 as View }) == [root, first, second]
 
     // when: present a view before the pushes finish
     let presented = TestView()
@@ -837,7 +837,7 @@ class RouterTests: XCTestCase {
     navigationView.completeFirstPendingTransition()
     clock.advancePastDebounce()
     router.present(presented, animated: false)
-    expect(factory.presentingViews.first?.presentedItems.map(\.view)) == [presented]
+    expect(factory.presentingViews.first?.presentedPages.map { $0 as View }) == [presented]
   }
 
   func test_viewFactory_presentingViewNestsRootView() throws {
@@ -963,7 +963,7 @@ class RouterTests: XCTestCase {
 
   func test_appearanceSource_notVisible() {
     // given: sources whose views are disappearing and disappeared
-    for appearance in [RouterViewItemAppearance.viewWillDisappear, .viewDidDisappear] {
+    for appearance in [RouterPageAppearance.viewWillDisappear, .viewDidDisappear] {
       let source = MockAppearanceSource(appearance)
 
       // when: make a router with it and start it
@@ -1068,7 +1068,7 @@ class RouterTests: XCTestCase {
     router.start(rootView: root)
 
     // then: the view is presented and the root view is covered, without an assertion
-    expect(factory.presentingViews.first?.presentedItems.first?.view) === presented
+    expect(factory.presentingViews.first?.presentedPages.first) === presented
     expect(assertionMessages) == []
     expect(rootRecorder.events) == [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
     expect(presentedRecorder.events) == [.viewWillAppear, .viewDidAppear]
@@ -2150,7 +2150,7 @@ class RouterTests: XCTestCase {
     defer { clock.reset() }
     let factory = MockRouterViewFactory()
     let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
-    let root = factory.makePresentingView(rootItem: TestView())
+    let root = factory.makePresentingView(rootPage: TestView())
     router.start(rootView: root)
     expect(root.viewAppearance.value) == .viewDidAppear
     clock.advancePastDebounce()
@@ -2204,7 +2204,7 @@ class RouterTests: XCTestCase {
       expect(router.dismiss(animated: true)) == true
 
       // then: the same presenting view dismisses it
-      expect(presentingView.presentedItems.isEmpty) == true
+      expect(presentingView.presentedPages.isEmpty) == true
       expect(hostingView.routerSubviews) == [presentingView]
       expect(router.presentationView) === rootView
 
@@ -2256,7 +2256,7 @@ class RouterTests: XCTestCase {
       expect(router.present(second, animated: true)) == true
 
       // then: the same presenting view presents it
-      expect(presentingView.presentedItems.map(\.view)) == [second]
+      expect(presentingView.presentedPages.map { $0 as View }) == [second]
       expect(factory.presentingViews.count) == 1
 
       // when: both transitions finish
@@ -2366,7 +2366,7 @@ class RouterTests: XCTestCase {
 
     // then: the first view stays
     expect(hostingView.routerSubviews) == [presentingView]
-    expect(presentingView.presentedItems.map(\.view)) == [first]
+    expect(presentingView.presentedPages.map { $0 as View }) == [first]
     expect(first.viewAppearance.value) == .viewDidAppear
 
     // when: dismiss the first view
@@ -2643,7 +2643,7 @@ class RouterTests: XCTestCase {
     expect(router.pop(animated: true, completion: { completedCount += 1 })) == true
 
     // then: the navigation view has the first page
-    expect(navigationView.items.map(\.view)) == [root, first]
+    expect(navigationView.pages.map { $0 as View }) == [root, first]
 
     // when: all transitions finish
     factory.completePendingTransitions()
@@ -2851,7 +2851,7 @@ class RouterTests: XCTestCase {
     let router = Router(mockViewsIn: host.hostingView, appearanceSource: host.appearanceSource)
     let root = TestView()
     router.start(rootView: root)
-    host.appear(rootItem: root)
+    host.appear(rootPage: root)
 
     var assertionMessage: String?
     Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
@@ -3019,7 +3019,7 @@ class RouterTests: XCTestCase {
     let router = Router(mockViewsIn: host.hostingView, appearanceSource: host.appearanceSource)
     let root = TestView()
     router.start(rootView: root)
-    host.appear(rootItem: root)
+    host.appear(rootPage: root)
 
     var assertionMessage: String?
     Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
@@ -3042,24 +3042,24 @@ private final class EarlyReleaseFactory: RouterViewFactory {
 
   private(set) var presentingView: EarlyReleasePresentingView?
 
-  func makePresentingView(rootItem: RouterViewItemType) -> PresentingViewType {
-    let view = EarlyReleasePresentingView(rootItem: rootItem)
+  func makePresentingView(rootPage: RouterPageType) -> PresentingViewType {
+    let view = EarlyReleasePresentingView(rootPage: rootPage)
     presentingView = view
     return view
   }
 
-  func makeNavigationView(rootItem: NavigationViewItemType) -> NavigationViewType {
-    MockRouterViewFactory().makeNavigationView(rootItem: rootItem)
+  func makeNavigationView(rootPage: NavigationPageType) -> NavigationViewType {
+    MockRouterViewFactory().makeNavigationView(rootPage: rootPage)
   }
 }
 
 private final class EarlyReleasePresentingView: BaseView, PresentingViewType {
 
-  private let rootItem: RouterViewItemType
+  private let rootPage: RouterPageType
   private var pendingCompletion: BlockVoid?
 
-  init(rootItem: RouterViewItemType) {
-    self.rootItem = rootItem
+  init(rootPage: RouterPageType) {
+    self.rootPage = rootPage
     super.init(frame: .zero)
   }
 
@@ -3068,14 +3068,14 @@ private final class EarlyReleasePresentingView: BaseView, PresentingViewType {
     fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
   }
 
-  func present(_ item: RouterViewItemType, animated: Bool, completion: BlockVoid?) {
-    rootItem.updateViewAppearance(to: .viewDidDisappear)
-    item.updateViewAppearance(to: .viewDidAppear)
+  func present(_ page: RouterPageType, animated: Bool, completion: BlockVoid?) {
+    rootPage.updateViewAppearance(to: .viewDidDisappear)
+    page.updateViewAppearance(to: .viewDidAppear)
     completion?()
   }
 
   func dismiss(animated: Bool, completion: BlockVoid?) {
-    rootItem.updateViewAppearance(to: .viewDidAppear)
+    rootPage.updateViewAppearance(to: .viewDidAppear)
     pendingCompletion = completion
   }
 

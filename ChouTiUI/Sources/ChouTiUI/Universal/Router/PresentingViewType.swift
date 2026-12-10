@@ -34,34 +34,34 @@ import ChouTi
 
 /// A view type that can be used as a presenting view.
 ///
-/// It must pass the appearance events it gets to its top item. A presented child router gets its parent router's events
-/// only this way, since the top item is the child router's hosting view. A
-/// `RouterViewItemAppearanceCoordinator` does this.
+/// It must pass the appearance events it gets to its top page. A presented child router gets its parent router's events
+/// only this way, since the top page is the child router's hosting view. A
+/// `RouterPageAppearanceCoordinator` does this.
 @MainActor
-public protocol PresentingViewType: View, RouterViewItemType {
+public protocol PresentingViewType: RouterPageType {
 
-  /// Presents an item over the current top item, and sends both items their appearance events.
+  /// Presents a page over the current top page, and sends both pages their appearance events.
   ///
-  /// It can be called during a dismissal, also with the item that is being dismissed, and from an item's appearance event.
-  /// The root item's view must stay inside the presenting view, or have no superview.
+  /// It can be called during a dismissal, also with the page that is being dismissed, and from a page's appearance event.
+  /// The root page must stay inside the presenting view, or have no superview.
   ///
   /// - Parameters:
-  ///   - item: The item to present.
+  ///   - page: The page to present.
   ///   - animated: Whether to animate the presentation.
-  ///   - completion: The block to call once the presentation finishes, after the items got their events. It must always be
+  ///   - completion: The block to call once the presentation finishes, after the pages got their events. It must always be
   ///     called exactly once, on the main thread.
-  func present(_ item: RouterViewItemType, animated: Bool, completion: BlockVoid?)
+  func present(_ page: RouterPageType, animated: Bool, completion: BlockVoid?)
 
-  /// Dismisses the top presented item, removes its view, and sends it and the new top item their appearance events.
+  /// Dismisses the top presented page, removes it, and sends it and the new top page their appearance events.
   ///
-  /// It can be called during a presentation, and from an item's appearance event. The presentation of an item completes
-  /// before its dismissal does, unless both begin in the same instant, or an event of that presentation dismisses the item
+  /// It can be called during a presentation, and from a page's appearance event. The presentation of a page completes
+  /// before its dismissal does, unless both begin in the same instant, or an event of that presentation dismisses the page
   /// without animation. A router's calls are never in the same instant, and a call without animation from an event in the
   /// same instant isn't supported.
   ///
   /// - Parameters:
   ///   - animated: Whether to animate the dismissal.
-  ///   - completion: The block to call once the dismissal finishes, after the items got their events, or right away if
+  ///   - completion: The block to call once the dismissal finishes, after the pages got their events, or right away if
   ///     nothing is presented. It must always be called exactly once, on the main thread.
   func dismiss(animated: Bool, completion: BlockVoid?)
 }

@@ -48,7 +48,7 @@ class PresentingViewWindow: NSWindow {
     center()
 
     let rootPage = PresentingDemoPage(title: "Root", color: .systemTeal)
-    let presentingView = PresentingView(rootItem: rootPage)
+    let presentingView = PresentingView(rootPage: rootPage)
     rootPage.presentingView = presentingView
     contentView = presentingView
   }

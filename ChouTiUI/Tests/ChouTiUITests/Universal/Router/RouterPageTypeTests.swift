@@ -1,5 +1,5 @@
 //
-//  RouterViewItemTypeTests.swift
+//  RouterPageTypeTests.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/2/26.
@@ -36,11 +36,11 @@ import XCTest
 @testable import ChouTiUI
 
 @MainActor
-class RouterViewItemTypeTests: XCTestCase {
+class RouterPageTypeTests: XCTestCase {
 
   func test_viewAppearance() {
     // given: all appearances
-    let all: [RouterViewItemAppearance] = [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
+    let all: [RouterPageAppearance] = [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
 
     // then: each one tells what it is
     expect(all.map(\.isAppearing)) == [true, false, false, false]
@@ -52,8 +52,8 @@ class RouterViewItemTypeTests: XCTestCase {
   }
 
   func test_updateViewAppearance() {
-    // given: every current state, and the events that the item gets for each event that is sent to it
-    let expectedEvents: [RouterViewItemAppearance: [RouterViewItemAppearance: [RouterViewItemAppearance]]] = [
+    // given: every current state, and the events that the page gets for each event that is sent to it
+    let expectedEvents: [RouterPageAppearance: [RouterPageAppearance: [RouterPageAppearance]]] = [
       .viewWillAppear: [
         .viewWillAppear: [],
         .viewDidAppear: [.viewDidAppear],
@@ -82,35 +82,35 @@ class RouterViewItemTypeTests: XCTestCase {
 
     for (current, expectedEvents) in expectedEvents {
       for (event, expectedEvents) in expectedEvents {
-        let item = TestView()
+        let page = TestView()
         if current == .viewWillDisappear {
-          item.updateViewAppearance(to: .viewDidAppear)
+          page.updateViewAppearance(to: .viewDidAppear)
         }
-        item.updateViewAppearance(to: current)
-        expect(item.viewAppearance.value) == current
-        let recorder = AppearanceRecorder(item)
+        page.updateViewAppearance(to: current)
+        expect(page.viewAppearance.value) == current
+        let recorder = AppearanceRecorder(page)
 
         // when: send an event
-        item.updateViewAppearance(to: event)
+        page.updateViewAppearance(to: event)
 
-        // then: the item gets no repeated event, and no "did" event without its "will" event
+        // then: the page gets no repeated event, and no "did" event without its "will" event
         expect(recorder.events) == expectedEvents
       }
     }
   }
 
   func test_updateViewAppearance_fromObserverOfViewWillAppear() {
-    // given: an item whose observer makes it disappear when it is about to appear
-    let item = TestView()
-    let observation = item.viewAppearance.observe { [unowned item] in // swiftlint:disable:this unowned_variable_capture
+    // given: a page whose observer makes it disappear when it is about to appear
+    let page = TestView()
+    let observation = page.viewAppearance.observe { [unowned page] in // swiftlint:disable:this unowned_variable_capture
       if $0 == .viewWillAppear {
-        item.updateViewAppearance(to: .viewDidDisappear)
+        page.updateViewAppearance(to: .viewDidDisappear)
       }
     }
-    let recorder = AppearanceRecorder(item)
+    let recorder = AppearanceRecorder(page)
 
-    // when: the item appears
-    item.updateViewAppearance(to: .viewDidAppear)
+    // when: the page appears
+    page.updateViewAppearance(to: .viewDidAppear)
 
     // then: it doesn't finish appearing
     expect(recorder.events) == [.viewWillAppear, .viewWillDisappear, .viewDidDisappear]
@@ -118,14 +118,14 @@ class RouterViewItemTypeTests: XCTestCase {
   }
 
   func test_updateViewAppearance_loop() {
-    // given: an item whose observers keep showing and hiding it
-    let item = TestView()
-    let observation = item.viewAppearance.observe { [unowned item] in // swiftlint:disable:this unowned_variable_capture
+    // given: a page whose observers keep showing and hiding it
+    let page = TestView()
+    let observation = page.viewAppearance.observe { [unowned page] in // swiftlint:disable:this unowned_variable_capture
       switch $0 {
       case .viewDidAppear:
-        item.updateViewAppearance(to: .viewDidDisappear)
+        page.updateViewAppearance(to: .viewDidDisappear)
       case .viewDidDisappear:
-        item.updateViewAppearance(to: .viewDidAppear)
+        page.updateViewAppearance(to: .viewDidAppear)
       case .viewWillAppear,
            .viewWillDisappear:
         break
@@ -137,26 +137,26 @@ class RouterViewItemTypeTests: XCTestCase {
     }
     defer { Assert.resetTestAssertionFailureHandler() }
 
-    // when: the item appears
-    item.updateViewAppearance(to: .viewDidAppear)
+    // when: the page appears
+    page.updateViewAppearance(to: .viewDidAppear)
 
     // then: it asserts and stops
-    expect(assertionMessages) == ["an item's observers keep changing its appearance"]
+    expect(assertionMessages) == ["a page's observers keep changing its appearance"]
     _ = observation
   }
 
   func test_updateViewAppearance_fromObserver() {
-    // given: an item whose first observer makes it disappear as soon as it appears
-    let item = TestView()
-    let observation = item.viewAppearance.observe { [unowned item] in // swiftlint:disable:this unowned_variable_capture
+    // given: a page whose first observer makes it disappear as soon as it appears
+    let page = TestView()
+    let observation = page.viewAppearance.observe { [unowned page] in // swiftlint:disable:this unowned_variable_capture
       if $0 == .viewDidAppear {
-        item.updateViewAppearance(to: .viewDidDisappear)
+        page.updateViewAppearance(to: .viewDidDisappear)
       }
     }
-    let recorder = AppearanceRecorder(item)
+    let recorder = AppearanceRecorder(page)
 
-    // when: the item appears
-    item.updateViewAppearance(to: .viewDidAppear)
+    // when: the page appears
+    page.updateViewAppearance(to: .viewDidAppear)
 
     // then: every observer gets all events, in order
     expect(recorder.events) == [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]

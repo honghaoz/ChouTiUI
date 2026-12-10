@@ -39,7 +39,7 @@ class PresentingViewController: UIViewController {
     super.viewDidLoad()
 
     let rootPage = PresentingDemoPage(title: "Root", color: .systemTeal)
-    let presentingView = PresentingView(rootItem: rootPage, cornerRadius: 12)
+    let presentingView = PresentingView(rootPage: rootPage, cornerRadius: 12)
     rootPage.presentingView = presentingView
     view.addSubview(presentingView)
     presentingView.makeFullSizeInSuperView()
