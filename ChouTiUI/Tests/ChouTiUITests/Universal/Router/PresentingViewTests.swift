@@ -772,7 +772,7 @@ class PresentingViewTests: XCTestCase {
     // then: the presenting view shows it
     expect(pageRecorder.events).toEventually(beEqual(to: [.viewWillAppear, .viewDidAppear]))
     expect(rootRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
-    expect(hostingView.subviews.first is PresentingView) == true
+    expect(hostingView.routerSubviews.first is PresentingView) == true
     expect(root.superview) == nil
 
     // when: dismiss it with animation
@@ -781,7 +781,7 @@ class PresentingViewTests: XCTestCase {
 
     // then: the root view is back in the hosting view
     expect(rootRecorder.events).toEventually(beEqual(to: [.viewWillDisappear, .viewDidDisappear, .viewWillAppear, .viewDidAppear]))
-    expect(hostingView.subviews).toEventually(beEqual(to: [root]))
+    expect(hostingView.routerSubviews).toEventually(beEqual(to: [root]))
     expect(root.frame) == hostingView.bounds
     expect(pageRecorder.events) == [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
   }
@@ -807,7 +807,7 @@ class PresentingViewTests: XCTestCase {
     expect(router.dismiss(animated: true)) == true
 
     // then: the root view is back in the hosting view, and the page never appeared
-    expect(hostingView.subviews).toEventually(beEqual(to: [root]))
+    expect(hostingView.routerSubviews).toEventually(beEqual(to: [root]))
     expect(root.frame) == hostingView.bounds
     expect(page.superview) == nil
     expect(pageRecorder.events) == [.viewWillAppear, .viewWillDisappear, .viewDidDisappear]
@@ -826,7 +826,7 @@ class PresentingViewTests: XCTestCase {
     router.start(rootView: root)
     clock.advancePastDebounce()
     router.present(TestView(), animated: false)
-    let presentingView = hostingView.subviews.first
+    let presentingView = hostingView.routerSubviews.first
     clock.advancePastDebounce()
     router.dismiss(animated: true)
 
@@ -838,7 +838,7 @@ class PresentingViewTests: XCTestCase {
 
     // then: the same presenting view shows it
     expect(pageRecorder.events).toEventually(beEqual(to: [.viewWillAppear, .viewDidAppear]))
-    expect(hostingView.subviews) == [presentingView].compactMap { $0 }
+    expect(hostingView.routerSubviews) == [presentingView].compactMap { $0 }
     expect(page.isDescendant(of: hostingView)) == true
     expect(root.superview) == nil
 
@@ -847,7 +847,7 @@ class PresentingViewTests: XCTestCase {
     router.dismiss(animated: false)
 
     // then: the root view is back in the hosting view
-    expect(hostingView.subviews) == [root]
+    expect(hostingView.routerSubviews) == [root]
     expect(root.viewAppearance.value) == .viewDidAppear
   }
 
@@ -884,7 +884,7 @@ class PresentingViewTests: XCTestCase {
       }
 
       // then: the root view is back in the hosting view, and the child router's root view got all events
-      expect(hostingView.subviews).toEventually(beEqual(to: [root]), timeout: 3)
+      expect(hostingView.routerSubviews).toEventually(beEqual(to: [root]), timeout: 3)
       expect(childRecorder.events) == [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
       expect(root.viewAppearance.value) == .viewDidAppear
     }

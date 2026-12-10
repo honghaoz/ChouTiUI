@@ -217,6 +217,14 @@ final class RouterTestWindow {
 
 // MARK: - Mock Container Views
 
+extension View {
+
+  /// The views that a router shows in this hosting view, which are in the router's content view.
+  var routerSubviews: [View] {
+    subviews.compactMap { $0 as? RouterContentView }.first?.subviews ?? []
+  }
+}
+
 extension Router {
 
   /// Makes a root router that uses mock container views.
