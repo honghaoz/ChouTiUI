@@ -330,13 +330,19 @@ final class NavigationBarItemsView: BaseView {
   /// - Parameter isLeaving: Whether they go away.
   private func setLeaving(_ isLeaving: Bool) {
     self.isLeaving = isLeaving
-    #if canImport(AppKit)
-    ignoreHitTest = isLeaving
-    #endif
     #if canImport(UIKit)
     isUserInteractionEnabled = !isLeaving
     #endif
   }
+
+  #if canImport(AppKit)
+  /// Takes no clicks while the title and the buttons go away, so a click goes to the buttons that come in under them.
+  ///
+  /// `ignoreHitTest` isn't enough, as it still lets the buttons take clicks.
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    isLeaving ? nil : super.hitTest(point)
+  }
+  #endif
 
   private var titleBesideBackX: CGFloat { Constants.edgeInset + Constants.titlePadding }
 
