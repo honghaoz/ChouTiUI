@@ -65,8 +65,8 @@ public final class NavigationView: BaseView, NavigationViewType {
   ///
   /// - Parameters:
   ///   - rootItem: The first page, which can't be popped.
-  ///   - bar: The navigation bar to show over the top of the pages. It shows the content of the pages that are
-  ///     `NavigationBarItemType`, and its back button calls `onBack`.
+  ///   - bar: The navigation bar to show over the top of the pages. It shows the top page's `navigationBarContent`,
+  ///     and its back button calls `onBack`.
   public init(rootItem: NavigationViewItemType, bar: NavigationBar? = nil) {
     self.bar = bar
 
@@ -216,9 +216,9 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// The bar content of a page.
   ///
   /// - Parameter page: The page.
-  /// - Returns: The bar content, or `nil` if the page has none.
+  /// - Returns: The bar content, or `nil` if the page isn't a navigation page.
   private func barContent(of page: ContainerPage) -> Binding<NavigationBarContent>? {
-    (page.item as? NavigationBarItemType)?.navigationBarContent
+    (page.item as? NavigationViewItemType)?.navigationBarContent
   }
 
   // MARK: - Hierarchy

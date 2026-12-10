@@ -737,7 +737,7 @@ private final class BarRouterFixture {
   }
 }
 
-private final class BarPage: BaseView, NavigationBarItemType {
+private final class BarPage: BaseView, NavigationViewItemType {
 
   init(title: String) {
     super.init(frame: .zero)
