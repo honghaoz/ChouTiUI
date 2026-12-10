@@ -40,6 +40,8 @@ import ChouTi
 
 /// The view that a router puts in its hosting view, which holds the router's root view.
 ///
+/// It takes no clicks or touches of its own, so the views behind it get the ones that the root view lets through.
+///
 /// It's also the router's appearance source when there's no other: it appears when it enters a window, and disappears
 /// when it leaves one. Hiding or closing the window doesn't change it, since the view stays in the window.
 ///
@@ -54,6 +56,11 @@ final class RouterContentView: View, RouterAppearanceSource {
   private let subject = CurrentValueSubject<RouterViewItemAppearance, Never>(.viewDidDisappear)
 
   #if canImport(AppKit)
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    let hitView = super.hitTest(point)
+    return hitView === self ? nil : hitView
+  }
+
   override func viewDidMoveToWindow() {
     super.viewDidMoveToWindow()
     updateAppearance()
@@ -61,6 +68,11 @@ final class RouterContentView: View, RouterAppearanceSource {
   #endif
 
   #if canImport(UIKit)
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    let hitView = super.hitTest(point, with: event)
+    return hitView === self ? nil : hitView
+  }
+
   override func didMoveToWindow() {
     super.didMoveToWindow()
     updateAppearance()
@@ -74,12 +86,13 @@ final class RouterContentView: View, RouterAppearanceSource {
       return
     }
 
-    if isInWindow {
-      subject.send(.viewWillAppear)
-      subject.send(.viewDidAppear)
-    } else {
-      subject.send(.viewWillDisappear)
-      subject.send(.viewDidDisappear)
+    let willEvent: RouterViewItemAppearance = isInWindow ? .viewWillAppear : .viewWillDisappear
+    subject.send(willEvent)
+
+    // a subscriber can move the view to or from a window during the first event, which sends its own events instead
+    guard subject.value == willEvent else {
+      return
     }
+    subject.send(isInWindow ? .viewDidAppear : .viewDidDisappear)
   }
 }

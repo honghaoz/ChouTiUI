@@ -129,6 +129,66 @@ class RouterContentViewTests: XCTestCase {
     expect(windowsOnEvents) == [true, true, false, false]
   }
 
+  func test_movesDuringFirstEvent() {
+    // given: a content view in a container in a window, whose subscriber takes it out of the window on its first
+    // appearing event
+    let container = View()
+    let window = RouterTestWindow(view: container)
+    defer { window.close() }
+    let contentView = RouterContentView()
+
+    var events: [RouterViewItemAppearance] = []
+    var isRemoved = false
+    let cancellable = contentView.viewAppearancePublisher.sink { appearance in
+      events.append(appearance)
+      if appearance == .viewWillAppear, !isRemoved {
+        isRemoved = true
+        contentView.removeFromSuperview()
+      }
+    }
+    defer { cancellable.cancel() }
+
+    // when: it enters the window
+    container.addSubview(contentView)
+
+    // then: it ends disappeared, as it's out of the window
+    expect(events) == [.viewDidDisappear, .viewWillAppear, .viewWillDisappear, .viewDidDisappear]
+
+    // when: it enters the window again
+    container.addSubview(contentView)
+
+    // then: it appears
+    expect(events.suffix(2)) == [.viewWillAppear, .viewDidAppear]
+  }
+
+  func test_hitTest() {
+    // given: a content view with a subview
+    let container = View(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    let contentView = RouterContentView(frame: container.bounds)
+    container.addSubview(contentView)
+    let subview = View(frame: CGRect(x: 10, y: 10, width: 20, height: 20))
+    contentView.addSubview(subview)
+
+    // then: a point on the subview hits the subview, and a point on the content view alone hits nothing
+    expect(hitView(contentView, at: CGPoint(x: 15, y: 15))) === subview
+    expect(hitView(contentView, at: CGPoint(x: 60, y: 60))) == nil
+  }
+
+  /// The view that a hit test on a view finds.
+  ///
+  /// - Parameters:
+  ///   - view: The view, at the origin of its superview.
+  ///   - point: The point, in the view's coordinates.
+  /// - Returns: The view that the hit test finds.
+  private func hitView(_ view: View, at point: CGPoint) -> View? {
+    #if canImport(AppKit)
+    return view.hitTest(point)
+    #endif
+    #if canImport(UIKit)
+    return view.hitTest(point, with: nil)
+    #endif
+  }
+
   /// The events a content view sends: its current state, then the changes while the block runs.
   ///
   /// - Parameters:

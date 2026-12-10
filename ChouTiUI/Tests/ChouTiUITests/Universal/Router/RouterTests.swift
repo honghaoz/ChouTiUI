@@ -1510,6 +1510,25 @@ class RouterTests: XCTestCase {
     expect(root.viewAppearance.value) == .viewDidAppear
   }
 
+  func test_start_contentViewRemoved() {
+    // given: a router whose content view the app took out of the hosting view
+    let hostingView = BaseView()
+    let router = Router(mockViewsIn: hostingView)
+    hostingView.subviews.forEach { $0.removeFromSuperview() }
+
+    var assertionMessage: String?
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessage = message
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: start the router
+    router.start(rootView: TestView())
+
+    // then: it asserts, as the router's content view is the router's
+    expect(assertionMessage) == "the router's content view should stay in the hosting view"
+  }
+
   #if canImport(UIKit)
   func test_window_viewControllerNotASource() {
     // given: a hosting view in a window, whose view controller is not an appearance source

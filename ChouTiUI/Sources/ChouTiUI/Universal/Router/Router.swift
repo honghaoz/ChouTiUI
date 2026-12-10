@@ -192,7 +192,8 @@ open class Router {
   /// Initialize a root router.
   ///
   /// - Parameters:
-  ///   - hostingView: The hosting or container view the router manages. Strongly retained by the router.
+  ///   - hostingView: The hosting or container view the router manages. Strongly retained by the router. The router
+  ///     adds its own view to it and leaves it there, so use a hosting view for one router only.
   ///   - viewFactory: The factory that makes the presenting and navigation views. Child routers use it too. The default
   ///     one makes a `PresentingView`, and a `NavigationView` with a `NavigationBar`.
   ///   - appearanceSource: The source of the hosting view's appearance events. When it's `nil`, the router uses the
@@ -842,6 +843,7 @@ open class Router {
   /// - Parameter view: The view.
   private func setupRootView(_ view: View) {
     assertOnMainThread()
+    ChouTi.assert(contentView.superview === hostingView, "the router's content view should stay in the hosting view")
     ChouTi.assert(contentView.subviews.isEmpty, "contentView should have no subviews")
 
     contentView.addSubview(view)
