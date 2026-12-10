@@ -696,7 +696,7 @@ class NavigationViewTests: XCTestCase {
 
     // then: the navigation view is back in the hosting view, and shows the root page
     expect(isPopped).toEventually(beEqual(to: true))
-    expect(hostingView.subviews).toEventually(beEqual(to: [navigationView]))
+    expect(hostingView.routerSubviews).toEventually(beEqual(to: [navigationView]))
     expect(root.viewAppearance.value).toEventually(beEqual(to: .viewDidAppear))
     expect(page.viewAppearance.value) == .viewDidDisappear
     expect(root.isDescendant(of: navigationView)) == true

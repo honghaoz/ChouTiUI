@@ -149,6 +149,9 @@ open class Router {
   /// - on iOS, the hosting view should be the view of the root controller
   private let hostingView: View
 
+  /// The view that the router puts in the hosting view, which holds the root view.
+  private let contentView: RouterContentView
+
   /// The hosting view of a child router, which its parent router presents. It is `nil` for a root router.
   private var childHostingView: RouterHostingView? { hostingView as? RouterHostingView }
 
@@ -193,19 +196,30 @@ open class Router {
   ///   - viewFactory: The factory that makes the presenting and navigation views. Child routers use it too. The default
   ///     one makes a `PresentingView`, and a `NavigationView` with a `NavigationBar`.
   ///   - appearanceSource: The source of the hosting view's appearance events. When it's `nil`, the router uses the
-  ///     hosting view's view controller on iOS if it conforms to `RouterAppearanceSource`. Otherwise, the hosting view
-  ///     appears when it enters a window and disappears when it leaves one. The router keeps only the source's publisher,
-  ///     not the source, so keep the source alive as long as the router.
+  ///     hosting view's view controller on iOS if it conforms to `RouterAppearanceSource`. Otherwise, the pages appear
+  ///     when the hosting view enters a window and disappear when it leaves one. The router keeps only the source's
+  ///     publisher, not the source, so keep the source alive as long as the router.
   public init(hostingView: View,
               viewFactory: RouterViewFactory = DefaultRouterViewFactory(),
               appearanceSource: RouterAppearanceSource? = nil)
   {
+    #if canImport(UIKit)
+    ChouTi.assert(hostingView.subviews.isEmpty, "hostingView should have no subviews")
+    #endif
+
     self.routerState = .uninitialized
     self.hostingView = hostingView
     self.viewFactory = viewFactory
-    self.viewAppearanceProvider = Self.makeViewAppearanceProvider(hostingView: hostingView, appearanceSource: appearanceSource)
     self.parentRouter = nil
+    let contentView = RouterContentView()
+    self.contentView = contentView
+    self.viewAppearanceProvider = Self.makeViewAppearanceProvider(
+      hostingView: hostingView,
+      contentView: contentView,
+      appearanceSource: appearanceSource
+    )
 
+    setupContentView()
     setupAppearanceObservation()
   }
 
@@ -218,10 +232,12 @@ open class Router {
     // child router has a separated hosting view.
     let childHostingView = RouterHostingView()
     self.hostingView = childHostingView
+    self.contentView = RouterContentView()
     self.viewAppearanceProvider = RouterViewItemAppearanceProvider(item: childHostingView)
     self.viewFactory = parentRouter.viewFactory
     self.parentRouter = parentRouter
 
+    setupContentView()
     setupAppearanceObservation()
   }
 
@@ -229,9 +245,11 @@ open class Router {
   ///
   /// - Parameters:
   ///   - hostingView: The router's hosting view.
+  ///   - contentView: The router's content view, which is the source when there's no other.
   ///   - appearanceSource: The appearance source, or `nil` to find one for the hosting view.
   /// - Returns: The provider.
   private static func makeViewAppearanceProvider(hostingView: View,
+                                                 contentView: RouterContentView,
                                                  appearanceSource: RouterAppearanceSource?) -> RouterViewItemAppearanceProvider
   {
     if let appearanceSource {
@@ -243,7 +261,7 @@ open class Router {
       return RouterViewItemAppearanceProvider(source: viewController)
     }
     #endif
-    return RouterViewItemAppearanceProvider(hostingView: hostingView)
+    return RouterViewItemAppearanceProvider(source: contentView)
   }
 
   #if canImport(UIKit)
@@ -781,7 +799,7 @@ open class Router {
   private func wrapRootViewInPresentingView(_ rootItem: RouterViewItemType) -> PresentingViewType {
     assertOnMainThread()
     let rootView = rootItem.view
-    ChouTi.assert(rootView.superview === hostingView)
+    ChouTi.assert(rootView.superview === contentView)
     rootView.removeFromSuperview()
 
     let presentingView = viewFactory.makePresentingView(rootItem: rootItem)
@@ -805,7 +823,7 @@ open class Router {
   private func unwrapRootView(_ rootView: View, from presentingView: PresentingViewType) {
     assertOnMainThread()
     wrappingPresentingView = nil
-    ChouTi.assert(presentingView.superview === hostingView)
+    ChouTi.assert(presentingView.superview === contentView)
     presentingView.removeFromSuperview()
 
     ChouTi.assert(rootView.superview == nil || rootView.isDescendant(of: presentingView))
@@ -813,26 +831,20 @@ open class Router {
     setupRootView(rootView)
   }
 
-  /// Make `view` as a rootView of `hostingView`.
+  /// Puts the content view in the hosting view.
+  private func setupContentView() {
+    hostingView.addSubview(contentView)
+    contentView.makeFullSizeInSuperView()
+  }
+
+  /// Make `view` as a rootView of `contentView`.
   ///
   /// - Parameter view: The view.
   private func setupRootView(_ view: View) {
     assertOnMainThread()
-    #if canImport(UIKit)
-    ChouTi.assert(hostingView.subviews.allSatisfy { $0 is WindowTrackingView }, "hostingView should have no subviews")
-    #endif
+    ChouTi.assert(contentView.subviews.isEmpty, "contentView should have no subviews")
 
-    // below the window tracking view, which then hears about a window change after the root view's views
-    if let trackingView = hostingView.subviews.first(where: { $0 is WindowTrackingView }) {
-      #if canImport(AppKit)
-      hostingView.addSubview(view, positioned: .below, relativeTo: trackingView)
-      #endif
-      #if canImport(UIKit)
-      hostingView.insertSubview(view, belowSubview: trackingView)
-      #endif
-    } else {
-      hostingView.addSubview(view)
-    }
+    contentView.addSubview(view)
     view.makeFullSizeInSuperView()
   }
 }

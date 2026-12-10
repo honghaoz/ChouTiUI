@@ -54,7 +54,7 @@ class RouterTests: XCTestCase {
     host.appear(rootItem: root)
 
     // then: the root view fills the hosting view and appears
-    expect(host.hostingView.subviews) == [root]
+    expect(host.hostingView.routerSubviews) == [root]
     expect(router.presentationView) === root
     expect(router.navigationView) == nil
     expect(router.isChildRouter) == false
@@ -76,7 +76,7 @@ class RouterTests: XCTestCase {
 
     // then: a navigation view fills the hosting view and its root page appears
     let navigationView = try router.navigationView.unwrap()
-    expect(host.hostingView.subviews) == [navigationView]
+    expect(host.hostingView.routerSubviews) == [navigationView]
     expect(router.presentationView) === navigationView
     expect(pageRecorder.events) == [.viewWillAppear, .viewDidAppear]
   }
@@ -102,8 +102,8 @@ class RouterTests: XCTestCase {
     router.present(presented, animated: false)
 
     // then: a presenting view wraps the root view, the presented view appears and the root view disappears
-    let presentingView = try (host.hostingView.subviews.first as? MockPresentingView).unwrap()
-    expect(host.hostingView.subviews.count) == 1
+    let presentingView = try (host.hostingView.routerSubviews.first as? MockPresentingView).unwrap()
+    expect(host.hostingView.routerSubviews.count) == 1
     expect(router.presentationView) === presentingView
     expect(presentedRecorder.events) == [.viewWillAppear, .viewDidAppear]
     expect(rootRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
@@ -115,7 +115,7 @@ class RouterTests: XCTestCase {
     router.dismiss(animated: false)
 
     // then: the root view is back in the hosting view and appears again
-    expect(host.hostingView.subviews) == [root]
+    expect(host.hostingView.routerSubviews) == [root]
     expect(router.presentationView) === root
     expect(presentedRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
     expect(rootRecorder.events) == [.viewWillAppear, .viewDidAppear]
@@ -134,7 +134,7 @@ class RouterTests: XCTestCase {
     let firstRecorder = AppearanceRecorder(first)
     clock.advancePastDebounce()
     router.present(first, animated: false)
-    let presentingView = try (host.hostingView.subviews.first as? MockPresentingView).unwrap()
+    let presentingView = try (host.hostingView.routerSubviews.first as? MockPresentingView).unwrap()
     firstRecorder.reset()
 
     // when: present another view
@@ -144,7 +144,7 @@ class RouterTests: XCTestCase {
     router.present(second, animated: false)
 
     // then: the same presenting view shows the second view
-    expect(host.hostingView.subviews) == [presentingView]
+    expect(host.hostingView.routerSubviews) == [presentingView]
     expect(secondRecorder.events) == [.viewWillAppear, .viewDidAppear]
     expect(firstRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
 
@@ -154,7 +154,7 @@ class RouterTests: XCTestCase {
     router.dismiss(animated: false)
 
     // then: the first view shows again, still presented
-    expect(host.hostingView.subviews) == [presentingView]
+    expect(host.hostingView.routerSubviews) == [presentingView]
     expect(router.presentationView) === presentingView
     expect(firstRecorder.events) == [.viewWillAppear, .viewDidAppear]
     expect(secondRecorder.events) == [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
@@ -164,7 +164,7 @@ class RouterTests: XCTestCase {
     router.dismiss(animated: false)
 
     // then: the root view is back
-    expect(host.hostingView.subviews) == [root]
+    expect(host.hostingView.routerSubviews) == [root]
     expect(router.presentationView) === root
   }
 
@@ -188,7 +188,7 @@ class RouterTests: XCTestCase {
     router.present(presented, animated: false)
 
     // then: a presenting view wraps the navigation view, and the navigation view's page disappears
-    expect(host.hostingView.subviews.first is MockPresentingView) == true
+    expect(host.hostingView.routerSubviews.first is MockPresentingView) == true
     expect(router.navigationView) == nil
     expect(presentedRecorder.events) == [.viewWillAppear, .viewDidAppear]
     expect(pageRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
@@ -199,7 +199,7 @@ class RouterTests: XCTestCase {
     router.dismiss(animated: false)
 
     // then: the navigation view is back and its page appears again
-    expect(host.hostingView.subviews) == [navigationView]
+    expect(host.hostingView.routerSubviews) == [navigationView]
     expect(router.navigationView?.view) === navigationView
     expect(pageRecorder.events) == [.viewWillAppear, .viewDidAppear]
   }
@@ -223,7 +223,7 @@ class RouterTests: XCTestCase {
     router.dismiss(animated: false)
 
     // then: the presented view is dismissed
-    expect(host.hostingView.subviews) == [root]
+    expect(host.hostingView.routerSubviews) == [root]
     expect(presentedRecorder.events) == [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
   }
 
@@ -543,7 +543,7 @@ class RouterTests: XCTestCase {
 
     // then: the child router's root view appears and the root view disappears
     expect(childRouter.isChildRouter) == true
-    expect(host.hostingView.subviews.first is MockPresentingView) == true
+    expect(host.hostingView.routerSubviews.first is MockPresentingView) == true
     expect(childRoot.isDescendant(of: host.hostingView)) == true
     expect(childRootRecorder.events) == [.viewWillAppear, .viewDidAppear]
     expect(rootRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
@@ -555,7 +555,7 @@ class RouterTests: XCTestCase {
     childRouter.dismiss(animated: false)
 
     // then: the parent router dismisses the child router
-    expect(host.hostingView.subviews) == [root]
+    expect(host.hostingView.routerSubviews) == [root]
     expect(childRootRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
     expect(rootRecorder.events) == [.viewWillAppear, .viewDidAppear]
   }
@@ -595,7 +595,7 @@ class RouterTests: XCTestCase {
 
     // then: the child router dismisses its own view, and stays presented
     expect(childRouter.presentationView) === childRoot
-    expect(host.hostingView.subviews.first is MockPresentingView) == true
+    expect(host.hostingView.routerSubviews.first is MockPresentingView) == true
     expect(childRootRecorder.events) == [.viewWillAppear, .viewDidAppear]
   }
 
@@ -654,7 +654,7 @@ class RouterTests: XCTestCase {
     let navigationView = try factory.navigationViews.first.unwrap()
     expect(factory.navigationViews.count) == 1
     expect(navigationView.items.map(\.view)) == [page]
-    expect(host.hostingView.subviews) == [navigationView]
+    expect(host.hostingView.routerSubviews) == [navigationView]
     expect(router.navigationView?.view) === navigationView
 
     // when: push a page
@@ -674,7 +674,7 @@ class RouterTests: XCTestCase {
     let presentingView = try factory.presentingViews.first.unwrap()
     expect(presentingView.rootItem.view) === navigationView
     expect(presentingView.presentedItems.map(\.view)) == [presented]
-    expect(host.hostingView.subviews) == [presentingView]
+    expect(host.hostingView.routerSubviews) == [presentingView]
 
     // when: dismiss
     clock.advancePastDebounce()
@@ -682,7 +682,7 @@ class RouterTests: XCTestCase {
 
     // then: the navigation view is back
     expect(presentingView.presentedItems.isEmpty) == true
-    expect(host.hostingView.subviews) == [navigationView]
+    expect(host.hostingView.routerSubviews) == [navigationView]
   }
 
   func test_viewFactory_childRouter() throws {
@@ -705,7 +705,7 @@ class RouterTests: XCTestCase {
     let presentingView = try factory.presentingViews.first.unwrap()
     let childNavigationView = try factory.navigationViews.first.unwrap()
     let presentedView = try presentingView.presentedItems.first.unwrap().view
-    expect(childNavigationView.superview) === presentedView
+    expect(presentedView.routerSubviews) == [childNavigationView]
   }
 
   func test_viewFactory_plainRootView() throws {
@@ -727,14 +727,14 @@ class RouterTests: XCTestCase {
     let presentingView = try factory.presentingViews.first.unwrap()
     expect(presentingView.rootItem.view) === root
     expect(presentingView.presentedItems.map(\.view)) == [presented]
-    expect(host.hostingView.subviews) == [presentingView]
+    expect(host.hostingView.routerSubviews) == [presentingView]
 
     // when: dismiss
     clock.advancePastDebounce()
     router.dismiss(animated: false)
 
     // then: the root view is back in the hosting view
-    expect(host.hostingView.subviews) == [root]
+    expect(host.hostingView.routerSubviews) == [root]
   }
 
   func test_viewFactory_presentingViewAddsRootViewWhenMade() throws {
@@ -754,7 +754,7 @@ class RouterTests: XCTestCase {
 
     // then: the presenting view is the root view of the hosting view and keeps the old root view
     let presentingView = try factory.presentingViews.first.unwrap()
-    expect(host.hostingView.subviews) == [presentingView]
+    expect(host.hostingView.routerSubviews) == [presentingView]
     expect(root.superview) === presentingView
 
     // when: dismiss
@@ -762,7 +762,7 @@ class RouterTests: XCTestCase {
     router.dismiss(animated: false)
 
     // then: the root view is back in the hosting view
-    expect(host.hostingView.subviews) == [root]
+    expect(host.hostingView.routerSubviews) == [root]
   }
 
   func test_present_whilePresenting() throws {
@@ -861,7 +861,7 @@ class RouterTests: XCTestCase {
     router.dismiss(animated: false)
 
     // then: the root view is back in the hosting view
-    expect(host.hostingView.subviews) == [root]
+    expect(host.hostingView.routerSubviews) == [root]
   }
 
   // MARK: - Appearance Source
@@ -1465,9 +1465,49 @@ class RouterTests: XCTestCase {
       router.start(rootView: TestView())
     }
 
-    // then: the router is released, and leaves no tracking view in the hosting view
+    // then: the router is released
     expect(weakRouter).toEventually(beNil())
-    expect(hostingView.subviews.contains { $0 is WindowTrackingView }) == false
+  }
+
+  func test_window_hostingViewSubviewsReplaced() {
+    // given: a router without an appearance source in a view in a window
+    let container = BaseView()
+    let window = RouterTestWindow(view: container)
+    defer { window.close() }
+    let hostingView = BaseView()
+    container.addSubview(hostingView)
+    let router = Router(mockViewsIn: hostingView)
+    let root = TestView()
+    router.start(rootView: root)
+    expect(root.viewAppearance.value) == .viewDidAppear
+    let contentView = hostingView.subviews[0]
+
+    // when: the hosting view's subviews are replaced, keeping the router's view
+    #if canImport(AppKit)
+    hostingView.subviews = [contentView, View()]
+    #endif
+    #if canImport(UIKit)
+    let accessoryView = View()
+    hostingView.addSubview(accessoryView)
+    accessoryView.removeFromSuperview()
+    hostingView.addSubview(View())
+    #endif
+    expect(contentView.superview) === hostingView
+
+    // then: the root view stays appeared
+    expect(root.viewAppearance.value) == .viewDidAppear
+
+    // when: the hosting view leaves the window
+    hostingView.removeFromSuperview()
+
+    // then: the root view disappears
+    expect(root.viewAppearance.value) == .viewDidDisappear
+
+    // when: the hosting view enters the window again
+    container.addSubview(hostingView)
+
+    // then: the root view appears again
+    expect(root.viewAppearance.value) == .viewDidAppear
   }
 
   #if canImport(UIKit)
@@ -2081,7 +2121,7 @@ class RouterTests: XCTestCase {
       } else {
         router.start(rootView: root)
       }
-      let rootView = try hostingView.subviews.first.unwrap()
+      let rootView = try hostingView.routerSubviews.first.unwrap()
       let rootRecorder = AppearanceRecorder(root)
       let page = TestView()
       let pageRecorder = AppearanceRecorder(page)
@@ -2096,14 +2136,14 @@ class RouterTests: XCTestCase {
 
       // then: the same presenting view dismisses it
       expect(presentingView.presentedItems.isEmpty) == true
-      expect(hostingView.subviews) == [presentingView]
+      expect(hostingView.routerSubviews) == [presentingView]
       expect(router.presentationView) === rootView
 
       // when: both transitions finish
       factory.completePendingTransitions()
 
       // then: the root view is back in the hosting view, and the page never appeared
-      expect(hostingView.subviews) == [rootView]
+      expect(hostingView.routerSubviews) == [rootView]
       expect(pageRecorder.events) == [.viewWillAppear, .viewWillDisappear, .viewDidDisappear]
       expect(rootRecorder.events) == [.viewWillDisappear, .viewWillAppear, .viewDidAppear]
       expect(factory.presentingViews.count) == 1
@@ -2130,7 +2170,7 @@ class RouterTests: XCTestCase {
       } else {
         router.start(rootView: root)
       }
-      let rootView = try hostingView.subviews.first.unwrap()
+      let rootView = try hostingView.routerSubviews.first.unwrap()
       let first = TestView()
       clock.advancePastDebounce()
       router.present(first, animated: false)
@@ -2154,7 +2194,7 @@ class RouterTests: XCTestCase {
       factory.completePendingTransitions()
 
       // then: the presenting view stays, and shows the second view
-      expect(hostingView.subviews) == [presentingView]
+      expect(hostingView.routerSubviews) == [presentingView]
       expect(router.presentationView) === presentingView
       expect(first.superview) == nil
       expect(secondRecorder.events) == [.viewWillAppear, .viewDidAppear]
@@ -2166,7 +2206,7 @@ class RouterTests: XCTestCase {
       router.dismiss(animated: false)
 
       // then: the root view is back in the hosting view
-      expect(hostingView.subviews) == [rootView]
+      expect(hostingView.routerSubviews) == [rootView]
       expect(root.viewAppearance.value) == .viewDidAppear
     }
   }
@@ -2194,7 +2234,7 @@ class RouterTests: XCTestCase {
     factory.completePendingTransitions()
 
     // then: the view is presented
-    expect(hostingView.subviews) == [presentingView]
+    expect(hostingView.routerSubviews) == [presentingView]
     expect(page.isDescendant(of: presentingView)) == true
     expect(pageRecorder.events) == [.viewWillDisappear, .viewWillAppear, .viewDidAppear]
   }
@@ -2227,7 +2267,7 @@ class RouterTests: XCTestCase {
     factory.completePendingTransitions()
 
     // then: the root view is back, with one presenting view made
-    expect(hostingView.subviews) == [root]
+    expect(hostingView.routerSubviews) == [root]
     expect(root.viewAppearance.value) == .viewDidAppear
     expect(page.viewAppearance.value) == .viewDidDisappear
     expect(factory.presentingViews.count) == 1
@@ -2256,7 +2296,7 @@ class RouterTests: XCTestCase {
     factory.completePendingTransitions()
 
     // then: the first view stays
-    expect(hostingView.subviews) == [presentingView]
+    expect(hostingView.routerSubviews) == [presentingView]
     expect(presentingView.presentedItems.map(\.view)) == [first]
     expect(first.viewAppearance.value) == .viewDidAppear
 
@@ -2266,7 +2306,7 @@ class RouterTests: XCTestCase {
     expect(router.dismiss(animated: false)) == true
 
     // then: the root view is back
-    expect(hostingView.subviews) == [root]
+    expect(hostingView.routerSubviews) == [root]
   }
 
   func test_childRouter_dismiss_duringPresent() throws {
@@ -2292,7 +2332,7 @@ class RouterTests: XCTestCase {
     factory.completePendingTransitions()
 
     // then: the root view is back, and the child router's root never appeared
-    expect(hostingView.subviews) == [root]
+    expect(hostingView.routerSubviews) == [root]
     expect(childRecorder.events) == [.viewWillAppear, .viewWillDisappear, .viewDidDisappear]
   }
 
@@ -2326,7 +2366,7 @@ class RouterTests: XCTestCase {
     factory.completesImmediately = true
     clock.advancePastDebounce()
     expect(childRouter.dismiss(animated: false)) == true
-    expect(hostingView.subviews) == [root]
+    expect(hostingView.routerSubviews) == [root]
   }
 
   func test_present_duringPushOrPop() throws {
@@ -2423,7 +2463,7 @@ class RouterTests: XCTestCase {
     factory.completePendingTransitions()
 
     // then: the root view is back
-    expect(hostingView.subviews) == [root]
+    expect(hostingView.routerSubviews) == [root]
     expect(pageRecorder.events) == [.viewWillAppear, .viewDidAppear, .viewWillDisappear, .viewDidDisappear]
     expect(root.viewAppearance.value) == .viewDidAppear
   }
@@ -2460,7 +2500,7 @@ class RouterTests: XCTestCase {
 
     // then: the same presenting view shows the view
     expect(factory.presentingViews.count) == 1
-    expect(hostingView.subviews) == [presentingView]
+    expect(hostingView.routerSubviews) == [presentingView]
     expect(page.viewAppearance.value) == .viewDidAppear
 
     // when: dismiss it
@@ -2469,7 +2509,7 @@ class RouterTests: XCTestCase {
     expect(router.dismiss(animated: false)) == true
 
     // then: the root view is back
-    expect(hostingView.subviews) == [root]
+    expect(hostingView.routerSubviews) == [root]
   }
 
   func test_childRouter_presentAndDismiss_fromViewDidAppear() {
@@ -2502,7 +2542,7 @@ class RouterTests: XCTestCase {
     factory.completePendingTransitions()
 
     // then: the root view is back
-    expect(hostingView.subviews) == [root]
+    expect(hostingView.routerSubviews) == [root]
     expect(root.viewAppearance.value) == .viewDidAppear
   }
 
@@ -2540,7 +2580,7 @@ class RouterTests: XCTestCase {
     factory.completePendingTransitions()
 
     // then: the navigation view is back in the hosting view, every call completed, and the router can present
-    expect(hostingView.subviews) == [navigationView]
+    expect(hostingView.routerSubviews) == [navigationView]
     expect(completedCount) == 3
     clock.advancePastDebounce()
     expect(router.present(TestView(), animated: false)) == true
@@ -2579,7 +2619,7 @@ class RouterTests: XCTestCase {
       expect(isAccepted) == false
       expect(assertionMessages.last) == message
     }
-    expect(host.hostingView.subviews) == []
+    expect(host.hostingView.routerSubviews) == []
   }
 
   func test_start_twice() {
@@ -2595,7 +2635,7 @@ class RouterTests: XCTestCase {
       defer { Assert.resetTestAssertionFailureHandler() }
 
       // when: start it again
-      host.hostingView.subviews.forEach { $0.removeFromSuperview() }
+      host.hostingView.routerSubviews.forEach { $0.removeFromSuperview() }
       if isNavigation {
         router.start(navigationView: PlainPage())
       } else {
@@ -2628,7 +2668,7 @@ class RouterTests: XCTestCase {
     // then: it asserts and keeps the root view
     expect(isAccepted) == false
     expect(assertionMessages.last?.hasPrefix("can't pop with state: root(")) == true
-    expect(host.hostingView.subviews) == [root]
+    expect(host.hostingView.routerSubviews) == [root]
   }
 
   func test_present_overChildRouter() {
@@ -2694,7 +2734,7 @@ class RouterTests: XCTestCase {
       "child router already in present state?",
       "can't present a child router with a child router",
     ]
-    expect(host.hostingView.subviews) == [root]
+    expect(host.hostingView.routerSubviews) == [root]
   }
 
   func test_completion_calledTwice() {
@@ -2756,7 +2796,7 @@ class RouterTests: XCTestCase {
 
     // then: it asserts and keeps the root view
     expect(assertionMessage?.hasPrefix("can't push with state: root(")) == true
-    expect(host.hostingView.subviews) == [root]
+    expect(host.hostingView.routerSubviews) == [root]
   }
 
   func test_dismiss_childRouterThatIsNotPresented() {
@@ -2842,7 +2882,7 @@ class RouterTests: XCTestCase {
     // then: it asserts, and the root view stays
     expect(assertionMessages) == ["child router must have correct parent router"]
     expect(factory.presentingViews.isEmpty) == true
-    expect(host.hostingView.subviews) == [root]
+    expect(host.hostingView.routerSubviews) == [root]
   }
 
   func test_push_completesOffTheMainThread() throws {
@@ -2898,7 +2938,7 @@ class RouterTests: XCTestCase {
     // then: it asserts, and the root view stays
     expect(assertionMessages) == ["child router must be started."]
     expect(factory.presentingViews.isEmpty) == true
-    expect(host.hostingView.subviews) == [root]
+    expect(host.hostingView.routerSubviews) == [root]
     expect(router.presentationView) === root
   }
 
@@ -2924,7 +2964,7 @@ class RouterTests: XCTestCase {
 
     // then: it asserts and keeps the root view
     expect(assertionMessage?.hasPrefix("root state: root(")) == true
-    expect(host.hostingView.subviews) == [root]
+    expect(host.hostingView.routerSubviews) == [root]
   }
 }
 
