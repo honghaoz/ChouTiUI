@@ -150,7 +150,7 @@ public final class AquaTrafficLightButtons {
       ChouTi.assertFailure("the system buttons aren't in NSTitlebarView")
       return
     }
-    guard window.getAssociatedObject(for: &AssociateKey.installedButtons) == nil else {
+    guard window.getAssociatedObject(for: AssociateKey.installedButtons) == nil else {
       ChouTi.assertFailure("the window already has traffic light buttons installed by another instance")
       return
     }
@@ -173,7 +173,7 @@ public final class AquaTrafficLightButtons {
     }
 
     // the window keeps the buttons while they're installed, so they work for as long as the window does
-    window.setAssociatedObject(self, for: &AssociateKey.installedButtons)
+    window.setAssociatedObject(self, for: AssociateKey.installedButtons)
     installation.isInstalled = true
     isFullScreen = window.styleMask.contains(.fullScreen)
 
@@ -202,7 +202,7 @@ public final class AquaTrafficLightButtons {
     hasBecomeKey = false
 
     // last, the window may hold the last reference
-    window?.setAssociatedObject(nil, for: &AssociateKey.installedButtons)
+    window?.setAssociatedObject(nil, for: AssociateKey.installedButtons)
   }
 
   /// Refreshes the buttons with the current window state.
@@ -713,7 +713,7 @@ public final class AquaTrafficLightButtons {
   private enum AssociateKey {
 
     /// The key of the installed buttons on a window.
-    static var installedButtons: UInt8 = 0
+    static let installedButtons = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   }
 
   private enum Constants {

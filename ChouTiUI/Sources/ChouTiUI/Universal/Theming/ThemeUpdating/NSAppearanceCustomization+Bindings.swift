@@ -36,23 +36,23 @@ import ChouTi
 
 private enum AssociateKey {
 
-  static var effectiveAppearanceBinding: UInt8 = 0
-  static var effectiveAppearanceKVOToken: UInt8 = 0
+  static let effectiveAppearanceBinding = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let effectiveAppearanceKVOToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 
-  static var themeBinding: UInt8 = 0
-  static var bindingObservationStorageKey: UInt8 = 0
+  static let themeBinding = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let bindingObservationStorageKey = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 }
 
 public extension NSAppearanceCustomization {
 
   /// A binding of `effectiveAppearance`.
   var effectiveAppearanceBinding: some BindingType<NSAppearance> {
-    if let binding = objc_getAssociatedObject(self, &AssociateKey.effectiveAppearanceBinding) as? Binding<NSAppearance> {
+    if let binding = objc_getAssociatedObject(self, AssociateKey.effectiveAppearanceBinding) as? Binding<NSAppearance> {
       return binding
     }
 
     let newBinding = DispatchQueue.onMainSync { Binding<NSAppearance>(effectiveAppearance) }
-    objc_setAssociatedObject(self, &AssociateKey.effectiveAppearanceBinding, newBinding, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    objc_setAssociatedObject(self, AssociateKey.effectiveAppearanceBinding, newBinding, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
 
     let observationToken: KVOObserver<Self, NSAppearance> = observe("effectiveAppearance") { [weak newBinding] object, _, newValue in
       DispatchQueue.onMainSync {
@@ -60,7 +60,7 @@ public extension NSAppearanceCustomization {
       }
       newBinding?.value = newValue
     }
-    objc_setAssociatedObject(self, &AssociateKey.effectiveAppearanceKVOToken, observationToken, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    objc_setAssociatedObject(self, AssociateKey.effectiveAppearanceKVOToken, observationToken, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
 
     return newBinding
   }
@@ -70,13 +70,13 @@ public extension NSAppearanceCustomization {
 public extension ThemeUpdating where Self: NSAppearanceCustomization {
 
   var themeBinding: AnyBinding<Theme> {
-    if let binding = objc_getAssociatedObject(self, &AssociateKey.themeBinding) as? AnyBinding<Theme> {
+    if let binding = objc_getAssociatedObject(self, AssociateKey.themeBinding) as? AnyBinding<Theme> {
       return binding
     }
 
     let themeBinding = Binding<Theme>(DispatchQueue.onMainSync { effectiveAppearance.theme })
     let anyThemeBinding = themeBinding.eraseToAnyBinding()
-    objc_setAssociatedObject(self, &AssociateKey.themeBinding, anyThemeBinding, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    objc_setAssociatedObject(self, AssociateKey.themeBinding, anyThemeBinding, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
 
     // self -> effectiveAppearanceBinding <- observation <- bindingObservationStorage
     // self -> bindingObservationStorage
@@ -98,12 +98,12 @@ public extension ThemeUpdating where Self: NSAppearanceCustomization {
   }
 
   fileprivate var bindingObservationStorage: BindingObservationStorage {
-    if let storage = objc_getAssociatedObject(self, &AssociateKey.bindingObservationStorageKey) as? BindingObservationStorage {
+    if let storage = objc_getAssociatedObject(self, AssociateKey.bindingObservationStorageKey) as? BindingObservationStorage {
       return storage
     }
 
     let storage = BindingObservationStorage()
-    objc_setAssociatedObject(self, &AssociateKey.bindingObservationStorageKey, storage, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    objc_setAssociatedObject(self, AssociateKey.bindingObservationStorageKey, storage, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     return storage
   }
 }

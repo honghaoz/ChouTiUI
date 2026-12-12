@@ -37,7 +37,7 @@ import ChouTi
 extension CALayer: Theming {
 
   private enum AssociateKey {
-    static var overrideTheme: UInt8 = 0
+    static let overrideTheme = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   }
 
   /// The theme of the layer.
@@ -92,10 +92,10 @@ extension CALayer: Theming {
 
   private var _overrideTheme: Theme? {
     get {
-      getAssociatedObject(for: &AssociateKey.overrideTheme) as? Theme
+      getAssociatedObject(for: AssociateKey.overrideTheme) as? Theme
     }
     set {
-      setAssociatedObject(newValue, for: &AssociateKey.overrideTheme)
+      setAssociatedObject(newValue, for: AssociateKey.overrideTheme)
     }
   }
 }

@@ -83,16 +83,16 @@ public extension CALayer {
 public extension CALayer {
 
   private enum AssociateKey {
-    static var layerDelegate: UInt8 = 0
+    static let layerDelegate = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   }
 
   /// add a strong referenced delegate.
   var strongDelegate: CALayerDelegate? {
     get {
-      getAssociatedObject(for: &AssociateKey.layerDelegate) as? CALayerDelegate
+      getAssociatedObject(for: AssociateKey.layerDelegate) as? CALayerDelegate
     }
     set {
-      setAssociatedObject(newValue, for: &AssociateKey.layerDelegate)
+      setAssociatedObject(newValue, for: AssociateKey.layerDelegate)
       delegate = newValue
     }
   }

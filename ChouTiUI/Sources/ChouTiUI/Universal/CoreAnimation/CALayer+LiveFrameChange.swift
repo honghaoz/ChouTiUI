@@ -35,66 +35,66 @@ import ChouTi
 private extension CALayer {
 
   private enum AssociateKey {
-    static var positionToken: UInt8 = 0
-    static var boundsToken: UInt8 = 0
-    static var frameChangeBlocks: UInt8 = 0
-    static var displayLayer: UInt8 = 0
-    static var firstTickTime: UInt8 = 0
-    static var tickCount: UInt8 = 0
-    static var lastFrame: UInt8 = 0
-    static var lastNotifiedFrames: UInt8 = 0
+    static let positionToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let boundsToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let frameChangeBlocks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let displayLayer = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let firstTickTime = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let tickCount = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let lastFrame = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let lastNotifiedFrames = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   }
 
   /// The token for the position change listener.
   private var positionToken: CancellableToken? {
-    get { getAssociatedObject(for: &AssociateKey.positionToken) as? CancellableToken }
-    set { setAssociatedObject(newValue, for: &AssociateKey.positionToken) }
+    get { getAssociatedObject(for: AssociateKey.positionToken) as? CancellableToken }
+    set { setAssociatedObject(newValue, for: AssociateKey.positionToken) }
   }
 
   /// The token for the bounds change listener.
   private var boundsToken: CancellableToken? {
-    get { getAssociatedObject(for: &AssociateKey.boundsToken) as? CancellableToken }
-    set { setAssociatedObject(newValue, for: &AssociateKey.boundsToken) }
+    get { getAssociatedObject(for: AssociateKey.boundsToken) as? CancellableToken }
+    set { setAssociatedObject(newValue, for: AssociateKey.boundsToken) }
   }
 
   /// The token for the frame change blocks.
   private var frameChangeBlocks: OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect) -> Void>> {
     get {
-      getAssociatedObject(for: &AssociateKey.frameChangeBlocks) as? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect) -> Void>> ?? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect) -> Void>>()
+      getAssociatedObject(for: AssociateKey.frameChangeBlocks) as? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect) -> Void>> ?? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect) -> Void>>()
     }
     set {
-      setAssociatedObject(newValue, for: &AssociateKey.frameChangeBlocks)
+      setAssociatedObject(newValue, for: AssociateKey.frameChangeBlocks)
     }
   }
 
   /// The layer that can trigger display calls.
   private var displayLayer: DisplayLayer? {
-    get { getAssociatedObject(for: &AssociateKey.displayLayer) as? DisplayLayer }
-    set { setAssociatedObject(newValue, for: &AssociateKey.displayLayer) }
+    get { getAssociatedObject(for: AssociateKey.displayLayer) as? DisplayLayer }
+    set { setAssociatedObject(newValue, for: AssociateKey.displayLayer) }
   }
 
   /// The first tick time.
   private var firstTickTime: TimeInterval {
-    get { getAssociatedObject(for: &AssociateKey.firstTickTime) as? TimeInterval ?? 0 }
-    set { setAssociatedObject(newValue, for: &AssociateKey.firstTickTime) }
+    get { getAssociatedObject(for: AssociateKey.firstTickTime) as? TimeInterval ?? 0 }
+    set { setAssociatedObject(newValue, for: AssociateKey.firstTickTime) }
   }
 
   /// The tick counter.
   private var tickCount: Int {
-    get { getAssociatedObject(for: &AssociateKey.tickCount) as? Int ?? 0 }
-    set { setAssociatedObject(newValue, for: &AssociateKey.tickCount) }
+    get { getAssociatedObject(for: AssociateKey.tickCount) as? Int ?? 0 }
+    set { setAssociatedObject(newValue, for: AssociateKey.tickCount) }
   }
 
   /// The last frame used for frame change blocks.
   private var lastFrame: CGRect {
-    get { getAssociatedObject(for: &AssociateKey.lastFrame) as? CGRect ?? CGRect.zero }
-    set { setAssociatedObject(newValue, for: &AssociateKey.lastFrame) }
+    get { getAssociatedObject(for: AssociateKey.lastFrame) as? CGRect ?? CGRect.zero }
+    set { setAssociatedObject(newValue, for: AssociateKey.lastFrame) }
   }
 
   /// The last notified frames for each block.
   private var lastNotifiedFrames: [ObjectIdentifier: CGRect] {
-    get { getAssociatedObject(for: &AssociateKey.lastNotifiedFrames) as? [ObjectIdentifier: CGRect] ?? [:] }
-    set { setAssociatedObject(newValue, for: &AssociateKey.lastNotifiedFrames) }
+    get { getAssociatedObject(for: AssociateKey.lastNotifiedFrames) as? [ObjectIdentifier: CGRect] ?? [:] }
+    set { setAssociatedObject(newValue, for: AssociateKey.lastNotifiedFrames) }
   }
 }
 
