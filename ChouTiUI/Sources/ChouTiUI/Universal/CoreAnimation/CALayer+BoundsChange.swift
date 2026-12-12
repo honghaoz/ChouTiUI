@@ -37,25 +37,25 @@ import ChouTi
  */
 
 private enum AssociateKey {
-  static var boundsChangeBlocks: UInt8 = 0
-  static var boundsKVOObservation: UInt8 = 0
+  static let boundsChangeBlocks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let boundsKVOObservation = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 }
 
 public extension CALayer {
 
   private var boundsChangeBlocks: OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect, CGRect) -> Void>> {
     get {
-      getAssociatedObject(for: &AssociateKey.boundsChangeBlocks) as? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect, CGRect) -> Void>> ?? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect, CGRect) -> Void>>()
+      getAssociatedObject(for: AssociateKey.boundsChangeBlocks) as? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect, CGRect) -> Void>> ?? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect, CGRect) -> Void>>()
     }
     set {
-      setAssociatedObject(newValue, for: &AssociateKey.boundsChangeBlocks)
+      setAssociatedObject(newValue, for: AssociateKey.boundsChangeBlocks)
     }
   }
 
   /// This observation will be deallocated when the host object deallocates.
   private var boundsKVOObservation: NSKeyValueObservation? {
-    get { getAssociatedObject(for: &AssociateKey.boundsKVOObservation) as? NSKeyValueObservation }
-    set { setAssociatedObject(newValue, for: &AssociateKey.boundsKVOObservation) }
+    get { getAssociatedObject(for: AssociateKey.boundsKVOObservation) as? NSKeyValueObservation }
+    set { setAssociatedObject(newValue, for: AssociateKey.boundsKVOObservation) }
   }
 
   /// Adds a block to be called when the layer's bounds change.

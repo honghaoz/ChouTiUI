@@ -108,20 +108,20 @@ public extension CALayer {
 private extension CALayer {
 
   private enum AssociateKey {
-    static var boundsToken: UInt8 = 0
-    static var fullSizeSublayers: UInt8 = 0
+    static let boundsToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let fullSizeSublayers = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   }
 
   /// The token for the bounds change listener.
   private var boundsToken: CancellableToken? {
-    get { getAssociatedObject(for: &AssociateKey.boundsToken) as? CancellableToken }
-    set { setAssociatedObject(newValue, for: &AssociateKey.boundsToken) }
+    get { getAssociatedObject(for: AssociateKey.boundsToken) as? CancellableToken }
+    set { setAssociatedObject(newValue, for: AssociateKey.boundsToken) }
   }
 
   /// The sublayers that fill the bounds of the layer.
   private var fullSizeSublayers: OrderedDictionary<ObjectIdentifier, CALayer> {
-    get { getAssociatedObject(for: &AssociateKey.fullSizeSublayers) as? OrderedDictionary<ObjectIdentifier, CALayer> ?? [:] }
-    set { setAssociatedObject(newValue, for: &AssociateKey.fullSizeSublayers) }
+    get { getAssociatedObject(for: AssociateKey.fullSizeSublayers) as? OrderedDictionary<ObjectIdentifier, CALayer> ?? [:] }
+    set { setAssociatedObject(newValue, for: AssociateKey.fullSizeSublayers) }
   }
 }
 

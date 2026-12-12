@@ -32,14 +32,14 @@ import AppKit
 
 extension NSButton {
 
-  private static var actionHandlerKey: UInt8 = 0
+  private static let actionHandlerKey = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 
   private var actionHandler: (() -> Void)? {
     get {
-      return objc_getAssociatedObject(self, &NSButton.actionHandlerKey) as? (() -> Void)
+      return objc_getAssociatedObject(self, NSButton.actionHandlerKey) as? (() -> Void)
     }
     set {
-      objc_setAssociatedObject(self, &NSButton.actionHandlerKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+      objc_setAssociatedObject(self, NSButton.actionHandlerKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     }
   }
 

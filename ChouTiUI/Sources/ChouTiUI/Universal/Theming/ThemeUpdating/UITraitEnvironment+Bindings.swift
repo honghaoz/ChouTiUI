@@ -37,25 +37,25 @@ import ComposeUI
 
 private enum AssociateKey {
 
-  static var themeBinding: UInt8 = 0
-  static var themeBindingImplementation: UInt8 = 0
-  static var traitChangeRegistration: UInt8 = 0
-  static var traitCollectionDidChangeInterceptToken: UInt8 = 0
-  static var themeUpdatingDebouncer: UInt8 = 0
+  static let themeBinding = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let themeBindingImplementation = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let traitChangeRegistration = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let traitCollectionDidChangeInterceptToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let themeUpdatingDebouncer = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 }
 
 public extension ThemeUpdating where Self: UITraitEnvironment {
 
   var themeBinding: AnyBinding<Theme> {
-    if let binding = objc_getAssociatedObject(self, &AssociateKey.themeBinding) as? AnyBinding<Theme> {
+    if let binding = objc_getAssociatedObject(self, AssociateKey.themeBinding) as? AnyBinding<Theme> {
       return binding
     }
 
     let currentTheme = DispatchQueue.onMainSync { self.theme }
     let themeBinding = Binding<Theme>(currentTheme)
     let anyThemeBinding = themeBinding.eraseToAnyBinding()
-    objc_setAssociatedObject(self, &AssociateKey.themeBinding, anyThemeBinding, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-    objc_setAssociatedObject(self, &AssociateKey.themeBindingImplementation, themeBinding, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    objc_setAssociatedObject(self, AssociateKey.themeBinding, anyThemeBinding, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    objc_setAssociatedObject(self, AssociateKey.themeBindingImplementation, themeBinding, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
 
     if #available(iOS 17.0, tvOS 17.0, visionOS 1.0, *) {
       useRegisterForTraitChanges()
@@ -67,11 +67,11 @@ public extension ThemeUpdating where Self: UITraitEnvironment {
   }
 
   private var themeUpdatingDebouncer: TrailingDebouncer {
-    if let debouncer = objc_getAssociatedObject(self, &AssociateKey.themeUpdatingDebouncer) as? TrailingDebouncer {
+    if let debouncer = objc_getAssociatedObject(self, AssociateKey.themeUpdatingDebouncer) as? TrailingDebouncer {
       return debouncer
     }
     let debouncer = TrailingDebouncer(interval: ThemeUpdatingConstants.themeUpdatingDebounceInterval)
-    objc_setAssociatedObject(self, &AssociateKey.themeUpdatingDebouncer, debouncer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    objc_setAssociatedObject(self, AssociateKey.themeUpdatingDebouncer, debouncer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
     return debouncer
   }
 }
@@ -90,7 +90,7 @@ private extension ThemeUpdating where Self: UITraitEnvironment {
         let registration = observable.registerForTraitChanges([UITraitUserInterfaceStyle.self]) { [weak self] (_: any UITraitEnvironment, _: UITraitCollection) in
           self?.updateThemeBindingIfNeeded()
         }
-        objc_setAssociatedObject(self, &AssociateKey.traitChangeRegistration, registration, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(self, AssociateKey.traitChangeRegistration, registration, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
       }
     }
   }
@@ -102,13 +102,13 @@ private extension ThemeUpdating where Self: UITraitEnvironment {
 
   var traitCollectionDidChangeInterceptToken: CancellableToken? {
     get {
-      objc_getAssociatedObject(self, &AssociateKey.traitCollectionDidChangeInterceptToken) as? CancellableToken
+      objc_getAssociatedObject(self, AssociateKey.traitCollectionDidChangeInterceptToken) as? CancellableToken
     }
     set {
       if let newValue {
-        objc_setAssociatedObject(self, &AssociateKey.traitCollectionDidChangeInterceptToken, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(self, AssociateKey.traitCollectionDidChangeInterceptToken, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
       } else {
-        objc_setAssociatedObject(self, &AssociateKey.traitCollectionDidChangeInterceptToken, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        objc_setAssociatedObject(self, AssociateKey.traitCollectionDidChangeInterceptToken, nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
       }
     }
   }
@@ -143,7 +143,7 @@ private extension ThemeUpdating where Self: UITraitEnvironment {
 private extension ThemeUpdating where Self: UITraitEnvironment {
 
   func updateThemeBindingIfNeeded() {
-    guard let themeBinding = objc_getAssociatedObject(self, &AssociateKey.themeBindingImplementation) as? Binding<Theme> else {
+    guard let themeBinding = objc_getAssociatedObject(self, AssociateKey.themeBindingImplementation) as? Binding<Theme> else {
       return
     }
 

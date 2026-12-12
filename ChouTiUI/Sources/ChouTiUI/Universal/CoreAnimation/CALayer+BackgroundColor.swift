@@ -45,10 +45,10 @@ import ChouTi
  */
 
 private enum AssociateKey {
-  static var background: UInt8 = 0
-  static var backgroundGradientLayer: UInt8 = 0
-  static var animationGradientLayer: UInt8 = 0
-  static var solidColorAnimation: UInt8 = 0
+  static let background = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let backgroundGradientLayer = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let animationGradientLayer = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let solidColorAnimation = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 }
 
 public extension CALayer {
@@ -62,11 +62,11 @@ public extension CALayer {
   ///   `background` value out of sync with the layer's actual background.
   var background: UnifiedColor? {
     get {
-      getAssociatedObject(for: &AssociateKey.background) as? UnifiedColor
+      getAssociatedObject(for: AssociateKey.background) as? UnifiedColor
     }
     set {
       let oldBackground = background
-      setAssociatedObject(newValue, for: &AssociateKey.background)
+      setAssociatedObject(newValue, for: AssociateKey.background)
       updateBackground(oldBackground: oldBackground)
     }
   }
@@ -75,10 +75,10 @@ public extension CALayer {
   @_spi(Private)
   private(set) var backgroundGradientLayer: BaseCAGradientLayer? {
     get {
-      getAssociatedObject(for: &AssociateKey.backgroundGradientLayer) as? BaseCAGradientLayer
+      getAssociatedObject(for: AssociateKey.backgroundGradientLayer) as? BaseCAGradientLayer
     }
     set {
-      setAssociatedObject(newValue, for: &AssociateKey.backgroundGradientLayer)
+      setAssociatedObject(newValue, for: AssociateKey.backgroundGradientLayer)
     }
   }
 
@@ -207,20 +207,20 @@ public extension CALayer {
   /// The gradient layer used for the background color animation.
   private var animationGradientLayer: AnimatedGradientLayer? {
     get {
-      getAssociatedObject(for: &AssociateKey.animationGradientLayer) as? AnimatedGradientLayer
+      getAssociatedObject(for: AssociateKey.animationGradientLayer) as? AnimatedGradientLayer
     }
     set {
-      setAssociatedObject(newValue, for: &AssociateKey.animationGradientLayer)
+      setAssociatedObject(newValue, for: AssociateKey.animationGradientLayer)
     }
   }
 
   /// The solid color animation of the layer.
   private var solidColorAnimation: CABasicAnimation? {
     get {
-      getAssociatedObject(for: &AssociateKey.solidColorAnimation) as? CABasicAnimation
+      getAssociatedObject(for: AssociateKey.solidColorAnimation) as? CABasicAnimation
     }
     set {
-      setAssociatedObject(newValue, for: &AssociateKey.solidColorAnimation)
+      setAssociatedObject(newValue, for: AssociateKey.solidColorAnimation)
     }
   }
 

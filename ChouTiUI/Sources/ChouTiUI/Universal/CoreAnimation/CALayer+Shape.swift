@@ -45,8 +45,8 @@ import ChouTi
  */
 
 private enum AssociateKey {
-  static var shape: UInt8 = 0
-  static var shapeMaskLayer: UInt8 = 0
+  static let shape = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let shapeMaskLayer = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 }
 
 public extension CALayer {
@@ -69,11 +69,11 @@ public extension CALayer {
   ///   reinstalled the next time the shape is set, via this property or `animateShape`.
   var shape: (any Shape)? {
     get {
-      getAssociatedObject(for: &AssociateKey.shape) as? (any Shape)
+      getAssociatedObject(for: AssociateKey.shape) as? (any Shape)
     }
     set {
       let oldShape = shape
-      setAssociatedObject(newValue, for: &AssociateKey.shape)
+      setAssociatedObject(newValue, for: AssociateKey.shape)
       updateShape(oldShape: oldShape)
     }
   }
@@ -84,10 +84,10 @@ public extension CALayer {
   /// clean up the tracking of a previously installed mask layer if the mask is removed externally.
   private var shapeMaskLayer: BaseCAShapeLayer? {
     get {
-      (getAssociatedObject(for: &AssociateKey.shapeMaskLayer) as? WeakBox<BaseCAShapeLayer>)?.object
+      (getAssociatedObject(for: AssociateKey.shapeMaskLayer) as? WeakBox<BaseCAShapeLayer>)?.object
     }
     set {
-      setAssociatedObject(newValue.map { WeakBox($0) }, for: &AssociateKey.shapeMaskLayer)
+      setAssociatedObject(newValue.map { WeakBox($0) }, for: AssociateKey.shapeMaskLayer)
     }
   }
 

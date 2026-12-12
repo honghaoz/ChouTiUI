@@ -41,7 +41,7 @@ import ChouTi
 public protocol RouterPageType: View {}
 
 private enum AssociateKey {
-  static var viewAppearance: UInt8 = 0
+  static let viewAppearance = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 }
 
 /// A page's appearance, and the appearance that the page is being brought to.
@@ -147,11 +147,11 @@ public extension RouterPageType {
   }
 
   private var pageAppearance: PageAppearance {
-    if let existing = getAssociatedObject(for: &AssociateKey.viewAppearance) as? PageAppearance {
+    if let existing = getAssociatedObject(for: AssociateKey.viewAppearance) as? PageAppearance {
       return existing
     } else {
       let newValue = PageAppearance()
-      setAssociatedObject(newValue, for: &AssociateKey.viewAppearance)
+      setAssociatedObject(newValue, for: AssociateKey.viewAppearance)
       return newValue
     }
   }

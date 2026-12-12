@@ -40,31 +40,31 @@ import ChouTi
 private extension View {
 
   private enum AssociateKey {
-    static var layoutSubviewsBlocks: UInt8 = 0
-    static var layoutSubviewsInterceptToken: UInt8 = 0
-    static var frameBoundsInterceptTokenGroup: UInt8 = 0
+    static let layoutSubviewsBlocks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let layoutSubviewsInterceptToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let frameBoundsInterceptTokenGroup = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   }
 
   private typealias LayoutSubviewsBlocks = OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(View) -> Void>>
 
   private var layoutSubviewsBlocks: LayoutSubviewsBlocks {
     get {
-      getAssociatedObject(for: &AssociateKey.layoutSubviewsBlocks) as? LayoutSubviewsBlocks ?? LayoutSubviewsBlocks()
+      getAssociatedObject(for: AssociateKey.layoutSubviewsBlocks) as? LayoutSubviewsBlocks ?? LayoutSubviewsBlocks()
     }
     set {
-      setAssociatedObject(newValue, for: &AssociateKey.layoutSubviewsBlocks)
+      setAssociatedObject(newValue, for: AssociateKey.layoutSubviewsBlocks)
     }
   }
 
   private var layoutSubviewsInterceptToken: CancellableToken? {
     get {
-      getAssociatedObject(for: &AssociateKey.layoutSubviewsInterceptToken) as? CancellableToken
+      getAssociatedObject(for: AssociateKey.layoutSubviewsInterceptToken) as? CancellableToken
     }
     set {
       if let newValue {
-        setAssociatedObject(newValue, for: &AssociateKey.layoutSubviewsInterceptToken)
+        setAssociatedObject(newValue, for: AssociateKey.layoutSubviewsInterceptToken)
       } else {
-        removeAssociatedObject(for: &AssociateKey.layoutSubviewsInterceptToken)
+        removeAssociatedObject(for: AssociateKey.layoutSubviewsInterceptToken)
       }
     }
   }
@@ -72,13 +72,13 @@ private extension View {
   #if canImport(AppKit)
   private var frameBoundsInterceptTokenGroup: CancellableToken? {
     get {
-      getAssociatedObject(for: &AssociateKey.frameBoundsInterceptTokenGroup) as? CancellableToken
+      getAssociatedObject(for: AssociateKey.frameBoundsInterceptTokenGroup) as? CancellableToken
     }
     set {
       if let newValue {
-        setAssociatedObject(newValue, for: &AssociateKey.frameBoundsInterceptTokenGroup)
+        setAssociatedObject(newValue, for: AssociateKey.frameBoundsInterceptTokenGroup)
       } else {
-        removeAssociatedObject(for: &AssociateKey.frameBoundsInterceptTokenGroup)
+        removeAssociatedObject(for: AssociateKey.frameBoundsInterceptTokenGroup)
       }
     }
   }

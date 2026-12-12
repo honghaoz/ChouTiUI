@@ -57,18 +57,18 @@ public protocol NavigationPageType: RouterPageType {
 
 private enum AssociateKey {
 
-  static var navigationPageId: UInt8 = 0
+  static let navigationPageId = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   static let navigationBarContent = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 }
 
 public extension NavigationPageType {
 
   var navigationId: String {
-    if let existing = (getAssociatedObject(for: &AssociateKey.navigationPageId) as? String) {
+    if let existing = (getAssociatedObject(for: AssociateKey.navigationPageId) as? String) {
       return existing
     } else {
       let newValue: String = .machTimeId()
-      setAssociatedObject(newValue, for: &AssociateKey.navigationPageId)
+      setAssociatedObject(newValue, for: AssociateKey.navigationPageId)
       return newValue
     }
   }

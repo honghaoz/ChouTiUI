@@ -37,25 +37,25 @@ import ChouTi
  */
 
 private enum AssociateKey {
-  static var positionChangeBlocks: UInt8 = 0
-  static var positionKVOObservation: UInt8 = 0
+  static let positionChangeBlocks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let positionKVOObservation = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 }
 
 public extension CALayer {
 
   private var positionChangeBlocks: OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGPoint, CGPoint) -> Void>> {
     get {
-      getAssociatedObject(for: &AssociateKey.positionChangeBlocks) as? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGPoint, CGPoint) -> Void>> ?? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGPoint, CGPoint) -> Void>>()
+      getAssociatedObject(for: AssociateKey.positionChangeBlocks) as? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGPoint, CGPoint) -> Void>> ?? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGPoint, CGPoint) -> Void>>()
     }
     set {
-      setAssociatedObject(newValue, for: &AssociateKey.positionChangeBlocks)
+      setAssociatedObject(newValue, for: AssociateKey.positionChangeBlocks)
     }
   }
 
   /// This observation will be deallocated when the host object deallocates.
   private var positionKVOObservation: NSKeyValueObservation? {
-    get { getAssociatedObject(for: &AssociateKey.positionKVOObservation) as? NSKeyValueObservation }
-    set { setAssociatedObject(newValue, for: &AssociateKey.positionKVOObservation) }
+    get { getAssociatedObject(for: AssociateKey.positionKVOObservation) as? NSKeyValueObservation }
+    set { setAssociatedObject(newValue, for: AssociateKey.positionKVOObservation) }
   }
 
   /// Adds a block to be called when the layer's position change.

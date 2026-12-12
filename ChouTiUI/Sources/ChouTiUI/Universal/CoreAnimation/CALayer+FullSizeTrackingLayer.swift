@@ -195,14 +195,14 @@ public extension CALayer {
 private extension CALayer {
 
   private enum AssociateKey {
-    static var boundsToken: UInt8 = 0
-    static var fullSizeTrackingLayers: UInt8 = 0
+    static let boundsToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let fullSizeTrackingLayers = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   }
 
   /// The token for the bounds change listener.
   private var boundsToken: CancellableToken? {
-    get { getAssociatedObject(for: &AssociateKey.boundsToken) as? CancellableToken }
-    set { setAssociatedObject(newValue, for: &AssociateKey.boundsToken) }
+    get { getAssociatedObject(for: AssociateKey.boundsToken) as? CancellableToken }
+    set { setAssociatedObject(newValue, for: AssociateKey.boundsToken) }
   }
 
   struct LayerTrackingInfo {
@@ -213,7 +213,7 @@ private extension CALayer {
 
   /// The layers that track the bounds of the layer.
   private var fullSizeTrackingLayers: OrderedDictionary<ObjectIdentifier, LayerTrackingInfo> {
-    get { getAssociatedObject(for: &AssociateKey.fullSizeTrackingLayers) as? OrderedDictionary<ObjectIdentifier, LayerTrackingInfo> ?? [:] }
-    set { setAssociatedObject(newValue, for: &AssociateKey.fullSizeTrackingLayers) }
+    get { getAssociatedObject(for: AssociateKey.fullSizeTrackingLayers) as? OrderedDictionary<ObjectIdentifier, LayerTrackingInfo> ?? [:] }
+    set { setAssociatedObject(newValue, for: AssociateKey.fullSizeTrackingLayers) }
   }
 }

@@ -38,31 +38,31 @@ import ChouTi
 private extension CALayer {
 
   private enum AssociateKey {
-    static var layoutSublayersBlocks: UInt8 = 0
-    static var layoutSublayersInterceptToken: UInt8 = 0
-    static var viewLayoutInterceptToken: UInt8 = 0
+    static let layoutSublayersBlocks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let layoutSublayersInterceptToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let viewLayoutInterceptToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   }
 
   private typealias LayoutSublayersBlocks = OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer) -> Void>>
 
   private var layoutSublayersBlocks: LayoutSublayersBlocks {
     get {
-      getAssociatedObject(for: &AssociateKey.layoutSublayersBlocks) as? LayoutSublayersBlocks ?? LayoutSublayersBlocks()
+      getAssociatedObject(for: AssociateKey.layoutSublayersBlocks) as? LayoutSublayersBlocks ?? LayoutSublayersBlocks()
     }
     set {
-      setAssociatedObject(newValue, for: &AssociateKey.layoutSublayersBlocks)
+      setAssociatedObject(newValue, for: AssociateKey.layoutSublayersBlocks)
     }
   }
 
   private var layoutSublayersInterceptToken: CancellableToken? {
     get {
-      getAssociatedObject(for: &AssociateKey.layoutSublayersInterceptToken) as? CancellableToken
+      getAssociatedObject(for: AssociateKey.layoutSublayersInterceptToken) as? CancellableToken
     }
     set {
       if let newValue {
-        setAssociatedObject(newValue, for: &AssociateKey.layoutSublayersInterceptToken)
+        setAssociatedObject(newValue, for: AssociateKey.layoutSublayersInterceptToken)
       } else {
-        removeAssociatedObject(for: &AssociateKey.layoutSublayersInterceptToken)
+        removeAssociatedObject(for: AssociateKey.layoutSublayersInterceptToken)
       }
     }
   }
@@ -70,13 +70,13 @@ private extension CALayer {
   #if canImport(AppKit)
   private var viewLayoutInterceptToken: CancellableToken? {
     get {
-      getAssociatedObject(for: &AssociateKey.viewLayoutInterceptToken) as? CancellableToken
+      getAssociatedObject(for: AssociateKey.viewLayoutInterceptToken) as? CancellableToken
     }
     set {
       if let newValue {
-        setAssociatedObject(newValue, for: &AssociateKey.viewLayoutInterceptToken)
+        setAssociatedObject(newValue, for: AssociateKey.viewLayoutInterceptToken)
       } else {
-        removeAssociatedObject(for: &AssociateKey.viewLayoutInterceptToken)
+        removeAssociatedObject(for: AssociateKey.viewLayoutInterceptToken)
       }
     }
   }
