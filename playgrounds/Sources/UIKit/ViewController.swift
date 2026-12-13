@@ -69,6 +69,9 @@ class ViewController: UIViewController {
 
     addPresentingViewButton()
     addNavigationViewButton()
+    #if os(iOS)
+    addToolbarButton()
+    #endif
     addLayerWithShape()
     testBorderMetalLayer()
 
@@ -110,6 +113,25 @@ class ViewController: UIViewController {
   @objc private func showNavigationView() {
     present(NavigationDemoViewController(), animated: true)
   }
+
+  #if os(iOS)
+  private func addToolbarButton() {
+    let button = UIButton(type: .system)
+    button.setTitle("Toolbar", for: .normal)
+    button.addTarget(self, action: #selector(showToolbar), for: .touchUpInside)
+    button.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(button)
+
+    NSLayoutConstraint.activate([
+      button.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      button.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -96),
+    ])
+  }
+
+  @objc private func showToolbar() {
+    present(NavigationDemoViewController(makeRootPage: { _ in ToolbarDemoPage() }), animated: true)
+  }
+  #endif
 
   private func addLayerWithShape() {
     let layer = BaseCALayer()
