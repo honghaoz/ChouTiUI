@@ -1,5 +1,5 @@
 //
-//  NavigationBarButtonNode.swift
+//  BarButtonNode.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/3/26.
@@ -38,7 +38,7 @@ import UIKit
 import ChouTi
 import ComposeUI
 
-extension NavigationBarButtonItem {
+extension BarButtonItem {
 
   /// Makes the node that shows the button.
   ///
@@ -390,7 +390,7 @@ extension NavigationBarButtonItem {
   private enum Constants {
 
     /// The width that a title has at least.
-    static let minTitleWidth = NavigationBarButtonItem.width(of: "Back")
+    static let minTitleWidth = BarButtonItem.width(of: "Back")
 
     /// The space beside a title.
     static let titlePadding: CGFloat = 8

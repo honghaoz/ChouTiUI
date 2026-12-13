@@ -1,5 +1,5 @@
 //
-//  NavigationBarButtonItem.swift
+//  BarButtonItem.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/3/26.
@@ -37,8 +37,8 @@ import UIKit
 
 import ComposeUI
 
-/// A button on a navigation bar.
-public struct NavigationBarButtonItem {
+/// A button on a bar, such as a navigation bar.
+public struct BarButtonItem {
 
   /// The content of a button.
   public enum Content {
@@ -152,9 +152,9 @@ public struct NavigationBarButtonItem {
                            isSelected: Bool = false,
                            holdsPressedLook: Bool = false,
                            keyEquivalents: [KeyEquivalent] = [],
-                           action: @escaping () -> Void) -> NavigationBarButtonItem
+                           action: @escaping () -> Void) -> BarButtonItem
   {
-    NavigationBarButtonItem(
+    BarButtonItem(
       content: .title(title),
       style: style,
       isSelected: isSelected,
@@ -169,7 +169,7 @@ public struct NavigationBarButtonItem {
   /// selected.
   ///
   /// - Parameters:
-  ///   - shape: The shape, which fills a square as high as a navigation bar button.
+  ///   - shape: The shape, which fills a square as high as a bar button.
   ///   - style: The button's style. A button with a border has the shape on its background, and looks pressed while
   ///     it's selected.
   ///   - accessibilityLabel: The name of the button for VoiceOver.
@@ -188,9 +188,9 @@ public struct NavigationBarButtonItem {
                            isSelected: Bool = false,
                            holdsPressedLook: Bool = false,
                            keyEquivalents: [KeyEquivalent] = [],
-                           action: @escaping () -> Void) -> NavigationBarButtonItem
+                           action: @escaping () -> Void) -> BarButtonItem
   {
-    NavigationBarButtonItem(
+    BarButtonItem(
       content: .shape(shape),
       style: style,
       isSelected: isSelected,
@@ -204,7 +204,7 @@ public struct NavigationBarButtonItem {
   /// Makes a button with custom content.
   ///
   /// - Parameters:
-  ///   - width: The content's width. The height is the one of a navigation bar button.
+  ///   - width: The content's width. The height is the one of a bar button.
   ///   - style: The button's style.
   ///   - accessibilityLabel: The name of the button for VoiceOver.
   ///   - isSelected: Whether the content is given the selected state, such as for a button that turns a mode on.
@@ -224,9 +224,9 @@ public struct NavigationBarButtonItem {
                             holdsPressedLook: Bool = false,
                             keyEquivalents: [KeyEquivalent] = [],
                             @ComposeContentBuilder content: @escaping (ButtonState) -> ComposeContent,
-                            action: @escaping () -> Void) -> NavigationBarButtonItem
+                            action: @escaping () -> Void) -> BarButtonItem
   {
-    NavigationBarButtonItem(
+    BarButtonItem(
       content: .custom(width: width, content),
       style: style,
       isSelected: isSelected,
@@ -243,8 +243,8 @@ public struct NavigationBarButtonItem {
   ///   - title: The text.
   ///   - action: The block to call when the button is tapped.
   /// - Returns: A button.
-  static func back(_ title: String, action: @escaping () -> Void) -> NavigationBarButtonItem {
-    NavigationBarButtonItem(
+  static func back(_ title: String, action: @escaping () -> Void) -> BarButtonItem {
+    BarButtonItem(
       content: .title(title),
       style: .bordered,
       keyEquivalents: Constants.backKeyEquivalents,

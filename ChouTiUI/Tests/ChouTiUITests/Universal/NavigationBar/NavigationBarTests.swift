@@ -172,7 +172,7 @@ class NavigationBarTests: XCTestCase {
 
     // then: the back button is there again
     expect(title.frame.width) == titleWidth
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size(at: leading.displayScale)
+    expect(leading.frame.size) == BarButtonItem.back("Home", action: {}).size(at: leading.displayScale)
     expect(trailing.isHidden) == true
   }
 
@@ -202,7 +202,7 @@ class NavigationBarTests: XCTestCase {
     // then: it shows the last content and back title
     expect(trailing.isHidden) == false
     expect(trailing.frame.size) == content.trailingItems[0].size(at: trailing.displayScale)
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Home page", action: {}).size(at: leading.displayScale)
+    expect(leading.frame.size) == BarButtonItem.back("Home page", action: {}).size(at: leading.displayScale)
   }
 
   func test_update_contentAndBackTitle_layOutOnce() {
@@ -367,7 +367,7 @@ class NavigationBarTests: XCTestCase {
     var backCount = 0
     var nextCount = 0
     bar.onBack = { backCount += 1 }
-    let next = NavigationBarButtonItem.title("Next", keyEquivalents: [.rightArrow, KeyEquivalent("r", .command)], action: { nextCount += 1 })
+    let next = BarButtonItem.title("Next", keyEquivalents: [.rightArrow, KeyEquivalent("r", .command)], action: { nextCount += 1 })
     bar.show(NavigationBarContent(title: "Settings", trailingItems: [next]), of: BaseView(), backTitle: "Home", transition: .none)
     let container = try bar.superview.unwrap()
     let field = NSTextField(frame: CGRect(x: 0, y: 100, width: 200, height: 24))
@@ -418,7 +418,7 @@ class NavigationBarTests: XCTestCase {
     var backCount = 0
     var nextCount = 0
     bar.onBack = { backCount += 1 }
-    let next = NavigationBarButtonItem.title("Next", keyEquivalents: [KeyEquivalent("r", .command)], action: {
+    let next = BarButtonItem.title("Next", keyEquivalents: [KeyEquivalent("r", .command)], action: {
       nextCount += 1
       bar.show(NavigationBarContent(title: "Next"), of: BaseView(), backTitle: "Settings", transition: .none)
     })
@@ -493,7 +493,7 @@ class NavigationBarTests: XCTestCase {
     var backCount = 0
     var nextCount = 0
     bar.onBack = { backCount += 1 }
-    let next = NavigationBarButtonItem.title("Next", keyEquivalents: [KeyEquivalent("r", .command)], action: { nextCount += 1 })
+    let next = BarButtonItem.title("Next", keyEquivalents: [KeyEquivalent("r", .command)], action: { nextCount += 1 })
     bar.show(NavigationBarContent(title: "Settings", trailingItems: [next]), of: BaseView(), backTitle: "Home", transition: .none)
     let nsWindow = try bar.window.unwrap()
     expect(nsWindow.performKeyEquivalent(with: .characterKey("r", keyCode: kVK_ANSI_R, modifierFlags: .command, in: nsWindow))) == true

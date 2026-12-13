@@ -96,13 +96,13 @@ public extension NavigationPageType {
   }
 
   /// The buttons on the left side of the navigation bar. A pushed page with none gets a back button.
-  var navigationLeadingBarButtonItems: [NavigationBarButtonItem] {
+  var navigationLeadingBarButtonItems: [BarButtonItem] {
     get { navigationBarContent.value.leadingItems }
     set { navigationBarContent.value.leadingItems = newValue }
   }
 
   /// The buttons on the right side of the navigation bar.
-  var navigationTrailingBarButtonItems: [NavigationBarButtonItem] {
+  var navigationTrailingBarButtonItems: [BarButtonItem] {
     get { navigationBarContent.value.trailingItems }
     set { navigationBarContent.value.trailingItems = newValue }
   }

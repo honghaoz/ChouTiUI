@@ -41,7 +41,7 @@ class NavigationBarItemsViewTests: XCTestCase {
 
   func test_layout_firstPage() throws {
     // given: the items of a first page
-    let trailing = NavigationBarButtonItem.title("Edit", action: {})
+    let trailing = BarButtonItem.title("Edit", action: {})
     let view = makeView(NavigationBarContent(title: "Home", trailingItems: [trailing]), backTitle: nil)
 
     // then: the title is in the center, and the button is on the right side
@@ -61,12 +61,12 @@ class NavigationBarItemsViewTests: XCTestCase {
     let (_, leading, _) = try parts(of: view)
     expect(leading.isHidden) == false
     expect(leading.frame.minX) == Sizing.iOS.navigationBarButtonEdgeInsets
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size(at: leading.displayScale)
+    expect(leading.frame.size) == BarButtonItem.back("Home", action: {}).size(at: leading.displayScale)
   }
 
   func test_layout_pushedPage_ownItems() throws {
     // given: the items of a pushed page with its own buttons
-    let items = [NavigationBarButtonItem.title("One", action: {}), .title("Two", action: {})]
+    let items = [BarButtonItem.title("One", action: {}), .title("Two", action: {})]
     let view = makeView(NavigationBarContent(title: "Settings", leadingItems: items), backTitle: "Home")
 
     // then: it has no back button
@@ -81,7 +81,7 @@ class NavigationBarItemsViewTests: XCTestCase {
 
     // then: the back button is short
     let (title, leading, _) = try parts(of: view)
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Back", action: {}).size(at: leading.displayScale)
+    expect(leading.frame.size) == BarButtonItem.back("Back", action: {}).size(at: leading.displayScale)
     expect(abs(title.frame.midX - 160) <= 1) == true
   }
 
@@ -91,7 +91,7 @@ class NavigationBarItemsViewTests: XCTestCase {
 
     // then: the back button says "Back"
     let (_, leading, _) = try parts(of: view)
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Back", action: {}).size(at: leading.displayScale)
+    expect(leading.frame.size) == BarButtonItem.back("Back", action: {}).size(at: leading.displayScale)
   }
 
   func test_layout_longTitle() throws {
@@ -135,8 +135,8 @@ class NavigationBarItemsViewTests: XCTestCase {
     // then: it's given the widths beside the back button with the previous page's title, and beside a short one
     let scale = view.displayScale
     let edgeInset = Sizing.iOS.navigationBarButtonEdgeInsets
-    let backWidth = NavigationBarButtonItem.back("Home", action: {}).size(at: scale).width
-    let shortBackWidth = NavigationBarButtonItem.back("Back", action: {}).size(at: scale).width
+    let backWidth = BarButtonItem.back("Home", action: {}).size(at: scale).width
+    let shortBackWidth = BarButtonItem.back("Back", action: {}).size(at: scale).width
     let expectedWidths = NavigationBarTitleView.Widths(preferred: 320 - (edgeInset * 2 + backWidth) * 2, max: 320 - (edgeInset * 2 + shortBackWidth) * 2)
     expect(widths.last) == expectedWidths
 
@@ -146,7 +146,7 @@ class NavigationBarItemsViewTests: XCTestCase {
     expect(abs(title.frame.midX - 160) <= scale.pixel) == true
     expect(title.frame.maxY) == view.bounds.height
     expect(title.frame.height > leading.frame.height) == true
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size(at: scale)
+    expect(leading.frame.size) == BarButtonItem.back("Home", action: {}).size(at: scale)
 
     // then: it shows the content
     (title as? ComposeView)?.refresh(animated: false)
@@ -161,7 +161,7 @@ class NavigationBarItemsViewTests: XCTestCase {
     // then: the back button is short, and the title view stays in the center between it and the right edge
     let (title, leading, _) = try parts(of: view)
     let scale = view.displayScale
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Back", action: {}).size(at: scale)
+    expect(leading.frame.size) == BarButtonItem.back("Back", action: {}).size(at: scale)
     expect(abs(title.frame.midX - 160) <= scale.pixel) == true
     expect(title.frame.minX >= leading.frame.maxX) == true
   }
@@ -194,7 +194,7 @@ class NavigationBarItemsViewTests: XCTestCase {
   func test_layout_titleView_firstPage() throws {
     // given: a first page with a title view and a button on the right side
     var widths: NavigationBarTitleView.Widths?
-    let trailing = NavigationBarButtonItem.title("Edit", action: {})
+    let trailing = BarButtonItem.title("Edit", action: {})
     let titleView = NavigationBarTitleView(
       width: {
         widths = $0
@@ -263,7 +263,7 @@ class NavigationBarItemsViewTests: XCTestCase {
       throw XCTSkip("needs trait overrides")
     }
     // given: the items of a page in a window
-    let trailingItem = NavigationBarButtonItem.title("Edit", action: {})
+    let trailingItem = BarButtonItem.title("Edit", action: {})
     let view = makeView(NavigationBarContent(title: "Settings", trailingItems: [trailingItem]), backTitle: "Home")
     let window = DisplayScaleTestWindow(view: view)
     defer { window.close() }
@@ -278,7 +278,7 @@ class NavigationBarItemsViewTests: XCTestCase {
       for x in [title.frame.minX, title.frame.maxX, leading.frame.maxX, trailing.frame.minX] {
         expect(abs(x * scale - (x * scale).rounded()) < 1e-6) == true
       }
-      expect(leading.frame.width) == NavigationBarButtonItem.back("Home", action: {}).size(at: DisplayScale(scale)).width
+      expect(leading.frame.width) == BarButtonItem.back("Home", action: {}).size(at: DisplayScale(scale)).width
       expect(trailing.frame.width) == trailingItem.size(at: DisplayScale(scale)).width
     }
   }
@@ -289,14 +289,14 @@ class NavigationBarItemsViewTests: XCTestCase {
     let view = makeView(NavigationBarContent(title: "Settings", trailingItems: [.title("Edit", action: {})]), backTitle: "Home")
     let (_, leading, trailing) = try parts(of: view)
     let trailingX = trailing.frame.minX
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size(at: leading.displayScale)
+    expect(leading.frame.size) == BarButtonItem.back("Home", action: {}).size(at: leading.displayScale)
 
     // when: the view gets too narrow for both buttons
     view.frame.size.width = 100
     view.layoutIfNeeded()
 
     // then: the back button is short, and pushes the other one out
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Back", action: {}).size(at: leading.displayScale)
+    expect(leading.frame.size) == BarButtonItem.back("Back", action: {}).size(at: leading.displayScale)
     expect(trailing.frame.minX) == leading.frame.maxX
     expect(trailing.frame.maxX > 100) == true
 
@@ -305,7 +305,7 @@ class NavigationBarItemsViewTests: XCTestCase {
     view.layoutIfNeeded()
 
     // then: the buttons are as before
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size(at: leading.displayScale)
+    expect(leading.frame.size) == BarButtonItem.back("Home", action: {}).size(at: leading.displayScale)
     expect(trailing.frame.minX) == trailingX
   }
 
@@ -555,7 +555,7 @@ class NavigationBarItemsViewTests: XCTestCase {
 
   func test_holdsPressedLook() throws {
     // given: items in a window, with a button that holds its pressed look after a tap
-    let item = NavigationBarButtonItem.custom(
+    let item = BarButtonItem.custom(
       holdsPressedLook: true,
       content: { state in
         ColorNode(state == .pressed ? .blue : .red)
