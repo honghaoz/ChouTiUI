@@ -1,5 +1,5 @@
 //
-//  NavigationBarTexture.swift
+//  BarTexture.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/3/26.
@@ -37,9 +37,9 @@ import UIKit
 
 import ChouTi
 
-/// The texture of a navigation bar, which looks like paper.
+/// The texture of a bar, which looks like paper.
 @MainActor
-enum NavigationBarTexture {
+enum BarTexture {
 
   /// The image to tile over the bar.
   static let image: Image = {

@@ -9,6 +9,7 @@
 - Add `NoNotchWindow`, a window with rounded corners that stays clear of the notch (iOS).
 - Add `TopHighlightLayer`, a layer that draws a thin bright line along a rounded rectangle's top edge.
 - Add `KeyEquivalent`, a keyboard shortcut.
+- Add `Toolbar`, a bar of buttons along the bottom of a page (iOS).
 
 ## [0.0.1](https://github.com/honghaoz/ChouTiUI/releases/tag/0.0.1) (2025-04-17)
 

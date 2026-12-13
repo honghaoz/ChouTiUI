@@ -1,5 +1,5 @@
 //
-//  NavigationBarBackgroundTests.swift
+//  BarBackgroundTests.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/3/26.
@@ -37,7 +37,7 @@ import XCTest
 @testable import ChouTiUI
 
 @MainActor
-class NavigationBarBackgroundTests: XCTestCase {
+class BarBackgroundTests: XCTestCase {
 
   func test_plain() {
     // given: a background without a shadow
@@ -76,7 +76,7 @@ class NavigationBarBackgroundTests: XCTestCase {
   func test_texture_removal() throws {
     // given: a background that fades out when it's removed
     let view = ComposeView {
-      VStack { NavigationBarBackground.make(hasShadow: false, scale: .mainScreen) }.transition(.opacity())
+      VStack { BarBackground.make(edge: .bottom, hasShadow: false, scale: .mainScreen) }.transition(.opacity())
     }
     view.frame = CGRect(x: 0, y: 0, width: 320, height: 50)
     let window = RouterTestWindow(view: view)
@@ -111,19 +111,97 @@ class NavigationBarBackgroundTests: XCTestCase {
     }
   }
 
+  func test_line_edge() throws {
+    for (edge, y) in [(BarBackground.Edge.bottom, 50 - DisplayScale.mainScreen.halfPoint), (.top, 0)] {
+      // given: a background with its line on an edge
+      let view = makeView(edge: edge, hasShadow: false)
+
+      // then: the line runs along that edge
+      let line = try layers(of: view).first { frame(of: $0, in: view).height == DisplayScale.mainScreen.halfPoint }.unwrap()
+      expect(frame(of: line, in: view)) == CGRect(x: 0, y: y, width: 320, height: DisplayScale.mainScreen.halfPoint)
+    }
+  }
+
+  func test_shadow_edge() throws {
+    // given: a background with its shadow past the top edge
+    let scale = DisplayScale(2)
+    let view = makeView(edge: .top, hasShadow: true, scale: scale)
+
+    // then: the shadow falls up by the same amount that a navigation bar's shadow falls down
+    let shadow = try layers(of: view).first { $0 is DropShadowLayer }.unwrap()
+    #if canImport(UIKit)
+    expect(shadow.shadowOffset) == CGSize(width: 0, height: -scale.pixel)
+    #else
+    expect(shadow.shadowOffset) == CGSize(width: 0, height: -(1 + scale.halfPoint))
+    #endif
+  }
+
+  func test_gradientHeight() throws {
+    for (edge, fillColor) in [(BarBackground.Edge.top, 0.83), (.bottom, 0.86)] {
+      // given: a background whose gradient covers only its top part
+      let view = makeView(edge: edge, hasShadow: false, gradientHeight: 50, height: 84)
+
+      // then: the gradient is as high as asked, and its last color fills the rest
+      let gradient = try layers(of: view).first { $0 is CAGradientLayer }.unwrap()
+      expect(frame(of: gradient, in: view)) == CGRect(x: 0, y: 0, width: 320, height: 50)
+      let fill = try layers(of: view).first { frame(of: $0, in: view) == CGRect(x: 0, y: 50, width: 320, height: 34) }.unwrap()
+      expect(fill.backgroundColor) == Color.whiteBlue(fillColor).cgColor
+    }
+  }
+
+  func test_gradient_edge() throws {
+    let cases: [(BarBackground.Edge, [CGFloat], [CGFloat])] = [
+      (.bottom, [0.96, 0.83, 0.86], [0, 0.95, 1]),
+      (.top, [0.96, 0.83], [0, 0.95]),
+    ]
+    for (edge, colors, locations) in cases {
+      // given: a background with its line on an edge
+      let view = makeView(edge: edge, hasShadow: false)
+
+      // then: the gradient gets lighter again only just above a bottom line
+      let gradient = try (layers(of: view).first { $0 is CAGradientLayer } as? CAGradientLayer).unwrap()
+      expect(gradient.colors as? [CGColor]) == colors.map { Color.whiteBlue($0).cgColor }
+      expect(gradient.locations?.map { CGFloat($0.doubleValue) }) == locations
+    }
+  }
+
   // MARK: - Helpers
+
+  /// The frame of a layer in a view, from the view's top-left corner.
+  ///
+  /// - Parameters:
+  ///   - layer: The layer.
+  ///   - view: The view.
+  /// - Returns: The frame.
+  private func frame(of layer: CALayer, in view: ComposeView) -> CGRect {
+    let frame = layer.superlayer.map { $0.convert(layer.frame, to: view.layer) } ?? layer.frame
+    #if canImport(AppKit)
+    // a view's layer on macOS has its origin at the bottom-left corner
+    return CGRect(x: frame.minX, y: view.bounds.height - frame.maxY, width: frame.width, height: frame.height)
+    #else
+    return frame
+    #endif
+  }
 
   /// Makes a view that shows a background.
   ///
   /// - Parameters:
-  ///   - hasShadow: Whether the bar has a shadow below it.
+  ///   - edge: The edge that faces the page.
+  ///   - hasShadow: Whether the bar has a shadow past that edge.
+  ///   - gradientHeight: How far the gradient goes down, or `nil` for the whole height.
+  ///   - height: The height of the background.
   ///   - scale: The scale of the display.
   /// - Returns: The view.
-  private func makeView(hasShadow: Bool, scale: DisplayScale = .mainScreen) -> ComposeView {
+  private func makeView(edge: BarBackground.Edge = .bottom,
+                        hasShadow: Bool,
+                        gradientHeight: CGFloat? = nil,
+                        height: CGFloat = 50,
+                        scale: DisplayScale = .mainScreen) -> ComposeView
+  {
     let view = ComposeView {
-      NavigationBarBackground.make(hasShadow: hasShadow, scale: scale)
+      BarBackground.make(edge: edge, hasShadow: hasShadow, gradientHeight: gradientHeight, scale: scale)
     }
-    view.frame = CGRect(x: 0, y: 0, width: 320, height: 50)
+    view.frame = CGRect(x: 0, y: 0, width: 320, height: height)
     view.refresh(animated: false)
     return view
   }

@@ -1,5 +1,5 @@
 //
-//  NavigationBarTextureTests.swift
+//  BarTextureTests.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/3/26.
@@ -36,11 +36,11 @@ import XCTest
 @testable import ChouTiUI
 
 @MainActor
-class NavigationBarTextureTests: XCTestCase {
+class BarTextureTests: XCTestCase {
 
   func test_image() throws {
     // given: the texture's image
-    let image = NavigationBarTexture.image
+    let image = BarTexture.image
 
     // then: it has two pixels in a point
     expect(image.size) == CGSize(width: 128, height: 128)
@@ -54,12 +54,12 @@ class NavigationBarTextureTests: XCTestCase {
 
     // then: it is made of the pixels
     let data = try (cgImage.dataProvider?.data as Data?).unwrap()
-    expect([UInt8](data.prefix(256))) == Array(NavigationBarTexture.makePixels().prefix(256))
+    expect([UInt8](data.prefix(256))) == Array(BarTexture.makePixels().prefix(256))
   }
 
   func test_pixels() {
     // given: the pixels
-    let pixels = NavigationBarTexture.makePixels()
+    let pixels = BarTexture.makePixels()
 
     // then: they vary a little around a middle gray
     expect(pixels.count) == 256 * 256
@@ -69,6 +69,6 @@ class NavigationBarTextureTests: XCTestCase {
     expect(abs(variance.squareRoot() - 12) < 0.2) == true
 
     // then: they are the same each time
-    expect(NavigationBarTexture.makePixels()) == pixels
+    expect(BarTexture.makePixels()) == pixels
   }
 }

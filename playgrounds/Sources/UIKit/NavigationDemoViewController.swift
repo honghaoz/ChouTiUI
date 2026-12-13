@@ -39,9 +39,25 @@ class NavigationDemoViewController: UIViewController, RouterAppearanceSource {
   private let hostingView = BaseView()
   private var router: Router?
 
+  /// Makes the page that the navigation view starts with.
+  private let makeRootPage: (Router) -> NavigationPageType
+
   private let appearanceSubject = CurrentValueSubject<RouterPageAppearance, Never>(.viewDidDisappear)
 
   var viewAppearancePublisher: AnyPublisher<RouterPageAppearance, Never> { appearanceSubject.eraseToAnyPublisher() }
+
+  /// Initialize a view controller.
+  ///
+  /// - Parameter makeRootPage: Makes the page that the navigation view starts with.
+  init(makeRootPage: @escaping (Router) -> NavigationPageType = { NavigationDemoPage(title: "Root", color: .systemTeal, router: $0) }) {
+    self.makeRootPage = makeRootPage
+    super.init(nibName: nil, bundle: nil)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
+  }
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -50,7 +66,7 @@ class NavigationDemoViewController: UIViewController, RouterAppearanceSource {
     view.addSubview(hostingView)
 
     let router = Router(hostingView: hostingView, appearanceSource: self)
-    router.start(navigationView: NavigationDemoPage(title: "Root", color: .systemTeal, router: router))
+    router.start(navigationView: makeRootPage(router))
     self.router = router
   }
 
