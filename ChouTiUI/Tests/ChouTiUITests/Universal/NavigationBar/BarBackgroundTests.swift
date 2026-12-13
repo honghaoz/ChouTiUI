@@ -137,24 +137,31 @@ class BarBackgroundTests: XCTestCase {
   }
 
   func test_gradientHeight() throws {
-    // given: a background whose gradient covers only its top part
-    let view = makeView(edge: .top, hasShadow: false, gradientHeight: 50, height: 84)
+    for (edge, fillColor) in [(BarBackground.Edge.top, 0.83), (.bottom, 0.86)] {
+      // given: a background whose gradient covers only its top part
+      let view = makeView(edge: edge, hasShadow: false, gradientHeight: 50, height: 84)
 
-    // then: the gradient is as high as asked, and its darkest color fills the rest
-    let gradient = try layers(of: view).first { $0 is CAGradientLayer }.unwrap()
-    expect(frame(of: gradient, in: view)) == CGRect(x: 0, y: 0, width: 320, height: 50)
-    let fill = try layers(of: view).first { frame(of: $0, in: view) == CGRect(x: 0, y: 50, width: 320, height: 34) }.unwrap()
-    expect(fill.backgroundColor) == Color.whiteBlue(0.83).cgColor
+      // then: the gradient is as high as asked, and its last color fills the rest
+      let gradient = try layers(of: view).first { $0 is CAGradientLayer }.unwrap()
+      expect(frame(of: gradient, in: view)) == CGRect(x: 0, y: 0, width: 320, height: 50)
+      let fill = try layers(of: view).first { frame(of: $0, in: view) == CGRect(x: 0, y: 50, width: 320, height: 34) }.unwrap()
+      expect(fill.backgroundColor) == Color.whiteBlue(fillColor).cgColor
+    }
   }
 
   func test_gradient_edge() throws {
-    for (edge, colors) in [(BarBackground.Edge.bottom, [0.96, 0.83, 0.86]), (.top, [0.96, 0.83])] {
+    let cases: [(BarBackground.Edge, [CGFloat], [CGFloat])] = [
+      (.bottom, [0.96, 0.83, 0.86], [0, 0.95, 1]),
+      (.top, [0.96, 0.83], [0, 0.95]),
+    ]
+    for (edge, colors, locations) in cases {
       // given: a background with its line on an edge
       let view = makeView(edge: edge, hasShadow: false)
 
       // then: the gradient gets lighter again only just above a bottom line
       let gradient = try (layers(of: view).first { $0 is CAGradientLayer } as? CAGradientLayer).unwrap()
       expect(gradient.colors as? [CGColor]) == colors.map { Color.whiteBlue($0).cgColor }
+      expect(gradient.locations?.map { CGFloat($0.doubleValue) }) == locations
     }
   }
 

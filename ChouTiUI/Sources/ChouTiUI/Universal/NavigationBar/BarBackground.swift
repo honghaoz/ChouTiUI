@@ -65,9 +65,9 @@ enum BarBackground {
     fileprivate var gradient: LinearGradientColor {
       switch self {
       case .top:
-        return LinearGradientColor([Constants.topColor, Constants.darkColor], [0, Constants.bevelLocation])
+        return Constants.topEdgeGradient
       case .bottom:
-        return LinearGradientColor([Constants.topColor, Constants.darkColor, Constants.bevelColor], [0, Constants.bevelLocation, 1])
+        return Constants.bottomEdgeGradient
       }
     }
 
@@ -152,6 +152,9 @@ enum BarBackground {
 
     /// Where the gradient is the darkest, and a bevel above a bottom line starts.
     static let bevelLocation: CGFloat = 0.95
+
+    static let topEdgeGradient = LinearGradientColor([topColor, darkColor], [0, bevelLocation])
+    static let bottomEdgeGradient = LinearGradientColor([topColor, darkColor, bevelColor], [0, bevelLocation, 1])
 
     static let textureOpacity: Float = 0.1
     static let textureBlendMode = "hardLightBlendMode"

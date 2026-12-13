@@ -61,7 +61,7 @@ public final class Toolbar: BaseView {
     /// A space that takes an equal share of the width that the buttons and the fixed spaces leave.
     case flexibleSpace
 
-    /// A space with a width.
+    /// A space with a width of at least 0.
     case fixedSpace(CGFloat)
   }
 
@@ -127,8 +127,8 @@ public final class Toolbar: BaseView {
     }
 
     itemsView.frame = CGRect(
-      x: safeAreaInsets.left,
-      y: 0,
+      x: bounds.minX + safeAreaInsets.left,
+      y: bounds.minY,
       width: max(0, bounds.width - safeAreaInsets.left - safeAreaInsets.right),
       height: barHeight
     )
@@ -155,6 +155,7 @@ public final class Toolbar: BaseView {
           // flexible spaces share the width that is left equally
           Spacer(height: 0)
         case .fixedSpace(let width):
+          ChouTi.assert(width >= 0, "a toolbar's fixed space must not be negative", metadata: ["width": "\(width)"])
           Spacer(width: width, height: 0)
         }
       }
