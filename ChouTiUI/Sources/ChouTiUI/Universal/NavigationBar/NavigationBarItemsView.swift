@@ -53,7 +53,7 @@ final class NavigationBarItemsView: BaseView {
   private let trailingView = ComposeView()
 
   /// The buttons in the leading view.
-  private var leadingItems: [NavigationBarButtonItem] = []
+  private var leadingItems: [BarButtonItem] = []
 
   /// Whether the back button in the leading view is short, or `nil` before the first layout.
   private var usesShortBackTitle: Bool?
@@ -228,7 +228,7 @@ final class NavigationBarItemsView: BaseView {
   ///
   /// - Parameter isShort: Whether the back button is short.
   /// - Returns: The buttons.
-  private func makeLeadingItems(isShort: Bool) -> [NavigationBarButtonItem] {
+  private func makeLeadingItems(isShort: Bool) -> [BarButtonItem] {
     guard content.leadingItems.isEmpty, let backTitle else {
       return content.leadingItems
     }
@@ -240,7 +240,7 @@ final class NavigationBarItemsView: BaseView {
   /// - Parameters:
   ///   - items: The buttons.
   ///   - view: The view.
-  private func setItems(_ items: [NavigationBarButtonItem], in view: ComposeView) {
+  private func setItems(_ items: [BarButtonItem], in view: ComposeView) {
     view.isHidden = items.isEmpty
     // a press that starts before the buttons go away can still end with a tap, so hit testing alone doesn't stop it.
     // the view keeps the content, so the content can't keep this view.
@@ -261,7 +261,7 @@ final class NavigationBarItemsView: BaseView {
   ///   - items: The buttons.
   ///   - x: Provides the left edge for the width.
   /// - Returns: The frame.
-  private func frame(of items: [NavigationBarButtonItem], x: (_ width: CGFloat) -> CGFloat) -> CGRect {
+  private func frame(of items: [BarButtonItem], x: (_ width: CGFloat) -> CGFloat) -> CGRect {
     let scale = displayScale
     let width = items.reduce(0) { $0 + $1.size(at: scale).width } + Constants.gap * CGFloat(max(0, items.count - 1))
     let height = Sizing.iOS.navigationBarButtonHeight
@@ -272,7 +272,7 @@ final class NavigationBarItemsView: BaseView {
   ///
   /// - Parameter items: The buttons.
   /// - Returns: The width.
-  private func sideWidth(of items: [NavigationBarButtonItem]) -> CGFloat {
+  private func sideWidth(of items: [BarButtonItem]) -> CGFloat {
     let scale = displayScale
     return items.reduce(Constants.edgeInset) { $0 + $1.size(at: scale).width + Constants.gap }
   }

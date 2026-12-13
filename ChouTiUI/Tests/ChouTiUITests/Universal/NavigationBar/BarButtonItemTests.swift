@@ -1,5 +1,5 @@
 //
-//  NavigationBarButtonItemTests.swift
+//  BarButtonItemTests.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/3/26.
@@ -41,14 +41,14 @@ import XCTest
 @testable import ChouTiUI
 
 @MainActor
-class NavigationBarButtonItemTests: XCTestCase {
+class BarButtonItemTests: XCTestCase {
 
   // MARK: - Items
 
   func test_title() {
     // given: a button with a text
     var tapCount = 0
-    let item = NavigationBarButtonItem.title("Done", action: { tapCount += 1 })
+    let item = BarButtonItem.title("Done", action: { tapCount += 1 })
 
     // then: it has a border, isn't a back button, and has no keyboard shortcuts
     expect(item.style) == .bordered
@@ -64,7 +64,7 @@ class NavigationBarButtonItemTests: XCTestCase {
 
   func test_custom() {
     // given: a button with custom content
-    let item = NavigationBarButtonItem.custom(width: 50, content: { _ in SpacerNode() }, action: {})
+    let item = BarButtonItem.custom(width: 50, content: { _ in SpacerNode() }, action: {})
 
     // then: it has no border
     expect(item.style) == .borderless
@@ -74,7 +74,7 @@ class NavigationBarButtonItemTests: XCTestCase {
 
   func test_back() {
     // given: a back button
-    let item = NavigationBarButtonItem.back("Home", action: {})
+    let item = BarButtonItem.back("Home", action: {})
 
     // then: it has the shape of a back button, and the left arrow key taps it on macOS
     expect(item.isBack) == true
@@ -89,11 +89,11 @@ class NavigationBarButtonItemTests: XCTestCase {
   func test_shape() {
     // given: a button with a shape
     var tapCount = 0
-    let item = NavigationBarButtonItem.shape(Circle(), accessibilityLabel: "Help", action: { tapCount += 1 })
+    let item = BarButtonItem.shape(Circle(), accessibilityLabel: "Help", action: { tapCount += 1 })
 
     // then: it has no border, and is a square as high as a button
     expect(item.style) == .borderless
-    expect(NavigationBarButtonItem.shape(Circle(), style: .bordered, accessibilityLabel: nil, action: {}).style) == .bordered
+    expect(BarButtonItem.shape(Circle(), style: .bordered, accessibilityLabel: nil, action: {}).style) == .bordered
     expect(item.isBack) == false
     expect(item.accessibilityLabel) == "Help"
     expect(item.isSelected) == false
@@ -110,7 +110,7 @@ class NavigationBarButtonItemTests: XCTestCase {
 
   func test_selected_holdsPressedLook_keyEquivalents() {
     // given: buttons that are selected, hold their pressed look and have a keyboard shortcut
-    let items: [NavigationBarButtonItem] = [
+    let items: [BarButtonItem] = [
       .title("Edit", isSelected: true, holdsPressedLook: true, keyEquivalents: ["e"], action: {}),
       .shape(Circle(), accessibilityLabel: nil, isSelected: true, holdsPressedLook: true, keyEquivalents: ["e"], action: {}),
       .custom(isSelected: true, holdsPressedLook: true, keyEquivalents: ["e"], content: { _ in SpacerNode() }, action: {}),
@@ -124,7 +124,7 @@ class NavigationBarButtonItemTests: XCTestCase {
     }
 
     // then: a back button does neither
-    let back = NavigationBarButtonItem.back("Home", action: {})
+    let back = BarButtonItem.back("Home", action: {})
     expect(back.isSelected) == false
     expect(back.holdsPressedLook) == false
   }
@@ -133,9 +133,9 @@ class NavigationBarButtonItemTests: XCTestCase {
 
   func test_size() {
     // given: buttons with a short and a long text
-    let short = NavigationBarButtonItem.title("A", action: {})
-    let shortest = NavigationBarButtonItem.title("Back", action: {})
-    let long = NavigationBarButtonItem.title("A long title", action: {})
+    let short = BarButtonItem.title("A", action: {})
+    let shortest = BarButtonItem.title("Back", action: {})
+    let long = BarButtonItem.title("A long title", action: {})
 
     // then: a short one is as wide as the default back button
     expect(short.size(at: .mainScreen)) == shortest.size(at: .mainScreen)
@@ -143,11 +143,11 @@ class NavigationBarButtonItemTests: XCTestCase {
     expect(long.size(at: .mainScreen).height) == Sizing.iOS.navigationBarButtonHeight
 
     // then: a back button has space for its arrow
-    expect(NavigationBarButtonItem.back("Back", action: {}).size(at: .mainScreen).width) == shortest.size(at: .mainScreen).width + 7
+    expect(BarButtonItem.back("Back", action: {}).size(at: .mainScreen).width) == shortest.size(at: .mainScreen).width + 7
   }
 
   func test_size_scale() throws {
-    let item = NavigationBarButtonItem.title("A long title", action: {})
+    let item = BarButtonItem.title("A long title", action: {})
     for scale in [1, 2, 3] as [CGFloat] {
       // when: get the size for a scale
       let width = item.size(at: DisplayScale(scale)).width
@@ -165,7 +165,7 @@ class NavigationBarButtonItemTests: XCTestCase {
   func test_content_scale() throws {
     for scale in [DisplayScale(1), DisplayScale(2), DisplayScale(3)] {
       // given: a view that shows the button's content for a scale
-      let item = NavigationBarButtonItem.title("Done", action: {})
+      let item = BarButtonItem.title("Done", action: {})
       let view = ComposeView { item.makeContent(state: .normal, scale: scale) }
       let window = RouterTestWindow(view: view)
       defer { window.close() }
@@ -187,7 +187,7 @@ class NavigationBarButtonItemTests: XCTestCase {
   }
 
   func test_content() throws {
-    for item in [NavigationBarButtonItem.title("Done", action: {}), .back("Home", action: {})] {
+    for item in [BarButtonItem.title("Done", action: {}), .back("Home", action: {})] {
       for state in [ButtonState.normal, .pressed] {
         // given: a view that shows the button's content
         let view = ComposeView { item.makeContent(state: state, scale: .mainScreen) }
@@ -216,7 +216,7 @@ class NavigationBarButtonItemTests: XCTestCase {
     ]
     for (state, colors) in cases {
       // given: a view that shows a button
-      let item = NavigationBarButtonItem.title("Done", action: {})
+      let item = BarButtonItem.title("Done", action: {})
       let view = ComposeView { item.makeContent(state: state, scale: .mainScreen) }
       let window = RouterTestWindow(view: view)
       defer { window.close() }
@@ -231,7 +231,7 @@ class NavigationBarButtonItemTests: XCTestCase {
 
   func test_content_removal() throws {
     // given: a view that shows a button, which fades out when it's removed
-    let item = NavigationBarButtonItem.title("Done", action: {})
+    let item = BarButtonItem.title("Done", action: {})
     let view = ComposeView { VStack { item.makeContent(state: .normal, scale: .mainScreen) }.transition(.opacity()) }
     let window = RouterTestWindow(view: view)
     defer { window.close() }
@@ -250,7 +250,7 @@ class NavigationBarButtonItemTests: XCTestCase {
   func test_content_borderless() {
     // given: a view that shows a button without a border
     var states: [ButtonState] = []
-    let item = NavigationBarButtonItem.custom(
+    let item = BarButtonItem.custom(
       width: 40,
       content: { state in
         _ = states.append(state)
@@ -270,10 +270,10 @@ class NavigationBarButtonItemTests: XCTestCase {
   }
 
   func test_content_selected() throws {
-    for style in [NavigationBarButtonItem.Style.bordered, .borderless] {
+    for style in [BarButtonItem.Style.bordered, .borderless] {
       // given: a view that shows a selected button with custom content, and one with a title
       var states: [ButtonState] = []
-      let custom = NavigationBarButtonItem.custom(
+      let custom = BarButtonItem.custom(
         width: 40,
         style: style,
         content: { state in
@@ -282,7 +282,7 @@ class NavigationBarButtonItemTests: XCTestCase {
         },
         action: {}
       )
-      let title = NavigationBarButtonItem.title("Edit", style: style, action: {})
+      let title = BarButtonItem.title("Edit", style: style, action: {})
       let view = ComposeView {
         HStack {
           custom.makeContent(state: .selected, scale: .mainScreen)
@@ -316,7 +316,7 @@ class NavigationBarButtonItemTests: XCTestCase {
     ]
     for (state, innerShadowOpacity, shadows) in cases {
       // given: a view that shows a button with a shape
-      let item = NavigationBarButtonItem.shape(Rectangle(), accessibilityLabel: nil, action: {})
+      let item = BarButtonItem.shape(Rectangle(), accessibilityLabel: nil, action: {})
       let view = ComposeView { item.makeContent(state: state, scale: scale) }
       let window = RouterTestWindow(view: view)
       defer { window.close() }
@@ -354,11 +354,11 @@ class NavigationBarButtonItemTests: XCTestCase {
     ]
     for (state, backgroundState) in cases {
       // given: a view that shows a button with a shape and a border, and a bordered title for the background's look
-      let item = NavigationBarButtonItem.shape(Circle(), style: .bordered, accessibilityLabel: nil, action: {})
+      let item = BarButtonItem.shape(Circle(), style: .bordered, accessibilityLabel: nil, action: {})
       let view = ComposeView { item.makeContent(state: state, scale: .mainScreen) }
       let window = RouterTestWindow(view: view)
       defer { window.close() }
-      let title = NavigationBarButtonItem.title("Done", action: {})
+      let title = BarButtonItem.title("Done", action: {})
       let titleView = ComposeView { title.makeContent(state: backgroundState, scale: .mainScreen) }
       let titleWindow = RouterTestWindow(view: titleView)
       defer { titleWindow.close() }
@@ -382,7 +382,7 @@ class NavigationBarButtonItemTests: XCTestCase {
   func test_content_shape_scale() throws {
     for scale in [DisplayScale(1), DisplayScale(2), DisplayScale(3)] {
       // given: a view that shows a selected button with a shape for a scale
-      let item = NavigationBarButtonItem.shape(Rectangle(), accessibilityLabel: nil, action: {})
+      let item = BarButtonItem.shape(Rectangle(), accessibilityLabel: nil, action: {})
       let view = ComposeView { item.makeContent(state: .selected, scale: scale) }
       let window = RouterTestWindow(view: view)
       defer { window.close() }
@@ -400,7 +400,7 @@ class NavigationBarButtonItemTests: XCTestCase {
 
   func test_content_shape_removal() throws {
     // given: a view that shows a button with a shape
-    let item = NavigationBarButtonItem.shape(Rectangle(), accessibilityLabel: nil, action: {})
+    let item = BarButtonItem.shape(Rectangle(), accessibilityLabel: nil, action: {})
     let view = ComposeView { item.makeContent(state: .normal, scale: .mainScreen) }
     let window = RouterTestWindow(view: view)
     defer { window.close() }
@@ -439,9 +439,9 @@ class NavigationBarButtonItemTests: XCTestCase {
     overlap.addRect(rect)
     overlap.addRect(rect.offsetBy(dx: 10, dy: 0))
 
-    var spreads: [(name: String, spread: (CGPath) -> CGPath)] = [("without union", { NavigationBarButtonItem.spreadWithoutUnion($0, by: 2) })]
+    var spreads: [(name: String, spread: (CGPath) -> CGPath)] = [("without union", { BarButtonItem.spreadWithoutUnion($0, by: 2) })]
     if #available(macOS 13.0, iOS 16.0, tvOS 16.0, visionOS 1.0, *) {
-      spreads.append(("union", { NavigationBarButtonItem.spread($0, by: 2) }))
+      spreads.append(("union", { BarButtonItem.spread($0, by: 2) }))
     }
     for (spreadName, spread) in spreads {
       for (name, path) in [("square", square), ("counterclockwise square", counterclockwiseSquare), ("rounded square", roundedSquare), ("triangle", triangle), ("ring", ring)] {
@@ -483,16 +483,16 @@ class NavigationBarButtonItemTests: XCTestCase {
         }
       }
       star.closeSubpath()
-      expect(NavigationBarButtonItem.spread(star, by: 2).contains(CGPoint(x: 10, y: 8), using: .winding)) == true
+      expect(BarButtonItem.spread(star, by: 2).contains(CGPoint(x: 10, y: 8), using: .winding)) == true
     }
 
     // then: no spread keeps the path
-    expect(NavigationBarButtonItem.spread(square, by: 0)) == square
+    expect(BarButtonItem.spread(square, by: 0)) == square
   }
 
   func test_node() {
     // given: a view that shows the button
-    let item = NavigationBarButtonItem.title("Done", action: {})
+    let item = BarButtonItem.title("Done", action: {})
     let view = ComposeView { self.makeNode(item) }
     view.frame = CGRect(x: 0, y: 0, width: 200, height: 50)
 
@@ -505,7 +505,7 @@ class NavigationBarButtonItemTests: XCTestCase {
   }
 
   func test_node_accessibilityLabel() throws {
-    let items: [(NavigationBarButtonItem, String?)] = [
+    let items: [(BarButtonItem, String?)] = [
       (.title("Done", action: {}), "Done"),
       (.title("+", accessibilityLabel: "Add", action: {}), "Add"),
       (.back("Home", action: {}), "Home"),
@@ -534,7 +534,7 @@ class NavigationBarButtonItemTests: XCTestCase {
   func test_node_selected() throws {
     // given: a view that shows a selected button
     var states: [ButtonState] = []
-    let item = NavigationBarButtonItem.custom(
+    let item = BarButtonItem.custom(
       isSelected: true,
       content: { state in
         _ = states.append(state)
@@ -555,7 +555,7 @@ class NavigationBarButtonItemTests: XCTestCase {
   #if canImport(AppKit)
   func test_node_hover() throws {
     // given: a view that shows the button
-    let item = NavigationBarButtonItem.title("Done", action: {})
+    let item = BarButtonItem.title("Done", action: {})
     let view = ComposeView { self.makeNode(item) }
     let window = RouterTestWindow(view: view)
     defer { window.close() }
@@ -582,7 +582,7 @@ class NavigationBarButtonItemTests: XCTestCase {
     // given: a view that shows the button
     var tapCount = 0
     var states: [ButtonState] = []
-    let item = NavigationBarButtonItem.custom(
+    let item = BarButtonItem.custom(
       width: 40,
       content: { state in
         _ = states.append(state)
@@ -615,7 +615,7 @@ class NavigationBarButtonItemTests: XCTestCase {
       // given: a view that shows a selected button, which holds its pressed look after a tap or not
       var tapCount = 0
       var states: [ButtonState] = []
-      let item = NavigationBarButtonItem.custom(
+      let item = BarButtonItem.custom(
         isSelected: true,
         holdsPressedLook: holdsPressedLook,
         content: { state in
@@ -646,7 +646,7 @@ class NavigationBarButtonItemTests: XCTestCase {
     // given: a view that shows a button that takes taps only when it's enabled
     var tapCount = 0
     var isEnabled = false
-    let item = NavigationBarButtonItem.title("Done", action: { tapCount += 1 })
+    let item = BarButtonItem.title("Done", action: { tapCount += 1 })
     let view = ComposeView { self.makeNode(item, isEnabled: { isEnabled }) }
     view.frame = CGRect(x: 0, y: 0, width: 200, height: 50)
     view.refresh(animated: false)
@@ -675,9 +675,9 @@ class NavigationBarButtonItemTests: XCTestCase {
     var nextCount = 0
     var plainCount = 0
     var isEnabled = true
-    let back = NavigationBarButtonItem.back("Home", action: { backCount += 1 })
-    let next = NavigationBarButtonItem.title("Next", keyEquivalents: [.rightArrow], action: { nextCount += 1 })
-    let plain = NavigationBarButtonItem.title("Done", action: { plainCount += 1 })
+    let back = BarButtonItem.back("Home", action: { backCount += 1 })
+    let next = BarButtonItem.title("Next", keyEquivalents: [.rightArrow], action: { nextCount += 1 })
+    let plain = BarButtonItem.title("Done", action: { plainCount += 1 })
     let view = ComposeView {
       HStack {
         self.makeNode(back, isEnabled: { isEnabled })
@@ -731,7 +731,7 @@ class NavigationBarButtonItemTests: XCTestCase {
   ///   - item: The button.
   ///   - isEnabled: Returns whether the button takes taps and keys now.
   /// - Returns: The node.
-  private func makeNode(_ item: NavigationBarButtonItem, isEnabled: @escaping () -> Bool = { true }) -> some ComposeNode {
+  private func makeNode(_ item: BarButtonItem, isEnabled: @escaping () -> Bool = { true }) -> some ComposeNode {
     item.makeNode(scale: .mainScreen, isEnabled: isEnabled)
   }
 

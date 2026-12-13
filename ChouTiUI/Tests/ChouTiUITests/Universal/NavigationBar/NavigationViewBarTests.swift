@@ -76,14 +76,14 @@ class NavigationViewBarTests: XCTestCase {
     // then: the bar updates
     expect(itemsViews(in: bar).map { $0 === pageItemsView }) == [true]
     let trailing = pageItemsView.subviews[1]
-    expect(trailing.frame.size) == NavigationBarButtonItem.title("Done", action: {}).size(at: trailing.displayScale)
+    expect(trailing.frame.size) == BarButtonItem.title("Done", action: {}).size(at: trailing.displayScale)
 
     // when: the covered page's content changes, and the bar lays out
     root.navigationTrailingBarButtonItems = [.title("Edit this", action: {})]
     bar.layoutIfNeeded()
 
     // then: the bar doesn't
-    expect(trailing.frame.size) == NavigationBarButtonItem.title("Done", action: {}).size(at: trailing.displayScale)
+    expect(trailing.frame.size) == BarButtonItem.title("Done", action: {}).size(at: trailing.displayScale)
   }
 
   func test_pushAndPop_itemsLeaveFromWhereTheyAre() throws {
@@ -161,24 +161,24 @@ class NavigationViewBarTests: XCTestCase {
     navigationView.push(page, animated: false, completion: nil)
     navigationView.layoutIfNeeded()
     let leading = try itemsViews(in: bar).first.unwrap().subviews[0]
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Home", action: {}).size(at: leading.displayScale)
+    expect(leading.frame.size) == BarButtonItem.back("Home", action: {}).size(at: leading.displayScale)
 
     // when: the previous page's title changes, and the bar lays out
     root.navigationTitle = "Inbox"
     bar.layoutIfNeeded()
 
     // then: the back button shows it
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Inbox", action: {}).size(at: leading.displayScale)
+    expect(leading.frame.size) == BarButtonItem.back("Inbox", action: {}).size(at: leading.displayScale)
 
     // when: the page's own content changes, and the bar lays out
     page.navigationTitle = "Sounds"
     bar.layoutIfNeeded()
 
     // then: the back button stays
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Inbox", action: {}).size(at: leading.displayScale)
+    expect(leading.frame.size) == BarButtonItem.back("Inbox", action: {}).size(at: leading.displayScale)
 
     // when: the page has its own button, the previous page's title changes, and the bar lays out
-    let ownItem = NavigationBarButtonItem.title("Cancel", action: {})
+    let ownItem = BarButtonItem.title("Cancel", action: {})
     page.navigationLeadingBarButtonItems = [ownItem]
     root.navigationTitle = "Home"
     bar.layoutIfNeeded()
@@ -203,7 +203,7 @@ class NavigationViewBarTests: XCTestCase {
     bar.layoutIfNeeded()
 
     // then: the back button still shows the page in between
-    expect(try itemsViews(in: bar).first.unwrap().subviews[0].frame.size) == NavigationBarButtonItem.back("Settings", action: {}).size(at: bar.displayScale)
+    expect(try itemsViews(in: bar).first.unwrap().subviews[0].frame.size) == BarButtonItem.back("Settings", action: {}).size(at: bar.displayScale)
 
     // when: pop to the page in between, the title of the first page changes again, and the bar lays out
     navigationView.pop(animated: false, completion: nil)
@@ -211,7 +211,7 @@ class NavigationViewBarTests: XCTestCase {
     bar.layoutIfNeeded()
 
     // then: the back button shows it
-    expect(try itemsViews(in: bar).first.unwrap().subviews[0].frame.size) == NavigationBarButtonItem.back("Favorites", action: {}).size(at: bar.displayScale)
+    expect(try itemsViews(in: bar).first.unwrap().subviews[0].frame.size) == BarButtonItem.back("Favorites", action: {}).size(at: bar.displayScale)
   }
 
   func test_contentChangesInViewWillAppear() throws {
@@ -268,7 +268,7 @@ class NavigationViewBarTests: XCTestCase {
     expect(itemsViews(in: bar).count) == 2
     expect(itemsViews(in: bar).first) === pageItemsView
     expect(itemsViews(in: bar).last) === rootItemsView
-    expect(pageItemsView.subviews[1].frame.size) == NavigationBarButtonItem.title("Done", action: {}).size(at: pageItemsView.displayScale)
+    expect(pageItemsView.subviews[1].frame.size) == BarButtonItem.title("Done", action: {}).size(at: pageItemsView.displayScale)
 
     // then: the bar is still over the pages
     expect(navigationView.subviews.last) === bar
@@ -303,7 +303,7 @@ class NavigationViewBarTests: XCTestCase {
     expect(itemsViews(in: bar).count) == 1
     let leading = try itemsViews(in: bar).first.unwrap().subviews[0]
     expect(leading.isHidden) == false
-    expect(leading.frame.size) == NavigationBarButtonItem.back("Back", action: {}).size(at: leading.displayScale)
+    expect(leading.frame.size) == BarButtonItem.back("Back", action: {}).size(at: leading.displayScale)
   }
 
   // MARK: - Back
