@@ -153,6 +153,21 @@ class ToolbarTests: XCTestCase {
     expect(self.buttonXs(in: toolbar)) == portraitXs
   }
 
+  func test_boundsOrigin() throws {
+    // given: a toolbar with a button
+    let toolbar = makeToolbar([button(40)])
+    expect(self.buttonXs(in: toolbar)) == [Constants.edgeInset]
+
+    // when: its bounds origin moves
+    toolbar.bounds.origin = CGPoint(x: 10, y: 20)
+
+    // then: the background covers the bounds, and the button moves with them
+    let buttonY: CGFloat = 20 + (Toolbar.defaultHeight - Sizing.iOS.navigationBarButtonHeight) / 2
+    expect(self.buttonFrames(in: toolbar).map(\.origin)) == [CGPoint(x: 10 + Constants.edgeInset, y: buttonY)]
+    let background = try toolbar.subviews.first.unwrap()
+    expect(background.frame) == toolbar.bounds
+  }
+
   func test_items_change() {
     // given: a toolbar with one button
     let toolbar = Toolbar(items: [button(40)])
