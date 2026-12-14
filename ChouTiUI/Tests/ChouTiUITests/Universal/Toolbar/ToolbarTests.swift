@@ -210,10 +210,17 @@ class ToolbarTests: XCTestCase {
     toolbar.layoutIfNeeded()
     toolbar.subviews.forEach { $0.layoutIfNeeded() }
 
-    // then: its line is along the top edge, and its shadow falls up
+    // then: its line is along the top edge with the highlight under it, and its shadow falls up
     let halfPoint = toolbar.displayScale.halfPoint
-    let lines = allLayers(of: toolbar).filter { frame(of: $0, in: toolbar).height == halfPoint }
-    expect(lines.map { frame(of: $0, in: toolbar) }) == [CGRect(x: 0, y: 0, width: 320, height: halfPoint)]
+    let scale = toolbar.displayScale.scale
+    // in whole pixels, as a layer's frame can be a rounding error away from them
+    let lines = allLayers(of: toolbar)
+      .map { frame(of: $0, in: toolbar).rounded(scaleFactor: scale) }
+      .filter { $0.height == CGRect(x: 0, y: 0, width: 0, height: halfPoint).rounded(scaleFactor: scale).height }
+    expect(lines) == [
+      CGRect(x: 0, y: 0, width: 320, height: halfPoint).rounded(scaleFactor: scale),
+      CGRect(x: 0, y: halfPoint, width: 320, height: halfPoint).rounded(scaleFactor: scale),
+    ]
     let shadow = try allLayers(of: toolbar).first { $0 is DropShadowLayer }.unwrap()
     expect(shadow.shadowOffset.height) < 0
   }

@@ -96,8 +96,6 @@ public final class Toolbar: BaseView {
     contentView.setContent { [weak self] view in
       if let self {
         ZStack {
-          // TODO: make the top shadow lighter, it looks a bit too dark
-          // TODO: add a white highlight line along the top edge
           BarBackground.make(edge: .top, hasShadow: true, scale: view.displayScale)
           self.makeItems(scale: view.displayScale)
         }

@@ -112,13 +112,47 @@ class BarBackgroundTests: XCTestCase {
   }
 
   func test_line_edge() throws {
-    for (edge, y) in [(BarBackground.Edge.bottom, 50 - DisplayScale.mainScreen.halfPoint), (.top, 0)] {
+    let halfPoint = DisplayScale.mainScreen.halfPoint
+    for (edge, y, alpha) in [(BarBackground.Edge.bottom, 50 - halfPoint, 0.425), (.top, 0, 0.25)] {
       // given: a background with its line on an edge
       let view = makeView(edge: edge, hasShadow: false)
 
-      // then: the line runs along that edge
-      let line = try layers(of: view).first { frame(of: $0, in: view).height == DisplayScale.mainScreen.halfPoint }.unwrap()
-      expect(frame(of: line, in: view)) == CGRect(x: 0, y: y, width: 320, height: DisplayScale.mainScreen.halfPoint)
+      // then: the line runs along that edge, fainter along a top edge
+      let line = try layers(of: view).first { frame(of: $0, in: view).height == halfPoint }.unwrap()
+      expect(frame(of: line, in: view)) == CGRect(x: 0, y: y, width: 320, height: halfPoint)
+      expect(line.backgroundColor) == Color.blackBlue(alpha).cgColor
+    }
+  }
+
+  func test_highlight() throws {
+    let halfPoint = DisplayScale.mainScreen.halfPoint
+
+    // given: backgrounds with their line on each edge
+    let top = makeView(edge: .top, hasShadow: false)
+    let bottom = makeView(edge: .bottom, hasShadow: false)
+
+    // then: only a top edge has a highlight, just under its line
+    let highlights = layers(of: top).filter { $0.backgroundColor == Color.white(alpha: 0.75).cgColor }
+    let scale = DisplayScale.mainScreen.scale
+    expect(highlights.map { frame(of: $0, in: top).rounded(scaleFactor: scale) }) == [
+      CGRect(x: 0, y: halfPoint, width: 320, height: halfPoint).rounded(scaleFactor: scale),
+    ]
+    expect(layers(of: bottom).contains { $0.backgroundColor == Color.white(alpha: 0.75).cgColor }) == false
+  }
+
+  func test_shadowOpacity_edge() throws {
+    #if canImport(UIKit)
+    let bottomOpacity: Float = 0.333
+    #else
+    let bottomOpacity: Float = 0.25
+    #endif
+    for (edge, opacity) in [(BarBackground.Edge.bottom, bottomOpacity), (.top, 0.2)] {
+      // given: a background with its shadow past an edge
+      let view = makeView(edge: edge, hasShadow: true)
+
+      // then: the shadow past a top edge is fainter
+      let shadow = try layers(of: view).first { $0 is DropShadowLayer }.unwrap()
+      expect(shadow.shadowOpacity) == opacity
     }
   }
 
