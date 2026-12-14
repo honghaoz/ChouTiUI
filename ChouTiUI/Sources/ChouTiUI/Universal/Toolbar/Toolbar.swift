@@ -37,17 +37,21 @@ import ComposeUI
 
 /// A tool bar.
 ///
+/// It doesn't handle safe areas. It's made for a window like `NoNotchWindow`, which stays clear of the notch and the
+/// screen's round corners.
+///
 /// ```swift
 /// let toolbar = Toolbar(items: [
 ///   .button(.title("Edit", action: { ... })),
 ///   .flexibleSpace,
 ///   .button(.title("Done", style: .bordered, action: { ... })),
 /// ])
+///
 /// toolbar.frame = CGRect(
 ///   x: 0,
-///   y: view.bounds.height - Toolbar.defaultHeight - view.safeAreaInsets.bottom,
+///   y: view.bounds.height - Toolbar.defaultHeight,
 ///   width: view.bounds.width,
-///   height: Toolbar.defaultHeight + view.safeAreaInsets.bottom
+///   height: Toolbar.defaultHeight
 /// )
 /// ```
 public final class Toolbar: BaseView {
@@ -65,22 +69,18 @@ public final class Toolbar: BaseView {
     case fixedSpace(CGFloat)
   }
 
-  /// The height of a toolbar above the bottom safe area, the same as a navigation bar's.
+  /// The height of a toolbar, the same as a navigation bar's.
   public nonisolated static var defaultHeight: CGFloat { Sizing.iOS.navigationBarHeight }
 
   /// The items, from left to right.
   public var items: [Item] {
     didSet {
-      itemsView.setNeedsRefresh(animated: false)
+      contentView.setNeedsRefresh(animated: false)
     }
   }
 
-  private let background = ComposeView()
-
-  private let itemsView = ComposeView()
-
-  /// The height above the bottom safe area that the background was made for.
-  private var barHeight: CGFloat?
+  /// The view that shows the background and the items.
+  private let contentView = ComposeView()
 
   // MARK: - Init
 
@@ -92,15 +92,16 @@ public final class Toolbar: BaseView {
 
     super.init(frame: .zero)
 
-    background.clippingBehavior = .never
-    addSubview(background)
-    addSubview(itemsView)
-
-    itemsView.setContent { [weak self] view in
+    contentView.clippingBehavior = .never // for the shadow, which falls past the top edge
+    contentView.setContent { [weak self] view in
       if let self {
-        self.makeItems(scale: view.displayScale)
+        ZStack {
+          BarBackground.make(edge: .top, hasShadow: true, scale: view.displayScale)
+          self.makeItems(scale: view.displayScale)
+        }
       }
     }
+    addSubview(contentView)
   }
 
   @available(*, unavailable)
@@ -113,25 +114,7 @@ public final class Toolbar: BaseView {
   override public func layoutSubviews() {
     super.layoutSubviews()
 
-    let barHeight = max(0, bounds.height - safeAreaInsets.bottom)
-    background.frame = bounds
-    if barHeight != self.barHeight {
-      self.barHeight = barHeight
-      // TODO: tweak the gradient colors, a line shows from the top of the safe area to the bottom of the screen
-      // TODO: make the top shadow lighter, it looks a bit too dark
-      // TODO: add a white highlight line along the top edge
-      background.setContent { view in
-        BarBackground.make(edge: .top, hasShadow: true, gradientHeight: barHeight, scale: view.displayScale)
-      }
-      background.setNeedsRefresh(animated: false)
-    }
-
-    itemsView.frame = CGRect(
-      x: bounds.minX + safeAreaInsets.left,
-      y: bounds.minY,
-      width: max(0, bounds.width - safeAreaInsets.left - safeAreaInsets.right),
-      height: barHeight
-    )
+    contentView.frame = bounds
   }
 
   /// Makes the content of the items: the buttons in a row, with the edge insets at its ends and a gap between two

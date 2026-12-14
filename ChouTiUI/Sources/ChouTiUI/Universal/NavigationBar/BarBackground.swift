@@ -71,13 +71,24 @@ enum BarBackground {
       }
     }
 
-    /// The color at the end of the gradient.
-    fileprivate var gradientEndColor: Color {
+    /// The color of the line along this edge. A top edge has a fainter one, as it stands out more against the light top
+    /// of the gradient than against its dark bottom.
+    fileprivate var lineColor: Color {
       switch self {
       case .top:
-        return Constants.darkColor
+        return Constants.topEdgeLineColor
       case .bottom:
-        return Constants.bevelColor
+        return Constants.bottomEdgeLineColor
+      }
+    }
+
+    /// The opacity of the shadow past this edge. Light falls from above, so a shadow that falls up is fainter.
+    fileprivate var shadowOpacity: CGFloat {
+      switch self {
+      case .top:
+        return Constants.topEdgeShadowOpacity
+      case .bottom:
+        return Constants.bottomEdgeShadowOpacity
       }
     }
 
@@ -97,34 +108,26 @@ enum BarBackground {
   /// - Parameters:
   ///   - edge: The edge that faces the page.
   ///   - hasShadow: Whether the bar has a shadow past that edge.
-  ///   - gradientHeight: How far the gradient goes down from the top, or `nil` for the whole height. Its last color goes
-  ///     on below it, such as below a toolbar's buttons down to the bottom edge of the screen.
   ///   - scale: The scale of the display.
   /// - Returns: The content.
   @ComposeContentBuilder
-  static func make(edge: Edge, hasShadow: Bool, gradientHeight: CGFloat? = nil, scale: DisplayScale) -> ComposeContent {
+  static func make(edge: Edge, hasShadow: Bool, scale: DisplayScale) -> ComposeContent {
     ZStack {
       if hasShadow {
         let shadowRadius = Constants.shadowRadius(at: scale)
         DropShadowNode(
           color: .blackBlue,
-          opacity: Constants.shadowOpacity,
+          opacity: edge.shadowOpacity,
           radius: shadowRadius,
           offset: CGSize(width: 0, height: Constants.shadowOffset(at: scale) * edge.shadowDirection),
-          // wider than the bar, so the shadow doesn't fade at the sides
-          path: { CGPath(rect: CGRect(origin: .zero, size: $0).insetBy(dx: -shadowRadius - 2, dy: 0), transform: nil) }
+          path: {
+            // wider than the bar, so the shadow doesn't fade at the sides
+            CGPath(rect: CGRect(origin: .zero, size: $0).insetBy(dx: -shadowRadius - 2, dy: 0), transform: nil)
+          }
         )
       }
 
-      if let gradientHeight {
-        VStack(spacing: 0) {
-          UnifiedColorNode(edge.gradient)
-            .frame(width: .flexible, height: .fixed(gradientHeight))
-          ColorNode(edge.gradientEndColor)
-        }
-      } else {
-        UnifiedColorNode(edge.gradient)
-      }
+      UnifiedColorNode(edge.gradient)
 
       ColorNode(Color(patternImage: BarTexture.image))
         .onUpdate { renderable, _ in
@@ -136,9 +139,17 @@ enum BarBackground {
           renderable.layer.compositingFilter = nil
         }
 
-      ColorNode(Constants.lineColor)
+      ColorNode(edge.lineColor)
         .frame(width: .flexible, height: .fixed(scale.halfPoint))
         .frame(width: .flexible, height: .flexible, alignment: edge.lineAlignment)
+
+      if edge == .top {
+        // light from above catches the edge, just under the line
+        ColorNode(Constants.topEdgeHighlightColor)
+          .frame(width: .flexible, height: .fixed(scale.halfPoint))
+          .padding(top: scale.halfPoint)
+          .frame(width: .flexible, height: .flexible, alignment: .top)
+      }
     }
   }
 
@@ -159,11 +170,15 @@ enum BarBackground {
     static let textureOpacity: Float = 0.1
     static let textureBlendMode = "hardLightBlendMode"
 
-    /// The color of the line along the edge that faces the page.
-    static let lineColor = Color.blackBlue(0.425)
+    static let topEdgeLineColor = Color.blackBlue(0.25)
+    static let bottomEdgeLineColor = Color.blackBlue(0.425)
+
+    static let topEdgeHighlightColor = Color.white(alpha: 0.75)
+
+    static let topEdgeShadowOpacity: CGFloat = 0.2
 
     #if canImport(UIKit)
-    static let shadowOpacity: CGFloat = 0.333
+    static let bottomEdgeShadowOpacity: CGFloat = 0.333
     static func shadowRadius(at scale: DisplayScale) -> CGFloat {
       1 + scale.pixel
     }
@@ -172,7 +187,7 @@ enum BarBackground {
       scale.pixel
     }
     #else
-    static let shadowOpacity: CGFloat = 0.25
+    static let bottomEdgeShadowOpacity: CGFloat = 0.25
     static func shadowRadius(at scale: DisplayScale) -> CGFloat {
       1
     }

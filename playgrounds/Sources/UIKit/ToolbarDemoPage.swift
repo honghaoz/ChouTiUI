@@ -73,7 +73,7 @@ final class ToolbarDemoPage: BaseView, NavigationPageType {
   override func layoutSubviews() {
     super.layoutSubviews()
 
-    let height = Toolbar.defaultHeight + safeAreaInsets.bottom
+    let height = Toolbar.defaultHeight
     toolbar.frame = CGRect(x: 0, y: bounds.height - height, width: bounds.width, height: height)
   }
 

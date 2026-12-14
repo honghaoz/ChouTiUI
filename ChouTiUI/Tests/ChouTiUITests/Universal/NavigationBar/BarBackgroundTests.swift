@@ -112,13 +112,47 @@ class BarBackgroundTests: XCTestCase {
   }
 
   func test_line_edge() throws {
-    for (edge, y) in [(BarBackground.Edge.bottom, 50 - DisplayScale.mainScreen.halfPoint), (.top, 0)] {
+    let halfPoint = DisplayScale.mainScreen.halfPoint
+    for (edge, y, alpha) in [(BarBackground.Edge.bottom, 50 - halfPoint, 0.425), (.top, 0, 0.25)] {
       // given: a background with its line on an edge
       let view = makeView(edge: edge, hasShadow: false)
 
-      // then: the line runs along that edge
-      let line = try layers(of: view).first { frame(of: $0, in: view).height == DisplayScale.mainScreen.halfPoint }.unwrap()
-      expect(frame(of: line, in: view)) == CGRect(x: 0, y: y, width: 320, height: DisplayScale.mainScreen.halfPoint)
+      // then: the line runs along that edge, fainter along a top edge
+      let line = try layers(of: view).first { frame(of: $0, in: view).height == halfPoint }.unwrap()
+      expect(frame(of: line, in: view)) == CGRect(x: 0, y: y, width: 320, height: halfPoint)
+      expect(line.backgroundColor) == Color.blackBlue(alpha).cgColor
+    }
+  }
+
+  func test_highlight() throws {
+    let halfPoint = DisplayScale.mainScreen.halfPoint
+
+    // given: backgrounds with their line on each edge
+    let top = makeView(edge: .top, hasShadow: false)
+    let bottom = makeView(edge: .bottom, hasShadow: false)
+
+    // then: only a top edge has a highlight, just under its line
+    let highlights = layers(of: top).filter { $0.backgroundColor == Color.white(alpha: 0.75).cgColor }
+    let scale = DisplayScale.mainScreen.scale
+    expect(highlights.map { frame(of: $0, in: top).rounded(scaleFactor: scale) }) == [
+      CGRect(x: 0, y: halfPoint, width: 320, height: halfPoint).rounded(scaleFactor: scale),
+    ]
+    expect(layers(of: bottom).contains { $0.backgroundColor == Color.white(alpha: 0.75).cgColor }) == false
+  }
+
+  func test_shadowOpacity_edge() throws {
+    #if canImport(UIKit)
+    let bottomOpacity: Float = 0.333
+    #else
+    let bottomOpacity: Float = 0.25
+    #endif
+    for (edge, opacity) in [(BarBackground.Edge.bottom, bottomOpacity), (.top, 0.2)] {
+      // given: a background with its shadow past an edge
+      let view = makeView(edge: edge, hasShadow: true)
+
+      // then: the shadow past a top edge is fainter
+      let shadow = try layers(of: view).first { $0 is DropShadowLayer }.unwrap()
+      expect(shadow.shadowOpacity) == opacity
     }
   }
 
@@ -134,19 +168,6 @@ class BarBackgroundTests: XCTestCase {
     #else
     expect(shadow.shadowOffset) == CGSize(width: 0, height: -(1 + scale.halfPoint))
     #endif
-  }
-
-  func test_gradientHeight() throws {
-    for (edge, fillColor) in [(BarBackground.Edge.top, 0.83), (.bottom, 0.86)] {
-      // given: a background whose gradient covers only its top part
-      let view = makeView(edge: edge, hasShadow: false, gradientHeight: 50, height: 84)
-
-      // then: the gradient is as high as asked, and its last color fills the rest
-      let gradient = try layers(of: view).first { $0 is CAGradientLayer }.unwrap()
-      expect(frame(of: gradient, in: view)) == CGRect(x: 0, y: 0, width: 320, height: 50)
-      let fill = try layers(of: view).first { frame(of: $0, in: view) == CGRect(x: 0, y: 50, width: 320, height: 34) }.unwrap()
-      expect(fill.backgroundColor) == Color.whiteBlue(fillColor).cgColor
-    }
   }
 
   func test_gradient_edge() throws {
@@ -188,20 +209,16 @@ class BarBackgroundTests: XCTestCase {
   /// - Parameters:
   ///   - edge: The edge that faces the page.
   ///   - hasShadow: Whether the bar has a shadow past that edge.
-  ///   - gradientHeight: How far the gradient goes down, or `nil` for the whole height.
-  ///   - height: The height of the background.
   ///   - scale: The scale of the display.
   /// - Returns: The view.
   private func makeView(edge: BarBackground.Edge = .bottom,
                         hasShadow: Bool,
-                        gradientHeight: CGFloat? = nil,
-                        height: CGFloat = 50,
                         scale: DisplayScale = .mainScreen) -> ComposeView
   {
     let view = ComposeView {
-      BarBackground.make(edge: edge, hasShadow: hasShadow, gradientHeight: gradientHeight, scale: scale)
+      BarBackground.make(edge: edge, hasShadow: hasShadow, scale: scale)
     }
-    view.frame = CGRect(x: 0, y: 0, width: 320, height: height)
+    view.frame = CGRect(x: 0, y: 0, width: 320, height: 50)
     view.refresh(animated: false)
     return view
   }

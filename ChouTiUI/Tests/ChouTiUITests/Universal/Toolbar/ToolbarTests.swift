@@ -161,11 +161,11 @@ class ToolbarTests: XCTestCase {
     // when: its bounds origin moves
     toolbar.bounds.origin = CGPoint(x: 10, y: 20)
 
-    // then: the background covers the bounds, and the button moves with them
+    // then: the content covers the bounds, and the button moves with them
     let buttonY: CGFloat = 20 + (Toolbar.defaultHeight - Sizing.iOS.navigationBarButtonHeight) / 2
     expect(self.buttonFrames(in: toolbar).map(\.origin)) == [CGPoint(x: 10 + Constants.edgeInset, y: buttonY)]
-    let background = try toolbar.subviews.first.unwrap()
-    expect(background.frame) == toolbar.bounds
+    let contentView = try toolbar.subviews.first.unwrap()
+    expect(contentView.frame) == toolbar.bounds
   }
 
   func test_items_change() {
@@ -183,7 +183,7 @@ class ToolbarTests: XCTestCase {
     expect(self.buttonXs(in: toolbar)).toEventually(beEqual(to: [first, second]))
   }
 
-  func test_safeArea() throws {
+  func test_safeArea() {
     // given: a toolbar along the bottom of a screen with a safe area at the bottom and the sides
     let viewController = UIViewController()
     viewController.additionalSafeAreaInsets = UIEdgeInsets(top: 0, left: 10, bottom: 34, right: 20)
@@ -191,31 +191,21 @@ class ToolbarTests: XCTestCase {
     window.rootViewController = viewController
     window.isHidden = false
     defer { window.isHidden = true }
-    let insets = viewController.view.safeAreaInsets
-    let height = Toolbar.defaultHeight + insets.bottom
-    let toolbar = Toolbar(items: [.flexibleSpace, button(40)])
-    toolbar.frame = CGRect(x: 0, y: 480 - height, width: 320, height: height)
+    let toolbar = makeToolbar([button(40), .flexibleSpace, button(50)])
+    toolbar.frame.origin.y = 480 - Toolbar.defaultHeight
     viewController.view.addSubview(toolbar)
 
     // when: it lays out
     let frames = buttonFrames(in: toolbar)
 
-    // then: the button is above the bottom safe area and inside the side ones
+    // then: the safe area doesn't move the buttons
     let buttonHeight = Sizing.iOS.navigationBarButtonHeight
+    let y = (Toolbar.defaultHeight - buttonHeight) / 2
+    expect(toolbar.safeAreaInsets.bottom) > 0
     expect(frames) == [
-      CGRect(
-        x: 320 - insets.right - Sizing.iOS.navigationBarButtonEdgeInsets - 40,
-        y: (Toolbar.defaultHeight - buttonHeight) / 2,
-        width: 40,
-        height: buttonHeight
-      ),
+      CGRect(x: Constants.edgeInset, y: y, width: 40, height: buttonHeight),
+      CGRect(x: 320 - Constants.edgeInset - 50, y: y, width: 50, height: buttonHeight),
     ]
-
-    // then: the gradient covers the bar above the safe area, and the background goes down to the bottom edge
-    let gradient = try allLayers(of: toolbar).first { $0 is CAGradientLayer && $0.bounds.width == 320 }.unwrap()
-    expect(frame(of: gradient, in: toolbar)) == CGRect(x: 0, y: 0, width: 320, height: Toolbar.defaultHeight)
-    let fill = try allLayers(of: toolbar).first { frame(of: $0, in: toolbar).minY == Toolbar.defaultHeight }.unwrap()
-    expect(frame(of: fill, in: toolbar)) == CGRect(x: 0, y: Toolbar.defaultHeight, width: 320, height: insets.bottom)
   }
 
   func test_line() throws {
@@ -225,10 +215,17 @@ class ToolbarTests: XCTestCase {
     toolbar.layoutIfNeeded()
     toolbar.subviews.forEach { $0.layoutIfNeeded() }
 
-    // then: its line is along the top edge, and its shadow falls up
+    // then: its line is along the top edge with the highlight under it, and its shadow falls up
     let halfPoint = toolbar.displayScale.halfPoint
-    let lines = allLayers(of: toolbar).filter { frame(of: $0, in: toolbar).height == halfPoint }
-    expect(lines.map { frame(of: $0, in: toolbar) }) == [CGRect(x: 0, y: 0, width: 320, height: halfPoint)]
+    let scale = toolbar.displayScale.scale
+    // in whole pixels, as a layer's frame can be a rounding error away from them
+    let lines = allLayers(of: toolbar)
+      .map { frame(of: $0, in: toolbar).rounded(scaleFactor: scale) }
+      .filter { $0.height == CGRect(x: 0, y: 0, width: 0, height: halfPoint).rounded(scaleFactor: scale).height }
+    expect(lines) == [
+      CGRect(x: 0, y: 0, width: 320, height: halfPoint).rounded(scaleFactor: scale),
+      CGRect(x: 0, y: halfPoint, width: 320, height: halfPoint).rounded(scaleFactor: scale),
+    ]
     let shadow = try allLayers(of: toolbar).first { $0 is DropShadowLayer }.unwrap()
     expect(shadow.shadowOffset.height) < 0
   }
