@@ -71,16 +71,6 @@ enum BarBackground {
       }
     }
 
-    /// The color at the end of the gradient.
-    fileprivate var gradientEndColor: Color {
-      switch self {
-      case .top:
-        return Constants.darkColor
-      case .bottom:
-        return Constants.bevelColor
-      }
-    }
-
     /// The sign of the shadow's vertical offset: down past the bottom edge, up past the top edge.
     fileprivate var shadowDirection: CGFloat {
       switch self {
@@ -97,12 +87,10 @@ enum BarBackground {
   /// - Parameters:
   ///   - edge: The edge that faces the page.
   ///   - hasShadow: Whether the bar has a shadow past that edge.
-  ///   - gradientHeight: How far the gradient goes down from the top, or `nil` for the whole height. Its last color goes
-  ///     on below it, such as below a toolbar's buttons down to the bottom edge of the screen.
   ///   - scale: The scale of the display.
   /// - Returns: The content.
   @ComposeContentBuilder
-  static func make(edge: Edge, hasShadow: Bool, gradientHeight: CGFloat? = nil, scale: DisplayScale) -> ComposeContent {
+  static func make(edge: Edge, hasShadow: Bool, scale: DisplayScale) -> ComposeContent {
     ZStack {
       if hasShadow {
         let shadowRadius = Constants.shadowRadius(at: scale)
@@ -116,15 +104,7 @@ enum BarBackground {
         )
       }
 
-      if let gradientHeight {
-        VStack(spacing: 0) {
-          UnifiedColorNode(edge.gradient)
-            .frame(width: .flexible, height: .fixed(gradientHeight))
-          ColorNode(edge.gradientEndColor)
-        }
-      } else {
-        UnifiedColorNode(edge.gradient)
-      }
+      UnifiedColorNode(edge.gradient)
 
       ColorNode(Color(patternImage: BarTexture.image))
         .onUpdate { renderable, _ in

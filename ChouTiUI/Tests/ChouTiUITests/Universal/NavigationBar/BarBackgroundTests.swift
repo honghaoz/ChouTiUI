@@ -136,19 +136,6 @@ class BarBackgroundTests: XCTestCase {
     #endif
   }
 
-  func test_gradientHeight() throws {
-    for (edge, fillColor) in [(BarBackground.Edge.top, 0.83), (.bottom, 0.86)] {
-      // given: a background whose gradient covers only its top part
-      let view = makeView(edge: edge, hasShadow: false, gradientHeight: 50, height: 84)
-
-      // then: the gradient is as high as asked, and its last color fills the rest
-      let gradient = try layers(of: view).first { $0 is CAGradientLayer }.unwrap()
-      expect(frame(of: gradient, in: view)) == CGRect(x: 0, y: 0, width: 320, height: 50)
-      let fill = try layers(of: view).first { frame(of: $0, in: view) == CGRect(x: 0, y: 50, width: 320, height: 34) }.unwrap()
-      expect(fill.backgroundColor) == Color.whiteBlue(fillColor).cgColor
-    }
-  }
-
   func test_gradient_edge() throws {
     let cases: [(BarBackground.Edge, [CGFloat], [CGFloat])] = [
       (.bottom, [0.96, 0.83, 0.86], [0, 0.95, 1]),
@@ -188,20 +175,16 @@ class BarBackgroundTests: XCTestCase {
   /// - Parameters:
   ///   - edge: The edge that faces the page.
   ///   - hasShadow: Whether the bar has a shadow past that edge.
-  ///   - gradientHeight: How far the gradient goes down, or `nil` for the whole height.
-  ///   - height: The height of the background.
   ///   - scale: The scale of the display.
   /// - Returns: The view.
   private func makeView(edge: BarBackground.Edge = .bottom,
                         hasShadow: Bool,
-                        gradientHeight: CGFloat? = nil,
-                        height: CGFloat = 50,
                         scale: DisplayScale = .mainScreen) -> ComposeView
   {
     let view = ComposeView {
-      BarBackground.make(edge: edge, hasShadow: hasShadow, gradientHeight: gradientHeight, scale: scale)
+      BarBackground.make(edge: edge, hasShadow: hasShadow, scale: scale)
     }
-    view.frame = CGRect(x: 0, y: 0, width: 320, height: height)
+    view.frame = CGRect(x: 0, y: 0, width: 320, height: 50)
     view.refresh(animated: false)
     return view
   }
