@@ -196,11 +196,16 @@ class ToolbarTests: XCTestCase {
     viewController.view.addSubview(toolbar)
 
     // when: it lays out
-    let xs = buttonXs(in: toolbar)
+    let frames = buttonFrames(in: toolbar)
 
     // then: the safe area doesn't move the buttons
+    let buttonHeight = Sizing.iOS.navigationBarButtonHeight
+    let y = (Toolbar.defaultHeight - buttonHeight) / 2
     expect(toolbar.safeAreaInsets.bottom) > 0
-    expect(xs) == [Constants.edgeInset, 320 - Constants.edgeInset - 50]
+    expect(frames) == [
+      CGRect(x: Constants.edgeInset, y: y, width: 40, height: buttonHeight),
+      CGRect(x: 320 - Constants.edgeInset - 50, y: y, width: 50, height: buttonHeight),
+    ]
   }
 
   func test_line() throws {
