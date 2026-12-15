@@ -226,7 +226,7 @@ class ToolbarTests: XCTestCase {
       CGRect(x: 0, y: 0, width: 320, height: halfPoint).rounded(scaleFactor: scale),
       CGRect(x: 0, y: halfPoint, width: 320, height: halfPoint).rounded(scaleFactor: scale),
     ]
-    let shadow = try allLayers(of: toolbar).first { $0 is DropShadowLayer }.unwrap()
+    let shadow = try allLayers(of: toolbar).first { $0 is BarShadowLayer }.unwrap()
     expect(shadow.shadowOffset.height) < 0
   }
 

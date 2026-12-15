@@ -139,6 +139,57 @@ class PageHostViewTests: XCTestCase {
     expect(shadowLayer.bounds.size) == CGSize(width: 148, height: 448)
   }
 
+  func test_barShadow() throws {
+    // given: a host view
+    let pageView = BaseView()
+    let hostView = PageHostView(pageView: pageView, cornerRadius: 0)
+    hostView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let clipView = try pageView.superview.unwrap()
+
+    // then: it has no bar shadow
+    expect(hostView.barShadowHeight) == nil
+    expect(clipView.subviews.count) == 1
+
+    // when: a bar over the top of the page has a shadow
+    hostView.barShadowHeight = 44
+    hostView.layoutIfNeeded()
+
+    // then: the bar's shadow is over the page, at the bar's frame, and clipped with the page
+    let barShadowView = try (clipView.subviews.last as? ComposeView).unwrap()
+    expect(clipView.subviews.count) == 2
+    expect(clipView.subviews.first) === pageView
+    expect(barShadowView.isHidden) == false
+    expect(barShadowView.frame) == CGRect(x: 0, y: 0, width: 320, height: 44)
+    barShadowView.refresh(animated: false)
+    let shadowLayer = try barShadowLayer(in: barShadowView).unwrap()
+    expect(shadowLayer.frame) == barShadowView.bounds
+    expect(shadowLayer.shadowOffset.height) > 0
+
+    // when: the host view's size changes
+    hostView.frame = CGRect(x: 0, y: 0, width: 480, height: 320)
+    hostView.layoutIfNeeded()
+
+    // then: the shadow keeps the bar's height at the new width
+    expect(barShadowView.frame) == CGRect(x: 0, y: 0, width: 480, height: 44)
+
+    // when: the bar has no shadow
+    hostView.barShadowHeight = nil
+    hostView.layoutIfNeeded()
+
+    // then: the shadow is hidden at once
+    expect(barShadowView.isHidden) == true
+
+    // when: the bar has a shadow again, at another height
+    hostView.barShadowHeight = 50
+    hostView.layoutIfNeeded()
+
+    // then: the same view shows it again, at the bar's frame
+    expect(clipView.subviews.count) == 2
+    expect(clipView.subviews.last) === barShadowView
+    expect(barShadowView.isHidden) == false
+    expect(barShadowView.frame) == CGRect(x: 0, y: 0, width: 480, height: 50)
+  }
+
   func test_shadowImage() throws {
     for cornerRadius: CGFloat in [0, 12, 20] {
       // when: make the shadow image for a corner radius
@@ -272,6 +323,23 @@ extension PageHostViewTests {
     return (0 ..< height).map { y in
       (0 ..< width).map { x in Int(bytes[y * width + x]) }
     }
+  }
+}
+
+extension PageHostViewTests {
+
+  /// The bar shadow layer in a view.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The layer.
+  func barShadowLayer(in view: View) -> BarShadowLayer? {
+    func layers(in layer: CALayer) -> [CALayer] {
+      [layer] + (layer.sublayers ?? []).flatMap { layers(in: $0) }
+    }
+    func views(of view: View) -> [View] {
+      [view] + view.subviews.flatMap { views(of: $0) }
+    }
+    return views(of: view).compactMap { $0.layer as CALayer? }.flatMap { layers(in: $0) }.compactMap { $0 as? BarShadowLayer }.first
   }
 }
 

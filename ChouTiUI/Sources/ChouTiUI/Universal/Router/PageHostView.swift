@@ -38,7 +38,7 @@ import UIKit
 import ChouTi
 import ComposeUI
 
-/// A view that shows a page with rounded corners and a shadow.
+/// A view that shows a page with rounded corners and a shadow, and the shadow of a bar over the top of the page.
 ///
 /// A page is expected to be bigger than its corners and the shadow next to them, which is about 90 points a side for a
 /// corner radius of 12. The shadow of a smaller page shrinks with it.
@@ -55,6 +55,33 @@ final class PageHostView: BaseView {
 
   /// Clips the page to the rounded corners, so that the shadow isn't clipped.
   private let clipView = BaseView()
+
+  /// Shows the shadow of the bar over the top of the page.
+  ///
+  /// It's over the page and clipped with it, so it slides along with the page.
+  private var barShadowView: ComposeView?
+
+  /// The height of the bar over the top of the page, whose shadow falls on the page, or `nil` for no shadow.
+  var barShadowHeight: CGFloat? {
+    didSet {
+      guard barShadowHeight != oldValue else {
+        return
+      }
+
+      if barShadowHeight != nil, barShadowView == nil {
+        let barShadowView = ComposeView()
+        barShadowView.clippingBehavior = .never // for the shadow, which falls past the bar's bottom edge
+        barShadowView.setContent {
+          BarShadowNode(edge: .bottom)
+        }
+        barShadowView.setNeedsRefresh(animated: false)
+        clipView.addSubview(barShadowView)
+        self.barShadowView = barShadowView
+      }
+      barShadowView?.isHidden = barShadowHeight == nil
+      setNeedsLayout()
+    }
+  }
 
   init(pageView: View, cornerRadius: CGFloat) {
     self.pageView = pageView
@@ -85,6 +112,9 @@ final class PageHostView: BaseView {
     clipView.frame = bounds
     if pageView.superview === clipView {
       pageView.frame = clipView.bounds
+    }
+    if let barShadowView, let barShadowHeight {
+      barShadowView.frame = CGRect(x: 0, y: 0, width: clipView.bounds.width, height: barShadowHeight)
     }
 
     shadowView.frame = bounds.insetBy(dx: -Constants.shadowMargin, dy: -Constants.shadowMargin)

@@ -64,9 +64,7 @@ public final class NavigationBar: BaseView {
   var isLeaving: () -> Bool = { false }
   #endif
 
-  private let background = ComposeView()
-
-  private var content = NavigationBarContent()
+  private let backgroundView = ComposeView()
 
   /// The views that show the content now.
   private var itemsView: NavigationBarItemsView?
@@ -83,9 +81,12 @@ public final class NavigationBar: BaseView {
   public init() {
     super.init(frame: .zero)
 
-    addSubview(background)
-    background.clippingBehavior = .never
-    updateBackground()
+    addSubview(backgroundView)
+    // the pages show the bar's shadow, so it slides along with them
+    backgroundView.setContent { view in
+      BarBackground.make(edge: .bottom, hasShadow: false, scale: view.displayScale)
+    }
+    backgroundView.setNeedsRefresh(animated: false)
   }
 
   @available(*, unavailable)
@@ -106,9 +107,6 @@ public final class NavigationBar: BaseView {
     showPendingChanges() // the old page's latest content, which the new items mustn't get
     layoutIfNeeded() // the old items move from their places at the bar's size
 
-    let hadShadow = self.content.hasShadow
-    self.content = content
-
     let isAnimated = transition != .none && window != nil
     let oldItemsView = itemsView
     let allOldItemsViews = subviews.compactMap { $0 as? NavigationBarItemsView }
@@ -128,10 +126,6 @@ public final class NavigationBar: BaseView {
     itemsView = newItemsView
     newItemsView.frame = bounds
     newItemsView.layoutIfNeeded()
-
-    if hadShadow != content.hasShadow {
-      updateBackground()
-    }
 
     guard isAnimated, let oldItemsView else {
       allOldItemsViews.forEach { $0.removeFromSuperview() } // also the ones that still leave
@@ -163,24 +157,12 @@ public final class NavigationBar: BaseView {
   private func showPendingChanges() {
     if let content = pendingContent {
       pendingContent = nil
-      let hadShadow = self.content.hasShadow
-      self.content = content
       itemsView?.update(content)
-      if hadShadow != content.hasShadow {
-        updateBackground()
-      }
     }
     if let backTitle = pendingBackTitle {
       pendingBackTitle = nil
       itemsView?.update(backTitle: backTitle)
     }
-  }
-
-  private func updateBackground() {
-    background.setContent { [hasShadow = content.hasShadow] view in
-      BarBackground.make(edge: .bottom, hasShadow: hasShadow, scale: view.displayScale)
-    }
-    background.setNeedsRefresh(animated: false)
   }
 
   // MARK: - Keys
@@ -253,7 +235,7 @@ public final class NavigationBar: BaseView {
   override public func layoutSubviews() {
     super.layoutSubviews()
 
-    background.frame = bounds
+    backgroundView.frame = bounds
     itemsView?.frame = bounds
     showPendingChanges()
     itemsView?.layoutIfNeeded() // the items lay out once, at the bar's size, for all the changes

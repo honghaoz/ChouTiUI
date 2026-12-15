@@ -53,6 +53,9 @@ final class PageSlot {
   /// Whether the page was dismissed or popped, and still slides out.
   var isLeaving: Bool = false
 
+  /// Observes the page's bar content, for the shadow of the bar over the page.
+  var barShadowObservation: BindingObservation?
+
   /// Initialize a slot.
   ///
   /// - Parameters:

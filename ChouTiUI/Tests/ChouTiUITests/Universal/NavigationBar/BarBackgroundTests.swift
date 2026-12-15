@@ -47,12 +47,23 @@ class BarBackgroundTests: XCTestCase {
     expect(layers(of: view).contains { $0 is CAGradientLayer }) == true
   }
 
-  func test_shadow() {
-    // given: a background with a shadow
-    let view = makeView(hasShadow: true)
+  func test_shadow() throws {
+    for edge in [BarEdge.bottom, .top] {
+      // given: a background with a shadow past an edge
+      let view = makeView(edge: edge, hasShadow: true, scale: DisplayScale(2))
 
-    // then: it has one more layer than a plain one
-    expect(layers(of: view).count) == layers(of: makeView(hasShadow: false)).count + 1
+      // then: it has one more layer than a plain one, the bar's shadow past that edge
+      expect(layers(of: view).count) == layers(of: makeView(edge: edge, hasShadow: false)).count + 1
+      let shadow = try (layers(of: view).first { $0 is BarShadowLayer } as? BarShadowLayer).unwrap()
+      let expected = BarShadowLayer()
+      expected.frame = shadow.frame
+      expected.contentsScale = view.contentScaleFactor
+      expected.update(edge: edge)
+      expect(shadow.frame) == view.bounds
+      expect(shadow.shadowOpacity) == expected.shadowOpacity
+      expect(shadow.shadowOffset) == expected.shadowOffset
+      expect(shadow.shadowRadius) == expected.shadowRadius
+    }
   }
 
   func test_texture() throws {
@@ -94,26 +105,9 @@ class BarBackgroundTests: XCTestCase {
     expect(texture.opacity) == 1
   }
 
-  func test_shadow_scale() throws {
-    for scale in [DisplayScale(1), DisplayScale(2), DisplayScale(3)] {
-      // given: a background with a shadow for a scale
-      let view = makeView(hasShadow: true, scale: scale)
-
-      // then: the shadow is in whole pixels of that scale
-      let shadow = try layers(of: view).first { $0 is DropShadowLayer }.unwrap()
-      #if canImport(UIKit)
-      expect(shadow.shadowOffset) == CGSize(width: 0, height: scale.pixel)
-      expect(shadow.shadowRadius) == 1 + scale.pixel
-      #else
-      expect(shadow.shadowOffset) == CGSize(width: 0, height: 1 + scale.halfPoint)
-      expect(shadow.shadowRadius) == 1
-      #endif
-    }
-  }
-
   func test_line_edge() throws {
     let halfPoint = DisplayScale.mainScreen.halfPoint
-    for (edge, y, alpha) in [(BarBackground.Edge.bottom, 50 - halfPoint, 0.425), (.top, 0, 0.25)] {
+    for (edge, y, alpha) in [(BarEdge.bottom, 50 - halfPoint, 0.425), (.top, 0, 0.25)] {
       // given: a background with its line on an edge
       let view = makeView(edge: edge, hasShadow: false)
 
@@ -140,38 +134,8 @@ class BarBackgroundTests: XCTestCase {
     expect(layers(of: bottom).contains { $0.backgroundColor == Color.white(alpha: 0.75).cgColor }) == false
   }
 
-  func test_shadowOpacity_edge() throws {
-    #if canImport(UIKit)
-    let bottomOpacity: Float = 0.333
-    #else
-    let bottomOpacity: Float = 0.25
-    #endif
-    for (edge, opacity) in [(BarBackground.Edge.bottom, bottomOpacity), (.top, 0.2)] {
-      // given: a background with its shadow past an edge
-      let view = makeView(edge: edge, hasShadow: true)
-
-      // then: the shadow past a top edge is fainter
-      let shadow = try layers(of: view).first { $0 is DropShadowLayer }.unwrap()
-      expect(shadow.shadowOpacity) == opacity
-    }
-  }
-
-  func test_shadow_edge() throws {
-    // given: a background with its shadow past the top edge
-    let scale = DisplayScale(2)
-    let view = makeView(edge: .top, hasShadow: true, scale: scale)
-
-    // then: the shadow falls up by the same amount that a navigation bar's shadow falls down
-    let shadow = try layers(of: view).first { $0 is DropShadowLayer }.unwrap()
-    #if canImport(UIKit)
-    expect(shadow.shadowOffset) == CGSize(width: 0, height: -scale.pixel)
-    #else
-    expect(shadow.shadowOffset) == CGSize(width: 0, height: -(1 + scale.halfPoint))
-    #endif
-  }
-
   func test_gradient_edge() throws {
-    let cases: [(BarBackground.Edge, [CGFloat], [CGFloat])] = [
+    let cases: [(BarEdge, [CGFloat], [CGFloat])] = [
       (.bottom, [0.96, 0.83, 0.86], [0, 0.95, 1]),
       (.top, [0.96, 0.83], [0, 0.95]),
     ]
@@ -211,7 +175,7 @@ class BarBackgroundTests: XCTestCase {
   ///   - hasShadow: Whether the bar has a shadow past that edge.
   ///   - scale: The scale of the display.
   /// - Returns: The view.
-  private func makeView(edge: BarBackground.Edge = .bottom,
+  private func makeView(edge: BarEdge = .bottom,
                         hasShadow: Bool,
                         scale: DisplayScale = .mainScreen) -> ComposeView
   {
