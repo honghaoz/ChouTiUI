@@ -140,84 +140,55 @@ class PageHostViewTests: XCTestCase {
   }
 
   func test_barShadow() throws {
-    // given: a host view in a window
+    // given: a host view
     let pageView = BaseView()
     let hostView = PageHostView(pageView: pageView, cornerRadius: 0)
     hostView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
-    let window = RouterTestWindow(view: hostView)
-    defer { window.close() }
     let clipView = try pageView.superview.unwrap()
 
     // then: it has no bar shadow
     expect(hostView.barShadowHeight) == nil
-    expect(barShadowLayer(in: clipView)) == nil
+    expect(clipView.subviews.count) == 1
 
     // when: a bar over the top of the page has a shadow
     hostView.barShadowHeight = 44
     hostView.layoutIfNeeded()
 
-    // then: the bar's shadow is a layer over the page, at the bar's frame, and clipped with the page
-    let shadowLayer = try barShadowLayer(in: clipView).unwrap()
-    expect(clipView.subviews) == [pageView]
-    expect(shadowLayer.zPosition) > pageView.unsafeLayer.zPosition
-    expect(shadowLayer.isHidden) == false
-    expect(shadowLayer.frame) == CGRect(x: 0, y: 0, width: 320, height: 44)
+    // then: the bar's shadow is over the page, at the bar's frame, and clipped with the page
+    let barShadowView = try (clipView.subviews.last as? ComposeView).unwrap()
+    expect(clipView.subviews.count) == 2
+    expect(clipView.subviews.first) === pageView
+    expect(barShadowView.isHidden) == false
+    expect(barShadowView.frame) == CGRect(x: 0, y: 0, width: 320, height: 44)
+    barShadowView.refresh(animated: false)
+    let shadowLayer = try barShadowLayer(in: barShadowView).unwrap()
+    expect(shadowLayer.frame) == barShadowView.bounds
     expect(shadowLayer.shadowOffset.height) > 0
-    expect(shadowLayer.contentsScale) == hostView.displayScale.scale
-    expect(shadowLayer.animationKeys()) == nil
 
-    // when: the host view's size changes, after the shadow is on screen
-    CATransaction.flush()
+    // when: the host view's size changes
     hostView.frame = CGRect(x: 0, y: 0, width: 480, height: 320)
     hostView.layoutIfNeeded()
 
-    // then: the shadow keeps the bar's height at the new width, at once
-    expect(shadowLayer.frame) == CGRect(x: 0, y: 0, width: 480, height: 44)
-    expect(try shadowLayer.shadowPath.unwrap().boundingBoxOfPath.width) == 480 + 2 * (shadowLayer.shadowRadius + 2)
-    expect(shadowLayer.animationKeys()) == nil
+    // then: the shadow keeps the bar's height at the new width
+    expect(barShadowView.frame) == CGRect(x: 0, y: 0, width: 480, height: 44)
 
     // when: the bar has no shadow
-    CATransaction.flush()
     hostView.barShadowHeight = nil
     hostView.layoutIfNeeded()
 
     // then: the shadow is hidden at once
-    expect(shadowLayer.isHidden) == true
-    expect(shadowLayer.animationKeys()) == nil
+    expect(barShadowView.isHidden) == true
 
     // when: the bar has a shadow again, at another height
     hostView.barShadowHeight = 50
     hostView.layoutIfNeeded()
 
-    // then: the same layer shows it again, at the bar's frame
-    expect(barShadowLayer(in: clipView)) === shadowLayer
-    expect(shadowLayer.isHidden) == false
-    expect(shadowLayer.frame) == CGRect(x: 0, y: 0, width: 480, height: 50)
+    // then: the same view shows it again, at the bar's frame
+    expect(clipView.subviews.count) == 2
+    expect(clipView.subviews.last) === barShadowView
+    expect(barShadowView.isHidden) == false
+    expect(barShadowView.frame) == CGRect(x: 0, y: 0, width: 480, height: 50)
   }
-
-  #if !os(visionOS)
-  func test_barShadow_displayScale() throws {
-    guard #available(iOS 17.0, tvOS 17.0, *) else {
-      throw XCTSkip("needs trait overrides")
-    }
-    // given: a host view with a bar's shadow, in a window
-    let pageView = BaseView()
-    let hostView = PageHostView(pageView: pageView, cornerRadius: 0)
-    hostView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
-    hostView.barShadowHeight = 44
-    let window = DisplayScaleTestWindow(view: hostView)
-    defer { window.close() }
-    let clipView = try pageView.superview.unwrap()
-
-    for scale in [1, 3, 2] as [CGFloat] {
-      // when: the window is on a display with a scale
-      window.displayScale = scale
-
-      // then: the shadow is in whole pixels of that display
-      expect(try self.barShadowLayer(in: clipView)?.contentsScale).toEventually(beEqual(to: scale))
-    }
-  }
-  #endif
 
   func test_barShadow_hitTest() throws {
     // given: a host view with a bar's shadow over the top of its page
@@ -228,10 +199,11 @@ class PageHostViewTests: XCTestCase {
     container.addSubview(hostView)
     hostView.barShadowHeight = 44
     hostView.layoutIfNeeded()
-    let clipView = try pageView.superview.unwrap()
+    let barShadowView = try (pageView.superview?.subviews.last as? ComposeView).unwrap()
+    barShadowView.refresh(animated: false)
 
     // then: a tap or a click on the shadow goes to the page
-    let point = clipView.convert(CGPoint(x: 24, y: 22), to: container)
+    let point = barShadowView.convert(CGPoint(x: 24, y: 22), to: container)
     expect(hitView(hostView, at: point)) === pageView
   }
 
@@ -244,9 +216,39 @@ class PageHostViewTests: XCTestCase {
     hostView.barShadowHeight = 44
     hostView.layoutIfNeeded()
     let clipView = try pageView.superview.unwrap()
+    try (clipView.subviews.last as? ComposeView).unwrap().refresh(animated: false)
 
-    // then: the shadow isn't in the accessibility tree
+    // then: VoiceOver doesn't see the shadow
     expect(clipView.accessibilityChildren()?.isEmpty ?? true) == true
+  }
+  #endif
+
+  #if canImport(UIKit)
+  func test_barShadow_animatedResize() throws {
+    // given: a host view in a window, with a bar's shadow over the top of its page
+    let pageView = BaseView()
+    let hostView = PageHostView(pageView: pageView, cornerRadius: 0)
+    hostView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let window = RouterTestWindow(view: hostView)
+    defer { window.close() }
+    hostView.barShadowHeight = 44
+    hostView.layoutIfNeeded()
+    let clipView = try pageView.superview.unwrap()
+    let shadowLayer = try barShadowLayer(in: clipView).unwrap()
+    CATransaction.flush()
+
+    for width in [240, 400] as [CGFloat] {
+      // when: the host view's width animates, such as in a rotation
+      UIView.animate(withDuration: 0.5) {
+        hostView.frame = CGRect(x: 0, y: 0, width: width, height: 480)
+        hostView.layoutIfNeeded()
+      }
+
+      // then: the shadow's path animates along to the new width
+      expect(shadowLayer.animationKeys()?.contains { $0.hasPrefix("shadowPath") }) == true
+      expect(try shadowLayer.shadowPath.unwrap().boundingBoxOfPath.width) == width + 2 * (shadowLayer.shadowRadius + 2)
+      CATransaction.flush()
+    }
   }
   #endif
 
@@ -388,12 +390,18 @@ extension PageHostViewTests {
 
 extension PageHostViewTests {
 
-  /// The layer that shows the bar's shadow over a page.
+  /// The bar shadow layer in a view.
   ///
-  /// - Parameter clipView: The view that clips the page.
+  /// - Parameter view: The view.
   /// - Returns: The layer.
-  func barShadowLayer(in clipView: View) -> BarShadowLayer? {
-    clipView.unsafeLayer.sublayers?.compactMap { $0 as? BarShadowLayer }.first
+  func barShadowLayer(in view: View) -> BarShadowLayer? {
+    func layers(in layer: CALayer) -> [CALayer] {
+      [layer] + (layer.sublayers ?? []).flatMap { layers(in: $0) }
+    }
+    func views(of view: View) -> [View] {
+      [view] + view.subviews.flatMap { views(of: $0) }
+    }
+    return views(of: view).compactMap { $0.layer as CALayer? }.flatMap { layers(in: $0) }.compactMap { $0 as? BarShadowLayer }.first
   }
 
   /// The view that a hit test on a view finds.

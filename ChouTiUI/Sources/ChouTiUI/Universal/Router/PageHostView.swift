@@ -56,11 +56,10 @@ final class PageHostView: BaseView {
   /// Clips the page to the rounded corners, so that the shadow isn't clipped.
   private let clipView = BaseView()
 
-  /// The shadow of the bar over the top of the page.
+  /// Shows the shadow of the bar over the top of the page.
   ///
-  /// It's over the page and clipped with it, so it slides along with the page. It's a layer, so it takes no taps or
-  /// clicks and isn't in the accessibility tree.
-  private var barShadowLayer: BarShadowLayer?
+  /// It's over the page and clipped with it, so it slides along with the page.
+  private var barShadowView: BarShadowView?
 
   /// The height of the bar over the top of the page, whose shadow falls on the page, or `nil` for no shadow.
   var barShadowHeight: CGFloat? {
@@ -69,15 +68,17 @@ final class PageHostView: BaseView {
         return
       }
 
-      if barShadowHeight != nil, barShadowLayer == nil {
-        let barShadowLayer = BarShadowLayer()
-        barShadowLayer.zPosition = 1 // over the page's layer, which AppKit moves above the layers it doesn't own
-        clipView.unsafeLayer.addSublayer(barShadowLayer)
-        self.barShadowLayer = barShadowLayer
+      if barShadowHeight != nil, barShadowView == nil {
+        let barShadowView = BarShadowView()
+        barShadowView.clippingBehavior = .never // for the shadow, which falls past the bar's bottom edge
+        barShadowView.setContent {
+          BarShadowNode(edge: .bottom)
+        }
+        barShadowView.setNeedsRefresh(animated: false)
+        clipView.addSubview(barShadowView)
+        self.barShadowView = barShadowView
       }
-      barShadowLayer?.disableActions(for: "hidden") {
-        barShadowLayer?.isHidden = barShadowHeight == nil
-      }
+      barShadowView?.isHidden = barShadowHeight == nil
       setNeedsLayout()
     }
   }
@@ -112,12 +113,8 @@ final class PageHostView: BaseView {
     if pageView.superview === clipView {
       pageView.frame = clipView.bounds
     }
-    if let barShadowLayer, let barShadowHeight {
-      barShadowLayer.disableActions(for: "position", "bounds", "contentsScale") {
-        barShadowLayer.contentsScale = displayScale.scale
-        barShadowLayer.frame = CGRect(x: 0, y: 0, width: clipView.bounds.width, height: barShadowHeight)
-      }
-      barShadowLayer.update(edge: .bottom)
+    if let barShadowView, let barShadowHeight {
+      barShadowView.frame = CGRect(x: 0, y: 0, width: clipView.bounds.width, height: barShadowHeight)
     }
 
     shadowView.frame = bounds.insetBy(dx: -Constants.shadowMargin, dy: -Constants.shadowMargin)
@@ -278,4 +275,27 @@ final class PageHostView: BaseView {
     /// How far a continuous corner bends along a side, as a multiple of its radius.
     static let continuousCornerLength: CGFloat = 1.6
   }
+}
+
+/// A view that shows the shadow of a bar. It takes no taps or clicks, which go to the page under it, and VoiceOver
+/// skips it.
+///
+/// It's a compose view, so the shadow follows the page when the page's size animates, such as in a rotation.
+private final class BarShadowView: ComposeView {
+
+  #if canImport(AppKit)
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    nil
+  }
+
+  override func isAccessibilityElement() -> Bool {
+    false
+  }
+  #endif
+
+  #if canImport(UIKit)
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    nil
+  }
+  #endif
 }

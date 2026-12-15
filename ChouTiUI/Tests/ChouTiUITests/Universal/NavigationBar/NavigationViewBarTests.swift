@@ -317,10 +317,11 @@ class NavigationViewBarTests: XCTestCase {
     navigationView.layoutIfNeeded()
 
     // then: the page shows the bar's shadow at the bar's frame, and the bar draws none
-    let shadowLayer = try barShadowLayer(over: root).unwrap()
-    expect(shadowLayer.isHidden) == false
-    expect(shadowLayer.frame) == bar.frame
-    expect(shadowLayer.shadowOpacity) > 0
+    let shadowView = try barShadowView(over: root).unwrap()
+    expect(shadowView.isHidden) == false
+    expect(shadowView.convert(shadowView.bounds, to: navigationView)) == bar.frame
+    shadowView.refresh(animated: false)
+    expect(allLayers(of: shadowView).contains { $0 is BarShadowLayer }) == true
     expect(allLayers(of: bar).contains { $0 is DropShadowLayer }) == false
   }
 
@@ -335,7 +336,7 @@ class NavigationViewBarTests: XCTestCase {
     navigationView.layoutIfNeeded()
 
     // then: the page shows no shadow
-    expect(barShadowLayer(over: root)) == nil
+    expect(barShadowView(over: root)) == nil
   }
 
   func test_shadow_change() throws {
@@ -344,27 +345,27 @@ class NavigationViewBarTests: XCTestCase {
     let navigationView = NavigationView(rootPage: root, bar: NavigationBar())
     navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
     navigationView.layoutIfNeeded()
-    let shadowLayer = try barShadowLayer(over: root).unwrap()
+    let shadowView = try barShadowView(over: root).unwrap()
 
     // when: the page turns its shadow off
     root.navigationBarHasShadow = false
 
     // then: the shadow goes at once
-    expect(shadowLayer.isHidden) == true
-    expect(shadowLayer.animationKeys()) == nil
+    expect(shadowView.isHidden) == true
+    expect(shadowView.unsafeLayer.animationKeys()) == nil
 
     // when: the page's other content changes
     root.navigationTitle = "Start"
 
     // then: the shadow stays off
-    expect(shadowLayer.isHidden) == true
+    expect(shadowView.isHidden) == true
 
     // when: the page turns its shadow on
     root.navigationBarHasShadow = true
 
     // then: the shadow is back at once
-    expect(shadowLayer.isHidden) == false
-    expect(shadowLayer.animationKeys()) == nil
+    expect(shadowView.isHidden) == false
+    expect(shadowView.unsafeLayer.animationKeys()) == nil
   }
 
   func test_shadow_pushAndPop() throws {
@@ -386,14 +387,14 @@ class NavigationViewBarTests: XCTestCase {
     let rootHostView = try self.pageHostView(of: root).unwrap()
     expect(pageHostView.unsafeLayer.animationKeys()?.isEmpty) == false
     expect(rootHostView.unsafeLayer.animationKeys()?.isEmpty) == false
-    expect(barShadowLayer(over: page)) == nil
-    expect(try barShadowLayer(over: root).unwrap().isHidden) == false
+    expect(barShadowView(over: page)) == nil
+    expect(try barShadowView(over: root).unwrap().isHidden) == false
 
     // when: the covered page turns its shadow off while the new page slides in
     root.navigationBarHasShadow = false
 
     // then: its shadow goes
-    expect(try barShadowLayer(over: root).unwrap().isHidden) == true
+    expect(try barShadowView(over: root).unwrap().isHidden) == true
 
     // when: the covered page turns its shadow on again, and the push ends
     root.navigationBarHasShadow = true
@@ -404,9 +405,9 @@ class NavigationViewBarTests: XCTestCase {
 
     // then: while the page slides out, it still has no shadow, and the page that comes back has its own
     expect(pageHostView.unsafeLayer.animationKeys()?.isEmpty) == false
-    expect(barShadowLayer(over: page)) == nil
+    expect(barShadowView(over: page)) == nil
     expect(rootHostView.superview) === navigationView
-    expect(try barShadowLayer(over: root).unwrap().isHidden) == false
+    expect(try barShadowView(over: root).unwrap().isHidden) == false
     expect(pageHostView.superview).toEventually(beNil())
   }
 
@@ -426,10 +427,10 @@ class NavigationViewBarTests: XCTestCase {
     navigationView.push(page, animated: true, completion: nil)
 
     // then: the page keeps its shadow, which still follows its content
-    let shadowLayer = try barShadowLayer(over: page).unwrap()
-    expect(shadowLayer.isHidden) == false
+    let shadowView = try barShadowView(over: page).unwrap()
+    expect(shadowView.isHidden) == false
     page.navigationBarHasShadow = false
-    expect(shadowLayer.isHidden) == true
+    expect(shadowView.isHidden) == true
   }
 
   func test_shadow_noBar() throws {
@@ -445,8 +446,8 @@ class NavigationViewBarTests: XCTestCase {
     navigationView.layoutIfNeeded()
 
     // then: no page shows a bar's shadow
-    expect(barShadowLayer(over: root)) == nil
-    expect(barShadowLayer(over: page)) == nil
+    expect(barShadowView(over: root)) == nil
+    expect(barShadowView(over: page)) == nil
   }
 
   func test_hiddenBar() {
@@ -844,12 +845,12 @@ class NavigationViewBarTests: XCTestCase {
     bar.subviews.compactMap { $0 as? NavigationBarItemsView }
   }
 
-  /// The layer that shows the bar's shadow over a page.
+  /// The view that shows the bar's shadow over a page.
   ///
   /// - Parameter page: The page.
-  /// - Returns: The layer, or `nil` if the page never showed the shadow.
-  private func barShadowLayer(over page: View) -> BarShadowLayer? {
-    page.superview?.unsafeLayer.sublayers?.compactMap { $0 as? BarShadowLayer }.first
+  /// - Returns: The view, or `nil` if the page never showed the shadow.
+  private func barShadowView(over page: View) -> ComposeView? {
+    page.superview?.subviews.compactMap { $0 as? ComposeView }.first
   }
 
   /// The host view of a page.
