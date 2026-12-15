@@ -59,7 +59,7 @@ final class PageHostView: BaseView {
   /// Shows the shadow of the bar over the top of the page.
   ///
   /// It's over the page and clipped with it, so it slides along with the page.
-  private var barShadowView: ComposeView?
+  private var barShadowView: BarShadowView?
 
   /// The height of the bar over the top of the page, whose shadow falls on the page, or `nil` for no shadow.
   var barShadowHeight: CGFloat? {
@@ -69,7 +69,7 @@ final class PageHostView: BaseView {
       }
 
       if barShadowHeight != nil, barShadowView == nil {
-        let barShadowView = ComposeView()
+        let barShadowView = BarShadowView()
         barShadowView.clippingBehavior = .never // for the shadow, which falls past the bar's bottom edge
         barShadowView.setContent {
           BarShadowNode(edge: .bottom)
@@ -275,4 +275,20 @@ final class PageHostView: BaseView {
     /// How far a continuous corner bends along a side, as a multiple of its radius.
     static let continuousCornerLength: CGFloat = 1.6
   }
+}
+
+/// A view that shows the shadow of a bar. It takes no taps or clicks, which go to the page under it.
+private final class BarShadowView: ComposeView {
+
+  #if canImport(AppKit)
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    nil
+  }
+  #endif
+
+  #if canImport(UIKit)
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    nil
+  }
+  #endif
 }

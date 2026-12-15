@@ -190,6 +190,23 @@ class PageHostViewTests: XCTestCase {
     expect(barShadowView.frame) == CGRect(x: 0, y: 0, width: 480, height: 50)
   }
 
+  func test_barShadow_hitTest() throws {
+    // given: a host view with a bar's shadow over the top of its page
+    let pageView = BaseView()
+    let hostView = PageHostView(pageView: pageView, cornerRadius: 0)
+    hostView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let container = BaseView(frame: hostView.frame)
+    container.addSubview(hostView)
+    hostView.barShadowHeight = 44
+    hostView.layoutIfNeeded()
+    let barShadowView = try (pageView.superview?.subviews.last as? ComposeView).unwrap()
+    barShadowView.refresh(animated: false)
+
+    // then: a tap or a click on the shadow goes to the page
+    let point = barShadowView.convert(CGPoint(x: 24, y: 22), to: container)
+    expect(hitView(hostView, at: point)) === pageView
+  }
+
   func test_shadowImage() throws {
     for cornerRadius: CGFloat in [0, 12, 20] {
       // when: make the shadow image for a corner radius
@@ -340,6 +357,21 @@ extension PageHostViewTests {
       [view] + view.subviews.flatMap { views(of: $0) }
     }
     return views(of: view).compactMap { $0.layer as CALayer? }.flatMap { layers(in: $0) }.compactMap { $0 as? BarShadowLayer }.first
+  }
+
+  /// The view that a hit test on a view finds.
+  ///
+  /// - Parameters:
+  ///   - view: The view, at the origin of its superview.
+  ///   - point: The point, in the view's coordinates.
+  /// - Returns: The view that the hit test finds.
+  private func hitView(_ view: View, at point: CGPoint) -> View? {
+    #if canImport(AppKit)
+    return view.hitTest(point)
+    #endif
+    #if canImport(UIKit)
+    return view.hitTest(point, with: nil)
+    #endif
   }
 }
 

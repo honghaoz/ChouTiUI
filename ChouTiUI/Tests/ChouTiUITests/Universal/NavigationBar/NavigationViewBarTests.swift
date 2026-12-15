@@ -450,6 +450,27 @@ class NavigationViewBarTests: XCTestCase {
     expect(barShadowView(over: page)) == nil
   }
 
+  func test_hiddenBar() {
+    // given: a navigation view with a bar
+    let bar = NavigationBar()
+    let navigationView = NavigationView(rootPage: BarPage(title: "Home"), bar: bar)
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    navigationView.layoutIfNeeded()
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: the bar is hidden, and the view lays out
+    bar.isHidden = true
+    navigationView.setNeedsLayout()
+    navigationView.layoutIfNeeded()
+
+    // then: it asserts
+    expect(assertionMessages) == ["the navigation bar can't be hidden"]
+  }
+
   // MARK: - Back
 
   func test_back_popsThroughRouter() throws {

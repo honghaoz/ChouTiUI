@@ -66,7 +66,7 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// - Parameters:
   ///   - rootPage: The first page, which can't be popped.
   ///   - bar: The navigation bar to show over the top of the pages. It shows the top page's `navigationBarContent`,
-  ///     and its back button calls `onBack`.
+  ///     and its back button calls `onBack`. It can't be hidden.
   public init(rootPage: NavigationPageType, bar: NavigationBar? = nil) {
     self.barView = bar
 
@@ -334,6 +334,7 @@ public final class NavigationView: BaseView, NavigationViewType {
       slot.hostView.frame = frame(of: slot)
     }
     barView?.frame = barFrame
+    ChouTi.assert(barView?.isHidden != true, "the navigation bar can't be hidden")
   }
 
   /// The frame that the bar is in.
