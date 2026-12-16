@@ -112,6 +112,31 @@ class BarShadowNodeTests: XCTestCase {
     expect(try layer.shadowPath.unwrap().boundingBoxOfPath.width) == 480 + 2 * (layer.shadowRadius + 2)
   }
 
+  func test_inPage() throws {
+    // given: a page that draws its navigation bar's shadow under a sheet
+    let view = ComposeView {
+      ZStack {
+        ColorNode(.white)
+        BarShadowNode(edge: .bottom)
+          .frame(width: .flexible, height: .fixed(NavigationBar.defaultHeight))
+          .frame(width: .flexible, height: .flexible, alignment: .top)
+        ColorNode(.red)
+      }
+    }
+    view.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+
+    // when: the page renders
+    view.refresh(animated: false)
+
+    // then: the shadow is at the bar's frame over the page's top, and the sheet is over it
+    let layer = try shadowLayer(in: view).unwrap()
+    expect(layer.frame) == CGRect(x: 0, y: 0, width: 320, height: NavigationBar.defaultHeight)
+    let layers = allLayers(in: view)
+    let shadowIndex = try layers.firstIndex(where: { $0 === layer }).unwrap()
+    let sheetIndex = try layers.firstIndex(where: { $0.backgroundColor == Color.red.cgColor }).unwrap()
+    expect(sheetIndex) > shadowIndex
+  }
+
   func test_id() {
     // given: a node
     var node = BarShadowNode(edge: .bottom)
@@ -133,12 +158,20 @@ class BarShadowNodeTests: XCTestCase {
   /// - Parameter view: The view.
   /// - Returns: The layer.
   private func shadowLayer(in view: ComposeView) -> BarShadowLayer? {
+    allLayers(in: view).compactMap { $0 as? BarShadowLayer }.first
+  }
+
+  /// The layers in a view, from the back to the front.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The layers.
+  private func allLayers(in view: ComposeView) -> [CALayer] {
     func layers(in layer: CALayer) -> [CALayer] {
       [layer] + (layer.sublayers ?? []).flatMap { layers(in: $0) }
     }
     func views(of view: View) -> [View] {
       [view] + view.subviews.flatMap { views(of: $0) }
     }
-    return views(of: view).compactMap { $0.layer as CALayer? }.flatMap { layers(in: $0) }.compactMap { $0 as? BarShadowLayer }.first
+    return views(of: view).compactMap { $0.layer as CALayer? }.flatMap { layers(in: $0) }
   }
 }

@@ -10,6 +10,7 @@
 - Add `TopHighlightLayer`, a layer that draws a thin bright line along a rounded rectangle's top edge.
 - Add `KeyEquivalent`, a keyboard shortcut.
 - Add `Toolbar`, a bar of buttons along the bottom of a page (iOS).
+- Add `BarShadowLayer` and `BarShadowNode` to draw the shadow of a bar in a page.
 
 ## [0.0.1](https://github.com/honghaoz/ChouTiUI/releases/tag/0.0.1) (2025-04-17)
 

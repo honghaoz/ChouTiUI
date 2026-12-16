@@ -37,13 +37,13 @@ import UIKit
 
 import ComposeUI
 
-/// A layer that draws the shadow of a bar past its edge that faces the page. The layer has the bar's frame.
-final class BarShadowLayer: DropShadowLayer {
+/// A layer that draws the shadow of a bar past its edge that faces the page.
+public final class BarShadowLayer: DropShadowLayer {
 
   /// The edge that the shadow falls past, or `nil` before the first update.
   private var edge: BarEdge?
 
-  override var contentsScale: CGFloat {
+  override public var contentsScale: CGFloat {
     didSet {
       guard contentsScale != oldValue, let edge else {
         return
@@ -57,7 +57,7 @@ final class BarShadowLayer: DropShadowLayer {
   /// - Parameters:
   ///   - edge: The edge that the shadow falls past.
   ///   - animationTiming: The animation timing of the change, or `nil` to go on with the animations in flight.
-  func update(edge: BarEdge, animationTiming: AnimationTiming? = nil) {
+  public func update(edge: BarEdge, animationTiming: AnimationTiming? = nil) {
     self.edge = edge
     let scale = DisplayScale(contentsScale)
     let radius = Constants.radius(at: scale)

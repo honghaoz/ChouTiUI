@@ -30,8 +30,7 @@
 
 import Foundation
 
-/// The factory that a router uses when it isn't given one: it makes a `PresentingView`, and a `NavigationView` with an
-/// iOS 6 style `NavigationBar`.
+/// The factory that a router uses when it isn't given one: it makes a `PresentingView`, and a `NavigationView`.
 public struct DefaultRouterViewFactory: RouterViewFactory {
 
   /// Initialize a factory.

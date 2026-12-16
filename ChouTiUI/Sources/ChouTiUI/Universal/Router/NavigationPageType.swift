@@ -108,6 +108,9 @@ public extension NavigationPageType {
   }
 
   /// Whether the navigation bar has a shadow below it.
+  ///
+  /// Turn it off to draw the shadow in the page instead, with `BarShadowNode` or `BarShadowLayer` at the bar's frame
+  /// over the page's top, so that the page's content can go over the shadow.
   var navigationBarHasShadow: Bool {
     get { navigationBarContent.value.hasShadow }
     set { navigationBarContent.value.hasShadow = newValue }

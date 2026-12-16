@@ -38,7 +38,7 @@ import UIKit
 import ChouTi
 import ComposeUI
 
-/// The navigation bar of a navigation view, in the iOS 6 style.
+/// The navigation bar of a navigation view.
 public final class NavigationBar: BaseView {
 
   /// How the bar goes from one content to another.
