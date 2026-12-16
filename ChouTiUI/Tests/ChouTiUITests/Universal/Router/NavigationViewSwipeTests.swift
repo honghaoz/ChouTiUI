@@ -150,6 +150,47 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(outerDelegate.gestureRecognizer?(outerRecognizer, shouldBeRequiredToFailBy: outerRecognizer)) == false
   }
 
+  func test_shouldRequireFailure_full() throws {
+    // given: a full swipe navigation view, with a page that has a drag, a tap, a scroll view with another drag, and a
+    // navigation view of its own, and a drag outside the navigation view
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    navigationView.swipeBack = .full
+    let page = PlainPage()
+    let pan = UIPanGestureRecognizer()
+    page.addGestureRecognizer(pan)
+    let tap = UITapGestureRecognizer()
+    page.addGestureRecognizer(tap)
+    let scrollView = UIScrollView()
+    let scrollViewPan = UIPanGestureRecognizer()
+    scrollView.addGestureRecognizer(scrollViewPan)
+    page.addSubview(scrollView)
+    let innerNavigationView = NavigationView(rootPage: PlainPage())
+    page.addSubview(innerNavigationView)
+    navigationView.push(page, animated: false, completion: nil)
+    let outsidePan = UIPanGestureRecognizer()
+    let outsideView = View()
+    outsideView.addGestureRecognizer(outsidePan)
+    let recognizer = navigationView.swipeRecognizer
+    let delegate = try recognizer.delegate.unwrap()
+
+    // then: the swipe waits for the drags in the pages, but not for the scroll view's own drag, which waits for the
+    // swipe instead, nor for a tap or a drag outside
+    expect(delegate.gestureRecognizer?(recognizer, shouldRequireFailureOf: pan)) == true
+    expect(delegate.gestureRecognizer?(recognizer, shouldRequireFailureOf: scrollViewPan)) == true
+    expect(delegate.gestureRecognizer?(recognizer, shouldRequireFailureOf: innerNavigationView.swipeRecognizer)) == true
+    expect(delegate.gestureRecognizer?(recognizer, shouldRequireFailureOf: scrollView.panGestureRecognizer)) == false
+    expect(delegate.gestureRecognizer?(recognizer, shouldRequireFailureOf: tap)) == false
+    expect(delegate.gestureRecognizer?(recognizer, shouldRequireFailureOf: outsidePan)) == false
+    expect(delegate.gestureRecognizer?(recognizer, shouldRequireFailureOf: recognizer)) == false
+
+    // when: the navigation view swipes from the edge
+    navigationView.swipeBack = .edge
+
+    // then: the swipe doesn't wait for the drags in the pages
+    expect(delegate.gestureRecognizer?(recognizer, shouldRequireFailureOf: pan)) == false
+  }
+
   func test_canSwipe_full() {
     // given: a navigation view with a bar, whose swipe starts anywhere
     let (navigationView, window) = makeNavigationView()
@@ -164,7 +205,7 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(navigationView.swipeRecognizer.isEnabled) == true
   }
 
-  func test_beginSwipe_velocity() {
+  func test_shouldBeginSwipe_velocity() {
     // given: a navigation view with a pushed page
     let (navigationView, window) = makeNavigationView()
     defer { window.close() }
@@ -177,8 +218,8 @@ class NavigationViewSwipeTests: XCTestCase {
     navigationView.push(PlainPage(), animated: false, completion: nil)
 
     // when: the finger moves to the left, or more down than to the right
-    let left = navigationView.beginSwipe(velocity: CGPoint(x: -100, y: 0))
-    let down = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 100))
+    let left = navigationView.shouldBeginSwipe(velocity: CGPoint(x: -100, y: 0))
+    let down = navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 100))
 
     // then: no swipe starts
     expect(left) == false
@@ -186,15 +227,15 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(backCount) == 0
 
     // when: the finger moves to the right
-    let right = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 99))
+    let right = navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 99))
 
-    // then: the swipe starts
+    // then: the recognizer can begin, and nothing goes back until it begins
     expect(right) == true
-    expect(backCount) == 1
-    expect(navigationView.swipe) != nil
+    expect(backCount) == 0
+    expect(navigationView.swipe) == nil
   }
 
-  func test_beginSwipe_full_nestedScrollViews() {
+  func test_shouldBeginSwipe_full_nestedScrollViews() {
     // given: a full swipe navigation view, with a pushed page whose vertical list is scrolled down and holds a
     // sideways row scrolled to the right
     let (navigationView, window) = makeNavigationView()
@@ -221,7 +262,7 @@ class NavigationViewSwipeTests: XCTestCase {
 
     // when: a touch on the row moves to the right
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: tile)) == true
-    let whileScrolled = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 0))
+    let whileScrolled = navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0))
 
     // then: the row scrolls back, although the list is at its left end
     expect(whileScrolled) == false
@@ -229,11 +270,10 @@ class NavigationViewSwipeTests: XCTestCase {
 
     // when: the row is at its left end
     row.contentOffset = .zero
-    let atLeftEnd = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 0))
+    let atLeftEnd = navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0))
 
-    // then: the swipe starts, although the list is scrolled down
+    // then: the recognizer can begin, although the list is scrolled down
     expect(atLeftEnd) == true
-    expect(backCount) == 1
   }
 
   func test_receiveSwipeTouch_full_control() {
@@ -247,10 +287,14 @@ class NavigationViewSwipeTests: XCTestCase {
     let toggle = UISwitch()
     let segmentedControl = UISegmentedControl(items: ["A", "B"])
     let button = UIButton()
+    let segment = View()
+    segmentedControl.addSubview(segment)
     let card = UIControl()
     let label = UILabel()
     card.addSubview(label)
-    for view in [slider, toggle, segmentedControl, button, card] {
+    let disabledSlider = UISlider()
+    disabledSlider.isEnabled = false
+    for view in [slider, toggle, segmentedControl, button, card, disabledSlider] {
       page.addSubview(view)
     }
     navigationView.push(page, animated: false, completion: nil)
@@ -260,14 +304,53 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: slider)) == false
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: toggle)) == false
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: segmentedControl)) == false
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: segment)) == false
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: button)) == true
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: label)) == true
+
+    // then: a touch on a disabled control can start a swipe, since the control doesn't move
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: disabledSlider)) == true
 
     // when: the navigation view swipes from the edge
     navigationView.swipeBack = .edge
 
     // then: a touch on the slider at the edge can start a swipe
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 5, y: 240), on: slider)) == true
+  }
+
+  func test_receiveSwipeTouch_full_textBeingEdited() {
+    // given: a full swipe navigation view, with a pushed page that has a text field and a text view
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    navigationView.swipeBack = .full
+    let page = PlainPage()
+    let textField = UITextField(frame: CGRect(x: 20, y: 100, width: 200, height: 40))
+    let textFieldContent = View()
+    textField.addSubview(textFieldContent)
+    let textView = UITextView(frame: CGRect(x: 20, y: 200, width: 200, height: 100))
+    page.addSubview(textField)
+    page.addSubview(textView)
+    navigationView.push(page, animated: false, completion: nil)
+
+    // then: a touch on text that isn't being edited can start a swipe
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 120), on: textField)) == true
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 250), on: textView)) == true
+
+    // when: the text field is being edited
+    expect(textField.becomeFirstResponder()) == true
+
+    // then: a touch on it stays with it
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 120), on: textField)) == false
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 120), on: textFieldContent)) == false
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 250), on: textView)) == true
+
+    // when: the text view is being edited
+    expect(textView.becomeFirstResponder()) == true
+
+    // then: a touch on it stays with it
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 250), on: textView)) == false
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 120), on: textField)) == true
+    textView.resignFirstResponder()
   }
 
   func test_receiveSwipeTouch_refused() {
@@ -295,14 +378,14 @@ class NavigationViewSwipeTests: XCTestCase {
 
     // when: a second touch lands on the bar, then the first one moves to the right
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 20), on: bar)) == false
-    let began = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 0))
+    let began = navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0))
 
     // then: the scroll view under the first touch still scrolls instead
     expect(began) == false
     expect(backCount) == 0
   }
 
-  func test_beginSwipe_full_scrollView() {
+  func test_shouldBeginSwipe_full_scrollView() {
     // given: a full swipe navigation view, with a pushed page that has a sideways scroll view scrolled to the right
     let (navigationView, window) = makeNavigationView()
     defer { window.close() }
@@ -324,7 +407,7 @@ class NavigationViewSwipeTests: XCTestCase {
 
     // when: a touch on the scroll view moves to the right
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: tile)) == true
-    let whileScrolled = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 0))
+    let whileScrolled = navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0))
 
     // then: the scroll view scrolls instead
     expect(whileScrolled) == false
@@ -332,14 +415,13 @@ class NavigationViewSwipeTests: XCTestCase {
 
     // when: the scroll view doesn't scroll
     scrollView.isScrollEnabled = false
-    let whileNotScrollable = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 0))
+    let whileNotScrollable = navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0))
 
-    // then: the swipe starts
+    // then: the recognizer can begin
     expect(whileNotScrollable) == true
-    expect(backCount) == 1
   }
 
-  func test_beginSwipe_full_scrollViewAtLeftEnd() {
+  func test_shouldBeginSwipe_full_scrollViewAtLeftEnd() {
     // given: a full swipe navigation view, with a pushed page that has a sideways scroll view with a left inset,
     // scrolled into its inset
     let (navigationView, window) = makeNavigationView()
@@ -359,20 +441,20 @@ class NavigationViewSwipeTests: XCTestCase {
 
     // when: a touch on the scroll view moves to the right
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: scrollView)) == true
-    let inInset = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 0))
+    let inInset = navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0))
 
     // then: the scroll view scrolls back to the end of its inset instead
     expect(inInset) == false
 
     // when: the scroll view is at its left end, with its inset
     scrollView.contentOffset = CGPoint(x: -20, y: 0)
-    let didBegin = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 0))
+    let didBegin = navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0))
 
-    // then: the swipe starts
+    // then: the recognizer can begin
     expect(didBegin) == true
   }
 
-  func test_beginSwipe_edge_scrollView() {
+  func test_shouldBeginSwipe_edge_scrollView() {
     // given: an edge swipe navigation view, with a pushed page that has a sideways scroll view scrolled to the right
     let (navigationView, window) = makeNavigationView()
     defer { window.close() }
@@ -389,9 +471,9 @@ class NavigationViewSwipeTests: XCTestCase {
 
     // when: a touch on the scroll view at the left edge moves to the right
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 10, y: 240), on: scrollView)) == true
-    let didBegin = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 0))
+    let didBegin = navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0))
 
-    // then: the swipe starts, since a swipe from the edge goes before the scroll view
+    // then: the recognizer can begin, since a swipe from the edge goes before the scroll view
     expect(didBegin) == true
   }
 
@@ -405,10 +487,12 @@ class NavigationViewSwipeTests: XCTestCase {
       return true
     }
 
-    // when: begin a swipe
+    // when: the finger moves to the right, and a swipe begins
+    let shouldBegin = navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0))
     let isBegun = navigationView.beginSwipe()
 
-    // then: it doesn't begin, and doesn't go back
+    // then: neither the recognizer nor the swipe begins, and nothing goes back
+    expect(shouldBegin) == false
     expect(isBegun) == false
     expect(backCount) == 0
     expect(navigationView.swipe) == nil
@@ -427,10 +511,12 @@ class NavigationViewSwipeTests: XCTestCase {
     page.navigationCanSwipeBack = false
     navigationView.push(page, animated: false, completion: nil)
 
-    // when: begin a swipe
+    // when: the finger moves to the right, and a swipe begins
+    let shouldBegin = navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0))
     let isBegun = navigationView.beginSwipe()
 
-    // then: it doesn't begin, and doesn't go back
+    // then: neither the recognizer nor the swipe begins, and nothing goes back
+    expect(shouldBegin) == false
     expect(isBegun) == false
     expect(backCount) == 0
   }
@@ -756,10 +842,12 @@ class NavigationViewSwipeTests: XCTestCase {
     navigationView.push(PlainPage(), animated: false, completion: nil)
     expect(navigationView.beginSwipe()) == true
 
-    // when: begin another swipe
+    // when: the finger moves to the right again, and another swipe begins
+    let shouldBegin = navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0))
     let isBegun = navigationView.beginSwipe()
 
-    // then: it doesn't begin
+    // then: neither begins
+    expect(shouldBegin) == false
     expect(isBegun) == false
     expect(backCount) == 1
   }
@@ -777,10 +865,14 @@ class NavigationViewSwipeTests: XCTestCase {
     let page = PlainPage()
     navigationView.push(page, animated: false, completion: nil)
     let pageHost = try hostView(of: page)
-    expect(navigationView.beginSwipe()) == true
 
-    // when: the recognizer begins, and the finger moves
+    // when: the recognizer begins
     navigationView.followSwipe(.began, translation: 0, velocity: 0, time: 10)
+
+    // then: the swipe starts
+    expect(navigationView.swipe) != nil
+
+    // when: the finger moves
     navigationView.followSwipe(.changed, translation: 60, velocity: 100, time: 10)
 
     // then: the page follows the finger
@@ -828,7 +920,6 @@ class NavigationViewSwipeTests: XCTestCase {
     }
     let page = PlainPage()
     navigationView.push(page, animated: false, completion: nil)
-    expect(navigationView.beginSwipe()) == true
     navigationView.followSwipe(.began, translation: 0, velocity: 0, time: 10)
 
     // when: a fast flick that lifts right after the recognizer begins, without a move in between
@@ -900,6 +991,26 @@ class NavigationViewSwipeTests: XCTestCase {
 
     // then: nothing changes
     expect(navigationView.swipe) == nil
+  }
+
+  func test_followSwipe_began_refused() {
+    // given: a navigation view with a pushed page, whose router refuses to go back
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    var backCount = 0
+    navigationView.onBack = {
+      backCount += 1
+      return false
+    }
+    navigationView.push(PlainPage(), animated: false, completion: nil)
+
+    // when: the recognizer begins
+    navigationView.followSwipe(.began, translation: 0, velocity: 0, time: 10)
+
+    // then: it asked to go back once, no swipe starts, and the recognizer stays on for the next touch
+    expect(backCount) == 1
+    expect(navigationView.swipe) == nil
+    expect(navigationView.swipeRecognizer.isEnabled) == true
   }
 
   func test_followSwipe_cancelled() throws {
