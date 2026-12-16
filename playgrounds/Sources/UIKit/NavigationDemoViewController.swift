@@ -42,14 +42,22 @@ class NavigationDemoViewController: UIViewController, RouterAppearanceSource {
   /// Makes the page that the navigation view starts with.
   private let makeRootPage: (Router) -> NavigationPageType
 
+  /// Makes the router's views.
+  private let viewFactory: RouterViewFactory
+
   private let appearanceSubject = CurrentValueSubject<RouterPageAppearance, Never>(.viewDidDisappear)
 
   var viewAppearancePublisher: AnyPublisher<RouterPageAppearance, Never> { appearanceSubject.eraseToAnyPublisher() }
 
   /// Initialize a view controller.
   ///
-  /// - Parameter makeRootPage: Makes the page that the navigation view starts with.
-  init(makeRootPage: @escaping (Router) -> NavigationPageType = { NavigationDemoPage(title: "Root", color: .systemTeal, router: $0) }) {
+  /// - Parameters:
+  ///   - viewFactory: Makes the router's views.
+  ///   - makeRootPage: Makes the page that the navigation view starts with.
+  init(viewFactory: RouterViewFactory = DefaultRouterViewFactory(),
+       makeRootPage: @escaping (Router) -> NavigationPageType = { NavigationDemoPage(title: "Root", color: .systemTeal, router: $0) })
+  {
+    self.viewFactory = viewFactory
     self.makeRootPage = makeRootPage
     super.init(nibName: nil, bundle: nil)
   }
@@ -65,7 +73,7 @@ class NavigationDemoViewController: UIViewController, RouterAppearanceSource {
     view.backgroundColor = .black
     view.addSubview(hostingView)
 
-    let router = Router(hostingView: hostingView, appearanceSource: self)
+    let router = Router(hostingView: hostingView, viewFactory: viewFactory, appearanceSource: self)
     router.start(navigationView: makeRootPage(router))
     self.router = router
   }

@@ -45,8 +45,8 @@ import ChouTi
 ///
 /// Only the pages that can be seen are in the view. A covered page leaves the view once the page over it is in place.
 ///
-/// On iOS, the user can swipe back from the left edge. The swipe asks to go back with `onBack`, and the pop follows the
-/// finger, also when the page still moves.
+/// On iOS, the user can swipe back from the left edge, or from anywhere on the page, see `swipeBack`. The swipe asks to
+/// go back with `onBack`, and the pop follows the finger, also when the page still moves.
 public final class NavigationView: BaseView, NavigationViewType {
 
   /// The pages in the stack and the popped pages that still slide out, from the bottom to the top.
@@ -72,6 +72,10 @@ public final class NavigationView: BaseView, NavigationViewType {
 
     /// A swipe from the left edge.
     case edge
+
+    /// A swipe from anywhere on the page. Over a scroll view that can still scroll back to the left, the swipe scrolls
+    /// it instead, until it's at its left end.
+    case full
   }
 
   /// How the user swipes back to the previous page.
@@ -91,6 +95,9 @@ public final class NavigationView: BaseView, NavigationViewType {
 
   /// When the swipe recognizer last saw the finger move.
   private var swipeMoveTime: TimeInterval = 0
+
+  /// The view that the swipe recognizer's touch started on.
+  private weak var swipeTouchView: View?
   #endif
 
   // MARK: - Init
@@ -277,7 +284,51 @@ public final class NavigationView: BaseView, NavigationViewType {
       return false
     case .edge:
       return point.x - bounds.minX <= Constants.swipeEdgeWidth
+    case .full:
+      return true
     }
+  }
+
+  /// Takes a touch for the swipe recognizer, if it can start a swipe back.
+  ///
+  /// - Parameters:
+  ///   - point: Where the touch starts, in this view.
+  ///   - view: The view that the touch starts on.
+  /// - Returns: Whether the recognizer takes the touch.
+  func receiveSwipeTouch(at point: CGPoint, on view: View?) -> Bool {
+    swipeTouchView = view
+    return canSwipe(from: point)
+  }
+
+  /// Starts a swipe back as the finger starts to move, if it moves to the right, and a scroll view under the finger
+  /// doesn't scroll instead.
+  ///
+  /// - Parameter velocity: How fast the finger moves, in points per second.
+  /// - Returns: Whether the swipe starts.
+  func beginSwipe(velocity: CGPoint) -> Bool {
+    guard velocity.x > abs(velocity.y) else {
+      return false
+    }
+    if swipeBack == .full, scrollViewCanScrollBack(from: swipeTouchView) {
+      return false
+    }
+    // the router pops when the swipe starts, so it fails here when the router refuses
+    return beginSwipe()
+  }
+
+  /// Returns whether a scroll view that holds a view, in this view, can scroll back to the left.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: Whether a scroll view can scroll back.
+  private func scrollViewCanScrollBack(from view: View?) -> Bool {
+    var view = view
+    while let current = view, current !== self {
+      if let scrollView = current as? UIScrollView, scrollView.isScrollEnabled, scrollView.contentOffset.x > -scrollView.adjustedContentInset.left {
+        return true
+      }
+      view = current.superview
+    }
+    return false
   }
 
   /// Starts a swipe back, which asks to go back with `onBack`, and catches the pop where it shows, to follow the finger.
@@ -641,16 +692,14 @@ private final class SwipeRecognizerDelegate: NSObject, UIGestureRecognizerDelega
     guard let navigationView else {
       return false
     }
-    return navigationView.canSwipe(from: touch.location(in: navigationView))
+    return navigationView.receiveSwipeTouch(at: touch.location(in: navigationView), on: touch.view)
   }
 
   func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
     guard let navigationView, let recognizer = gestureRecognizer as? UIPanGestureRecognizer else {
       return false
     }
-    let velocity = recognizer.velocity(in: navigationView)
-    // the router pops when the swipe starts, so it fails here when the router refuses
-    return velocity.x > abs(velocity.y) && navigationView.beginSwipe()
+    return navigationView.beginSwipe(velocity: recognizer.velocity(in: navigationView))
   }
 
   func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {

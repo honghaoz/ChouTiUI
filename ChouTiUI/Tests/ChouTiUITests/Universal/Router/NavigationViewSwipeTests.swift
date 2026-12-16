@@ -150,6 +150,135 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(outerDelegate.gestureRecognizer?(outerRecognizer, shouldBeRequiredToFailBy: outerRecognizer)) == false
   }
 
+  func test_canSwipe_full() {
+    // given: a navigation view with a bar, whose swipe starts anywhere
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    navigationView.swipeBack = .full
+
+    // then: a swipe starts anywhere on the pages, but not on the bar or outside
+    expect(navigationView.canSwipe(from: CGPoint(x: 0, y: 300))) == true
+    expect(navigationView.canSwipe(from: CGPoint(x: 250, y: 300))) == true
+    expect(navigationView.canSwipe(from: CGPoint(x: 250, y: 10))) == false
+    expect(navigationView.canSwipe(from: CGPoint(x: 301, y: 300))) == false
+    expect(navigationView.swipeRecognizer.isEnabled) == true
+  }
+
+  func test_beginSwipe_velocity() {
+    // given: a navigation view with a pushed page
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    var backCount = 0
+    navigationView.onBack = { [weak navigationView] in
+      backCount += 1
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    navigationView.push(PlainPage(), animated: false, completion: nil)
+
+    // when: the finger moves to the left, or more down than to the right
+    let left = navigationView.beginSwipe(velocity: CGPoint(x: -100, y: 0))
+    let down = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 100))
+
+    // then: no swipe starts
+    expect(left) == false
+    expect(down) == false
+    expect(backCount) == 0
+
+    // when: the finger moves to the right
+    let right = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 99))
+
+    // then: the swipe starts
+    expect(right) == true
+    expect(backCount) == 1
+    expect(navigationView.swipe) != nil
+  }
+
+  func test_beginSwipe_full_scrollView() {
+    // given: a full swipe navigation view, with a pushed page that has a sideways scroll view scrolled to the right
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    navigationView.swipeBack = .full
+    var backCount = 0
+    navigationView.onBack = { [weak navigationView] in
+      backCount += 1
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    let page = PlainPage()
+    let scrollView = UIScrollView(frame: CGRect(x: 0, y: 200, width: 300, height: 80))
+    scrollView.contentSize = CGSize(width: 900, height: 80)
+    scrollView.contentOffset = CGPoint(x: 50, y: 0)
+    let tile = UIView(frame: CGRect(x: 0, y: 0, width: 80, height: 80))
+    scrollView.addSubview(tile)
+    page.addSubview(scrollView)
+    navigationView.push(page, animated: false, completion: nil)
+
+    // when: a touch on the scroll view moves to the right
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: tile)) == true
+    let whileScrolled = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 0))
+
+    // then: the scroll view scrolls instead
+    expect(whileScrolled) == false
+    expect(backCount) == 0
+
+    // when: the scroll view doesn't scroll
+    scrollView.isScrollEnabled = false
+    let whileNotScrollable = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 0))
+
+    // then: the swipe starts
+    expect(whileNotScrollable) == true
+    expect(backCount) == 1
+  }
+
+  func test_beginSwipe_full_scrollViewAtLeftEnd() {
+    // given: a full swipe navigation view, with a pushed page that has a sideways scroll view at its left end
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    navigationView.swipeBack = .full
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    let page = PlainPage()
+    let scrollView = UIScrollView(frame: CGRect(x: 0, y: 200, width: 300, height: 80))
+    scrollView.contentSize = CGSize(width: 900, height: 80)
+    scrollView.contentInset = UIEdgeInsets(top: 0, left: 20, bottom: 0, right: 0)
+    scrollView.contentOffset = CGPoint(x: -20, y: 0)
+    page.addSubview(scrollView)
+    navigationView.push(page, animated: false, completion: nil)
+
+    // when: a touch on the scroll view moves to the right
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: scrollView)) == true
+    let didBegin = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 0))
+
+    // then: the swipe starts
+    expect(didBegin) == true
+  }
+
+  func test_beginSwipe_edge_scrollView() {
+    // given: an edge swipe navigation view, with a pushed page that has a sideways scroll view scrolled to the right
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    let page = PlainPage()
+    let scrollView = UIScrollView(frame: CGRect(x: 0, y: 200, width: 300, height: 80))
+    scrollView.contentSize = CGSize(width: 900, height: 80)
+    scrollView.contentOffset = CGPoint(x: 50, y: 0)
+    page.addSubview(scrollView)
+    navigationView.push(page, animated: false, completion: nil)
+
+    // when: a touch on the scroll view at the left edge moves to the right
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 10, y: 240), on: scrollView)) == true
+    let didBegin = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 0))
+
+    // then: the swipe starts, since a swipe from the edge goes before the scroll view
+    expect(didBegin) == true
+  }
+
   func test_beginSwipe_rootPage() {
     // given: a navigation view that shows its root page
     let (navigationView, window) = makeNavigationView()
