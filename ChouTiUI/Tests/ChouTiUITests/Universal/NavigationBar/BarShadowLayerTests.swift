@@ -126,6 +126,34 @@ class BarShadowLayerTests: XCTestCase {
     expect(layer.shadowPath) == nil
   }
 
+  func test_resize() throws {
+    // given: a layer with its shadow
+    let layer = BarShadowLayer()
+    layer.frame = CGRect(x: 0, y: 0, width: 320, height: 44)
+    layer.update(edge: .bottom)
+
+    // when: the bar gets wider, and the layer lays out
+    layer.frame = CGRect(x: 0, y: 0, width: 800, height: 44)
+    layer.layoutIfNeeded()
+
+    // then: the shadow follows the new width, past the same edge
+    expect(try layer.shadowPath.unwrap().boundingBoxOfPath.width) == 800 + 2 * (layer.shadowRadius + 2)
+    expect(layer.shadowOffset.height) > 0
+  }
+
+  func test_resize_beforeUpdate() {
+    // given: a layer without a shadow
+    let layer = BarShadowLayer()
+
+    // when: it gets a size, and lays out
+    layer.frame = CGRect(x: 0, y: 0, width: 320, height: 44)
+    layer.layoutIfNeeded()
+
+    // then: it still draws no shadow
+    expect(layer.shadowOpacity) == 0
+    expect(layer.shadowPath) == nil
+  }
+
   func test_update_animated() throws {
     // given: a layer in a window with its shadow
     let view = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
@@ -146,6 +174,15 @@ class BarShadowLayerTests: XCTestCase {
     // then: the shadow's path animates to the new width
     expect(layer.animationKeys()?.contains { $0.hasPrefix("shadowPath") }) == true
     expect(try layer.shadowPath.unwrap().boundingBoxOfPath.width) == 480 + 2 * (layer.shadowRadius + 2)
+
+    // when: the layer lays out at its new size
+    let animationKeys = layer.animationKeys()
+    let path = layer.shadowPath
+    layer.layoutIfNeeded()
+
+    // then: the shadow is as it was, still in its animation
+    expect(layer.animationKeys()) == animationKeys
+    expect(layer.shadowPath) == path
   }
 
   // MARK: - Helpers

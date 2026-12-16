@@ -40,14 +40,27 @@ import ComposeUI
 /// A node that draws the shadow of a bar past its edge that faces the page.
 ///
 /// The node has a flexible size. Give it the bar's frame.
-struct BarShadowNode: ComposeNode {
+///
+/// For example, a page that turns off its navigation bar's shadow can draw the shadow under a sheet, which covers the
+/// shadow as it slides up:
+///
+/// ```swift
+/// ZStack {
+///   content
+///   BarShadowNode(edge: .bottom)
+///     .frame(width: .flexible, height: .fixed(NavigationBar.defaultHeight))
+///     .frame(width: .flexible, height: .flexible, alignment: .top)
+///   sheet
+/// }
+/// ```
+public struct BarShadowNode: ComposeNode {
 
   private var node: LayerNode<BarShadowLayer>
 
   /// Initialize a bar shadow node.
   ///
   /// - Parameter edge: The edge that the shadow falls past.
-  init(edge: BarEdge) {
+  public init(edge: BarEdge) {
     node = LayerNode(update: { layer, context in
       layer.contentsScale = context.contentView.contentScaleFactor
       layer.update(edge: edge, animationTiming: context.animationTiming)
@@ -56,18 +69,18 @@ struct BarShadowNode: ComposeNode {
 
   // MARK: - ComposeNode
 
-  var id: ComposeNodeId {
+  public var id: ComposeNodeId {
     get { node.id }
     set { node.id = newValue }
   }
 
-  var size: CGSize { node.size }
+  public var size: CGSize { node.size }
 
-  mutating func layout(containerSize: CGSize, context: ComposeNodeLayoutContext) -> ComposeNodeSizing {
+  public mutating func layout(containerSize: CGSize, context: ComposeNodeLayoutContext) -> ComposeNodeSizing {
     node.layout(containerSize: containerSize, context: context)
   }
 
-  func render(visibleBounds: CGRect, into items: inout [RenderableItem]) {
+  public func render(visibleBounds: CGRect, into items: inout [RenderableItem]) {
     node.render(visibleBounds: visibleBounds, into: &items)
   }
 }

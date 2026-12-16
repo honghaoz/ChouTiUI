@@ -29,7 +29,7 @@
 //
 
 /// The edge of a bar that faces the page: the bar's line goes along it, and its shadow falls past it.
-enum BarEdge {
+public enum BarEdge {
 
   /// The top edge, for a bar below a page, such as a toolbar.
   case top
