@@ -117,7 +117,7 @@ public extension NavigationPageType {
     set { navigationBarContent.value.hasShadow = newValue }
   }
 
-  /// Whether the user can swipe back from the page. A root page can't, whatever this is.
+  /// Whether the user can swipe back from the page, on iOS. A root page can't, whatever this is.
   ///
   /// The navigation view reads it when a swipe starts. The default value is `true`.
   var navigationCanSwipeBack: Bool {

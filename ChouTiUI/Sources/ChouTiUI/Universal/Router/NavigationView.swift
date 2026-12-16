@@ -578,19 +578,19 @@ public final class NavigationView: BaseView, NavigationViewType {
   override public func layoutSubviews() {
     super.layoutSubviews()
 
+    #if os(iOS)
+    if let swipe, swipe.size != bounds.size {
+      // the swipe's tracks are for the old size, so the pop finishes before the parts get their new frames, which they
+      // then slide with
+      finishSwipe()
+    }
+    #endif
+
     for slot in slots where slot.hostView.superview === self {
       slot.hostView.frame = frame(of: slot)
     }
     barView?.frame = barFrame
     ChouTi.assert(barView?.isHidden != true, "the navigation bar can't be hidden")
-
-    #if os(iOS)
-    if let swipe, swipe.size != bounds.size {
-      // the swipe's tracks are for the old size, so the pop finishes from where the finger holds the parts, once they
-      // have their new frames
-      finishSwipe()
-    }
-    #endif
   }
 
   /// The frame that the bar is in.
@@ -631,7 +631,8 @@ public final class NavigationView: BaseView, NavigationViewType {
 
 #if os(iOS)
 /// Lets a navigation view's swipe recognizer start only with a touch that can start a swipe back, and only when the
-/// finger moves to the right and the swipe starts. The scroll views in the pages wait for it.
+/// finger moves to the right and the swipe starts. The scroll views in the pages and around the navigation view wait
+/// for it, and so does the swipe of a navigation view around it.
 private final class SwipeRecognizerDelegate: NSObject, UIGestureRecognizerDelegate {
 
   weak var navigationView: NavigationView?
@@ -653,11 +654,18 @@ private final class SwipeRecognizerDelegate: NSObject, UIGestureRecognizerDelega
   }
 
   func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-    // a scroll view in the pages waits for the swipe to start or fail, so they don't both move with the finger
-    guard let navigationView, let scrollView = otherGestureRecognizer.view as? UIScrollView else {
+    guard let navigationView, let otherView = otherGestureRecognizer.view else {
       return false
     }
-    return otherGestureRecognizer === scrollView.panGestureRecognizer && scrollView.isDescendant(of: navigationView)
+    if let scrollView = otherView as? UIScrollView, otherGestureRecognizer === scrollView.panGestureRecognizer {
+      // a scroll view waits for the swipe to start or fail, so they don't both move with the finger
+      return scrollView.isDescendant(of: navigationView) || navigationView.isDescendant(of: scrollView)
+    }
+    if let outerView = otherView as? NavigationView, otherGestureRecognizer === outerView.swipeRecognizer {
+      // the innermost navigation view swipes back first
+      return outerView !== navigationView && navigationView.isDescendant(of: outerView)
+    }
+    return false
   }
 }
 #endif

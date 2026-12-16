@@ -119,11 +119,35 @@ class NavigationViewSwipeTests: XCTestCase {
     let recognizer = navigationView.swipeRecognizer
     let delegate = try recognizer.delegate.unwrap()
 
-    // then: only the pan of a scroll view in the pages waits for the swipe
+    // then: only the pan of a scroll view in the pages, or around the navigation view, waits for the swipe
     expect(delegate.gestureRecognizer?(recognizer, shouldBeRequiredToFailBy: scrollView.panGestureRecognizer)) == true
     expect(delegate.gestureRecognizer?(recognizer, shouldBeRequiredToFailBy: outsideScrollView.panGestureRecognizer)) == false
     expect(delegate.gestureRecognizer?(recognizer, shouldBeRequiredToFailBy: pan)) == false
     expect(delegate.gestureRecognizer?(recognizer, shouldBeRequiredToFailBy: tap)) == false
+  }
+
+  func test_shouldBeRequiredToFail_around() throws {
+    // given: a navigation view in a scroll view, in a page of another navigation view
+    let (outerView, window) = makeNavigationView()
+    defer { window.close() }
+    let page = PlainPage()
+    let scrollView = UIScrollView()
+    page.addSubview(scrollView)
+    let innerView = NavigationView(rootPage: PlainPage())
+    scrollView.addSubview(innerView)
+    outerView.push(page, animated: false, completion: nil)
+    let innerRecognizer = innerView.swipeRecognizer
+    let innerDelegate = try innerRecognizer.delegate.unwrap()
+    let outerRecognizer = outerView.swipeRecognizer
+    let outerDelegate = try outerRecognizer.delegate.unwrap()
+
+    // then: the scroll view around the inner navigation view and the outer swipe wait for the inner swipe
+    expect(innerDelegate.gestureRecognizer?(innerRecognizer, shouldBeRequiredToFailBy: scrollView.panGestureRecognizer)) == true
+    expect(innerDelegate.gestureRecognizer?(innerRecognizer, shouldBeRequiredToFailBy: outerRecognizer)) == true
+
+    // then: the inner swipe doesn't wait for the outer one
+    expect(outerDelegate.gestureRecognizer?(outerRecognizer, shouldBeRequiredToFailBy: innerRecognizer)) == false
+    expect(outerDelegate.gestureRecognizer?(outerRecognizer, shouldBeRequiredToFailBy: outerRecognizer)) == false
   }
 
   func test_beginSwipe_rootPage() {
@@ -601,7 +625,8 @@ class NavigationViewSwipeTests: XCTestCase {
 
   func test_swipe_resized() throws {
     // given: a navigation view with a swipe that drags a pushed page
-    let (navigationView, window) = makeNavigationView()
+    let root = PlainPage()
+    let (navigationView, window) = makeNavigationView(rootPage: root)
     defer { window.close() }
     var completions: [String] = []
     navigationView.onBack = { [weak navigationView] in
@@ -612,14 +637,17 @@ class NavigationViewSwipeTests: XCTestCase {
     navigationView.push(page, animated: false, completion: nil)
     expect(navigationView.beginSwipe()) == true
     navigationView.dragSwipe(by: 50, velocity: 0)
+    let width = navigationView.bounds.width
 
-    // when: the navigation view changes its size
-    navigationView.frame.size.width = 400
+    // when: the navigation view gets wider and taller
+    navigationView.frame.size = CGSize(width: width + 100, height: navigationView.bounds.height + 200)
     navigationView.layoutIfNeeded()
 
-    // then: the swipe finishes the pop, so nothing is held on the old size
+    // then: the swipe finishes the pop from where the parts were on the old size, and they move with the new layout
     expect(navigationView.swipe) == nil
     expect(try hostView(of: page).unsafeLayer.animation(forKey: "page-transition-hold-position")) == nil
+    expect(try slideOffsets(of: hostView(of: page)).last) == CGPoint(x: 50 - width, y: 0)
+    expect(try slideOffsets(of: hostView(of: root)).last?.y) == 0
     expect(completions).toEventually(beEqual(to: ["pop"]))
 
     // when: lay out again at the same size
