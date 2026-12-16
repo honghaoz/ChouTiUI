@@ -208,6 +208,9 @@ public final class NavigationView: BaseView, NavigationViewType {
     barView.frame = barFrame // the bar animates at its size, even before the first layout
     barView.show(shownContent, of: slot.page, backTitle: backTitle, transition: transition)
     showBarShadow(shownContent, over: slot)
+    if let previousSlot, let previousContent {
+      showBarShadow(previousContent.value, over: previousSlot)
+    }
     barContentObservations = [
       content?.observe { [weak self, weak barView, weak slot] content in
         barView?.update(content)

@@ -534,6 +534,29 @@ class NavigationViewBarTests: XCTestCase {
     expect(hasShadow(root)) == false
   }
 
+  func test_shadow_replacedContentThenPushed() throws {
+    // given: a navigation view with a bar in a window, and a root page that keeps its own bar content
+    let root = OwnBarContentPage()
+    let navigationView = NavigationView(rootPage: root, bar: NavigationBar())
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    navigationView.layoutIfNeeded()
+
+    // when: the root page replaces its bar content with one without a shadow, and a page slides in over it
+    root.navigationBarContent = Binding(wrappedValue: NavigationBarContent(title: "New", hasShadow: false))
+    navigationView.push(BarPage(title: "Settings"), animated: true, completion: nil)
+
+    // then: the root page, which still shows while the page slides in, has no shadow
+    expect(hasShadow(root)) == false
+
+    // when: the new content turns the shadow on while the page slides in
+    root.navigationBarContent.value.hasShadow = true
+
+    // then: the shadow follows it
+    expect(hasShadow(root)) == true
+  }
+
   func test_shadow_overlappingTransitions() throws {
     // given: a navigation view with a bar in a window, and a page with a shadow under the bar
     let root = BarPage(title: "Home")
