@@ -87,6 +87,28 @@ class NavigationPageTypeTests: XCTestCase {
     expect(page.navigationBarContent.value.titleView == nil) == true
   }
 
+  func test_navigationCanSwipeBack() {
+    // given: two pages
+    let page = PlainPage()
+    let otherPage = PlainPage()
+
+    // then: they can swipe back
+    expect(page.navigationCanSwipeBack) == true
+
+    // when: opt one out
+    page.navigationCanSwipeBack = false
+
+    // then: only that one can't
+    expect(page.navigationCanSwipeBack) == false
+    expect(otherPage.navigationCanSwipeBack) == true
+
+    // when: opt it in again
+    page.navigationCanSwipeBack = true
+
+    // then: it can
+    expect(page.navigationCanSwipeBack) == true
+  }
+
   func test_navigationBarContent_ownContent() {
     // given: a page that keeps its own bar content
     let page = OwnContentPage()

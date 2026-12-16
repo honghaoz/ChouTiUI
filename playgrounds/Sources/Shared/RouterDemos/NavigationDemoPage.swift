@@ -42,8 +42,12 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
 
   private let depth: Int
 
+  /// The title of the page, without the swipe back state.
+  private let title: String
+
   init(title: String, color: Color, depth: Int = 0, router: Router) {
     self.depth = depth
+    self.title = title
     self.router = router
 
     super.init(frame: .zero)
@@ -60,7 +64,7 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
       RouterDemoPageView.Button("Pop", isEnabled: depth > 0, action: { [weak self] in self?.pop() }),
       RouterDemoPageView.Button("Title View", action: { [weak self] in self?.toggleTitleView() }),
       RouterDemoPageView.Button("Shadow", action: { [weak self] in self?.navigationBarHasShadow.toggle() }),
-    ])
+    ] + Self.swipeBackButtons(page: self))
     addSubview(pageView)
     pageView.makeFullSizeInSuperView()
   }
@@ -80,6 +84,24 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
 
   private func pop() {
     router?.pop()
+  }
+
+  /// The buttons that turn the swipe back off and on, on iOS.
+  ///
+  /// - Parameter page: The page.
+  /// - Returns: The buttons.
+  private static func swipeBackButtons(page: NavigationDemoPage) -> [RouterDemoPageView.Button] {
+    #if os(iOS)
+    return [RouterDemoPageView.Button("Swipe Back", action: { [weak page] in page?.toggleSwipeBack() })]
+    #else
+    return []
+    #endif
+  }
+
+  /// Turns the swipe back from this page off, or on again, and shows it in the title.
+  private func toggleSwipeBack() {
+    navigationCanSwipeBack.toggle()
+    navigationTitle = navigationCanSwipeBack ? title : "\(title) (No Swipe)"
   }
 
   /// Shows a title view instead of the title, or the title again.

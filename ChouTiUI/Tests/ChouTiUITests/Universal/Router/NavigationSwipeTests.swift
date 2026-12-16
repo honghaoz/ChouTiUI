@@ -1,0 +1,177 @@
+//
+//  NavigationSwipeTests.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/16/26.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+import QuartzCore
+
+import ComposeUI
+@testable import ChouTi
+
+import ChouTiTest
+
+@testable import ChouTiUI
+
+@MainActor
+class NavigationSwipeTests: XCTestCase {
+
+  func test_init() {
+    // given: a page that is caught a quarter of the way out
+    let (view, window) = makeView()
+    defer { window.close() }
+    PageTransition.slide(view.unsafeLayer, from: CGPoint(x: 25, y: 0))
+
+    // when: make a swipe for it
+    let swipe = makeSwipe(page: .catching(view.unsafeLayer, x: (start: view.unsafeLayer.position.x, end: view.unsafeLayer.position.x + 100)))
+
+    // then: it starts where the page was caught
+    expect(swipe.progress) == 0.25
+    expect(swipe.velocity) == 0
+  }
+
+  func test_drag() throws {
+    // given: a swipe of a page at rest, and of a part that fades out with it
+    let (view, window) = makeView()
+    defer { window.close() }
+    let other = BaseView(frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+    try view.superview.unwrap().addSubview(other)
+    let swipe = makeSwipe(
+      page: .catching(view.unsafeLayer, x: (start: view.unsafeLayer.position.x, end: view.unsafeLayer.position.x + 100)),
+      tracks: [.catching(other.unsafeLayer, opacity: (start: 1, end: 0))]
+    )
+
+    // when: drag it to the right
+    swipe.drag(by: 25, velocity: 50)
+
+    // then: the progress follows the finger, and so do the parts
+    expect(swipe.progress) == 0.25
+    expect(swipe.velocity) == 0.5
+    expect(try holdOffset(of: view.unsafeLayer)) == CGPoint(x: 25, y: 0)
+    expect((other.unsafeLayer.animation(forKey: "page-transition-hold-opacity") as? CABasicAnimation)?.toValue as? Float) == 0.75
+
+    // when: drag it past where the page is shown, and past where it's gone
+    swipe.drag(by: -10, velocity: 0)
+    let shownProgress = swipe.progress
+    swipe.drag(by: 200, velocity: 0)
+
+    // then: the page stops at both ends
+    expect(shownProgress) == 0
+    expect(swipe.progress) == 1
+    expect(try holdOffset(of: view.unsafeLayer)) == CGPoint(x: 100, y: 0)
+  }
+
+  func test_drag_caughtLeftOfPlace() {
+    // given: a swipe of a page that is caught left of where it's shown
+    let (view, window) = makeView()
+    defer { window.close() }
+    PageTransition.slide(view.unsafeLayer, from: CGPoint(x: -20, y: 0))
+    let swipe = makeSwipe(page: .catching(view.unsafeLayer, x: (start: view.unsafeLayer.position.x, end: view.unsafeLayer.position.x + 100)))
+
+    // when: drag it to the left
+    swipe.drag(by: -10, velocity: 0)
+
+    // then: it stays where it was caught
+    expect(swipe.progress) == -0.2
+  }
+
+  func test_isFinishing() {
+    // given: a swipe of a page that goes 100 points
+    let (view, window) = makeView()
+    defer { window.close() }
+    let swipe = makeSwipe(page: .catching(view.unsafeLayer, x: (start: view.unsafeLayer.position.x, end: view.unsafeLayer.position.x + 100)))
+
+    // then: a flick decides by its direction
+    swipe.drag(by: 10, velocity: 600)
+    expect(swipe.isFinishing) == true
+    swipe.drag(by: 90, velocity: -600)
+    expect(swipe.isFinishing) == false
+
+    // then: otherwise, it finishes when the page would coast past the middle
+    swipe.drag(by: 60, velocity: 0)
+    expect(swipe.isFinishing) == true
+    swipe.drag(by: 40, velocity: 0)
+    expect(swipe.isFinishing) == false
+    swipe.drag(by: 35, velocity: 100)
+    expect(swipe.isFinishing) == true
+    swipe.drag(by: 65, velocity: -100)
+    expect(swipe.isFinishing) == false
+  }
+
+  func test_release() {
+    // given: a swipe with parts
+    var released: [String] = []
+    let swipe = makeSwipe(
+      page: SwipeTrack(layer: CALayer(), y: 0, x: SwipeTrack.Line(start: 0, caught: 0, end: 100), opacity: nil, release: { released.append("page") }),
+      tracks: [SwipeTrack(layer: CALayer(), y: 0, x: nil, opacity: nil, release: { released.append("other") })]
+    )
+
+    // when: let it go
+    swipe.release()
+
+    // then: every part is let go
+    expect(released) == ["page", "other"]
+  }
+
+  func test_init_pageDoesNotMove() {
+    // given: a page track that doesn't move
+    var message: String?
+    Assert.setTestAssertionFailureHandler { failureMessage, _, _, _, _ in
+      message = failureMessage
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: make a swipe for it
+    let swipe = makeSwipe(page: SwipeTrack(layer: CALayer(), y: 0, x: nil, opacity: nil, release: {}))
+
+    // then: it asserts
+    expect(message) == "the page must move to the right"
+    expect(swipe.progress) == 0
+  }
+
+  // MARK: - Helpers
+
+  private func makeSwipe(page: SwipeTrack, tracks: [SwipeTrack] = []) -> NavigationSwipe {
+    NavigationSwipe(slot: PageSlot(page: PlainPage(), cornerRadius: 0), page: page, tracks: tracks)
+  }
+
+  private func makeView() -> (view: BaseView, window: RouterTestWindow) {
+    let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    let window = RouterTestWindow(view: container)
+    let view = BaseView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    container.addSubview(view)
+    return (view, window)
+  }
+
+  /// The offset that holds a layer's position.
+  ///
+  /// - Parameter layer: The layer.
+  /// - Returns: The offset.
+  private func holdOffset(of layer: CALayer) throws -> CGPoint {
+    try ((layer.animation(forKey: "page-transition-hold-position") as? CABasicAnimation)?.toValue as? CGPoint).unwrap()
+  }
+}

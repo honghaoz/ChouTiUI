@@ -1,0 +1,123 @@
+//
+//  NavigationSwipe.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/16/26.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+import QuartzCore
+
+import ChouTi
+
+/// A swipe that drags a navigation view's pop with the finger.
+///
+/// The swipe catches the parts of the pop where they show on screen, such as the pages, the page's shadow and the bar's
+/// items. The top page's position gives the progress, from 0 where the page is shown to 1 where it's gone, and the other
+/// parts move along with it.
+@MainActor
+final class NavigationSwipe {
+
+  /// The slot of the page that the swipe pops.
+  let slot: PageSlot
+
+  /// The parts of the pop, with the top page's first.
+  private let tracks: [SwipeTrack]
+
+  /// How the top page moves with the progress.
+  private let pageLine: SwipeTrack.Line
+
+  /// The progress where the swipe caught the page, which is above 0 for a page that hasn't slid all the way in.
+  private let caughtProgress: CGFloat
+
+  /// The progress, from 0 where the page is shown to 1 where it's gone.
+  private(set) var progress: CGFloat
+
+  /// How fast the progress changes, per second.
+  private(set) var velocity: CGFloat = 0
+
+  /// Initialize a swipe.
+  ///
+  /// - Parameters:
+  ///   - slot: The slot of the page that the swipe pops.
+  ///   - page: The track of the page, which moves to the right.
+  ///   - tracks: The tracks of the other parts of the pop.
+  init(slot: PageSlot, page: SwipeTrack, tracks: [SwipeTrack]) {
+    self.slot = slot
+    self.tracks = [page] + tracks
+    let pageLine = page.x ?? SwipeTrack.Line(start: 0, caught: 0, end: 1)
+    ChouTi.assert(page.x != nil && pageLine.end > pageLine.start, "the page must move to the right")
+    self.pageLine = pageLine
+    caughtProgress = (pageLine.caught - pageLine.start) / (pageLine.end - pageLine.start)
+    progress = caughtProgress
+  }
+
+  /// Drags the parts with the finger.
+  ///
+  /// - Parameters:
+  ///   - translation: How far the finger moved to the right since the swipe began.
+  ///   - velocity: How fast the finger moves to the right, in points per second.
+  func drag(by translation: CGFloat, velocity: CGFloat) {
+    let distance = pageLine.end - pageLine.start
+    // the page stops at where it's shown, or at where it was caught if that's farther left, and at where it's gone
+    let x = min(max(pageLine.caught + translation, min(pageLine.caught, pageLine.start)), pageLine.end)
+    progress = (x - pageLine.start) / distance
+    self.velocity = velocity / distance
+    for track in tracks {
+      track.drag(to: progress, caughtAt: caughtProgress, velocity: self.velocity)
+    }
+  }
+
+  /// Whether the pop finishes when the finger lets go: when it's flicked to the right, or when it isn't flicked to the
+  /// left and would coast past the middle.
+  var isFinishing: Bool {
+    let speed = velocity * (pageLine.end - pageLine.start)
+    if speed > Constants.flickSpeed {
+      return true
+    } else if speed < -Constants.flickSpeed {
+      return false
+    } else {
+      return progress + velocity * Constants.coastingTime > 0.5
+    }
+  }
+
+  /// Lets go of the parts that are still held, so they go on to where they rest, as fast as they were dragged.
+  func release() {
+    for track in tracks {
+      track.release()
+    }
+  }
+
+  // MARK: - Constants
+
+  private enum Constants {
+
+    /// The speed, in points per second, above which a flick decides the swipe's direction.
+    static let flickSpeed: CGFloat = 500
+
+    /// How long the page would coast after the finger lets go, which decides where it goes.
+    static let coastingTime: CGFloat = 0.2
+  }
+}

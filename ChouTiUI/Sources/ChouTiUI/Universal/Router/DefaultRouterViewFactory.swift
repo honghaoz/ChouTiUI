@@ -33,14 +33,30 @@ import Foundation
 /// The factory that a router uses when it isn't given one: it makes a `PresentingView`, and a `NavigationView`.
 public struct DefaultRouterViewFactory: RouterViewFactory {
 
+  #if canImport(UIKit)
+  /// How the user swipes back in the navigation views.
+  private nonisolated let navigationSwipeBack: NavigationView.SwipeBack
+
+  /// Initialize a factory.
+  ///
+  /// - Parameter navigationSwipeBack: How the user swipes back in the navigation views.
+  public nonisolated init(navigationSwipeBack: NavigationView.SwipeBack = .edge) {
+    self.navigationSwipeBack = navigationSwipeBack
+  }
+  #else
   /// Initialize a factory.
   public nonisolated init() {}
+  #endif
 
   public func makePresentingView(rootPage: RouterPageType) -> PresentingViewType {
     PresentingView(rootPage: rootPage)
   }
 
   public func makeNavigationView(rootPage: NavigationPageType) -> NavigationViewType {
-    NavigationView(rootPage: rootPage, bar: NavigationBar())
+    #if canImport(UIKit)
+    return NavigationView(rootPage: rootPage, bar: NavigationBar(), swipeBack: navigationSwipeBack)
+    #else
+    return NavigationView(rootPage: rootPage, bar: NavigationBar())
+    #endif
   }
 }

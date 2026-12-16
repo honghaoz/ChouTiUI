@@ -926,6 +926,7 @@ class NavigationViewBarTests: XCTestCase {
     // when: the back button is tapped once the block pops
     navigationView.onBack = { [weak navigationView] in
       navigationView?.pop(animated: false, completion: nil)
+      return true
     }
     bar.onBack?()
 
@@ -1048,7 +1049,7 @@ private final class BarRouterFixture {
     let onBack = navigationView.onBack
     navigationView.onBack = { [weak self] in
       self?.backCount += 1
-      onBack?()
+      return onBack?() ?? false
     }
   }
 
