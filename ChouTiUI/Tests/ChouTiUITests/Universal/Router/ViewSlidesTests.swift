@@ -433,6 +433,25 @@ class ViewSlidesTests: XCTestCase {
     expect(endCount) == 1
   }
 
+  func test_hold_moveAlongWithoutAnimation() {
+    // given: a view in a window that slides, and is held
+    let (view, window) = makeView()
+    defer { window.close() }
+    let slides = ViewSlides(view: view)
+    var endCount = 0
+    let slide = slides.begin(end: { endCount += 1 })
+    _ = slides.move(slide, to: CGRect(x: 30, y: 0, width: 100, height: 100), animated: true)
+    _ = slides.hold()
+
+    // when: move it along without animation
+    slides.moveAlong(to: CGRect(x: 60, y: 0, width: 100, height: 100), animated: false)
+
+    // then: nothing holds it, and the slide that the hold stopped ends
+    expect(view.unsafeLayer.animationKeys()) == nil
+    expect(endCount) == 1
+    expect(slides.isSliding) == false
+  }
+
   // MARK: - Helpers
 
   /// Makes a view that is in a window.

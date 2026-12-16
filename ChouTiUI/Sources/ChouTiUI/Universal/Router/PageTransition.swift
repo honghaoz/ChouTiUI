@@ -120,7 +120,7 @@ enum PageTransition {
       state.slideEnds[slideId] = ends
     }
     layer.animate(
-      key: layer.uniqueAnimationKey(key: key),
+      key: key,
       keyPath: Constants.positionKeyPath,
       timing: AnimationTiming(timing: .spring(spring, duration: duration(of: spring))),
       from: { _ in from },
@@ -310,15 +310,18 @@ enum PageTransition {
     _ = releaseOpacity(layer, to: layer.opacity)
   }
 
-  /// Lets go of a held layer's position without a slide, and of the slides that its catch stopped.
+  /// Lets go of a held layer's position without a slide, and ends the slides that its catch stopped.
   ///
   /// - Parameter layer: The layer.
   static func stopHolding(_ layer: CALayer) {
-    guard let state = existingState(of: layer), state.positionHold != nil else {
+    guard let state = existingState(of: layer), let hold = state.positionHold else {
       return
     }
     state.positionHold = nil
     layer.removeAnimation(forKey: Constants.holdPositionKey)
+    for end in hold.ends {
+      end()
+    }
   }
 
   /// Makes an animation that shows a value until it's removed.
@@ -514,9 +517,10 @@ enum PageTransition {
     /// The spring of a slide.
     static let spring = SpringDescriptor(mass: 3, stiffness: 1000, damping: 500)
 
-    /// The fastest start of a slide that doesn't go past where it ends, in its distances per second: the rate of the
-    /// spring's faster decay.
-    static let fastestVelocity: CGFloat = (spring.damping + (spring.damping * spring.damping - 4 * spring.mass * spring.stiffness).squareRoot()) / (2 * spring.mass)
+    /// The fastest start of a slide that doesn't go past where it ends, in its distances per second. Core Animation damps
+    /// a spring at most critically, and a critically damped spring passes its end once it starts faster than its natural
+    /// frequency.
+    static let fastestVelocity: CGFloat = (spring.stiffness / spring.mass).squareRoot()
 
     /// The distance, in points, under which a slide that starts from a held layer starts at rest.
     static let minimumDistance: CGFloat = 0.5

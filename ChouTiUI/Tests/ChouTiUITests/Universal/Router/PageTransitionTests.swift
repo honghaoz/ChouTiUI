@@ -252,12 +252,13 @@ class PageTransitionTests: XCTestCase {
     let layer = view.unsafeLayer
     PageTransition.slide(layer, from: CGPoint(x: -30, y: 0))
     CATransaction.flush()
+    wait(timeout: 0.1)
 
     // when: catch it
     let position = PageTransition.catchPosition(layer)
 
-    // then: it's held where it shows, on the way
-    expect(position.x >= layer.position.x - 30) == true
+    // then: it's held where it shows, past where the slide began
+    expect(position.x > layer.position.x - 30) == true
     expect(position.x < layer.position.x) == true
     expect(try holdOffset(of: layer).x) == position.x - layer.position.x
   }
@@ -342,10 +343,9 @@ class PageTransitionTests: XCTestCase {
     // when: slide it
     PageTransition.slide(layer, from: .zero)
 
-    // then: it starts no faster than it can without going past where it is
+    // then: it starts no faster than the critically damped spring can without going past where it is
     let slide = try (layer.animation(forKey: "position") as? CASpringAnimation).unwrap()
-    let fastest = (500 + (500 * 500 - 4 * 3 * 1000 as Double).squareRoot()) / (2 * 3)
-    expect(slide.initialVelocity).to(beApproximatelyEqual(to: fastest, within: 1e-9))
+    expect(slide.initialVelocity).to(beApproximatelyEqual(to: (slide.stiffness / slide.mass).squareRoot(), within: 1e-9))
   }
 
   func test_slide_held_inPlace() throws {
@@ -454,18 +454,18 @@ class PageTransitionTests: XCTestCase {
     // when: stop holding it
     PageTransition.stopHolding(layer)
 
-    // then: it's where it is, and the stopped slide doesn't end
+    // then: it's where it is, and the stopped slide ends
     expect(layer.animationKeys()) == nil
+    expect(endCount) == 1
     PageTransition.release(layer)
     expect(layer.animationKeys()) == nil
-    wait(timeout: 0.1)
-    expect(endCount) == 0
 
     // when: stop holding it again
     PageTransition.stopHolding(layer)
 
     // then: nothing changes
     expect(layer.animationKeys()) == nil
+    expect(endCount) == 1
   }
 
   func test_catchOpacity() throws {
@@ -494,12 +494,13 @@ class PageTransitionTests: XCTestCase {
     let layer = view.unsafeLayer
     PageTransition.fade(layer, from: 0.25, to: 1, duration: 60, curve: .linear)
     CATransaction.flush()
+    wait(timeout: 0.1)
 
     // when: catch its opacity
     let opacity = PageTransition.catchOpacity(layer)
 
-    // then: it's held where it shows
-    expect(opacity >= 0.25) == true
+    // then: it's held where it shows, past where the fade began
+    expect(opacity > 0.25) == true
     expect(opacity < 0.5) == true
   }
 
