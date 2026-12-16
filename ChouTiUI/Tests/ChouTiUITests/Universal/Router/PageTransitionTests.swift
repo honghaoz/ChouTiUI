@@ -268,6 +268,25 @@ class PageTransitionTests: XCTestCase {
     expect(try holdOffset(of: layer).x) == position.x - layer.position.x
   }
 
+  func test_catchPosition_atCurrentTime() throws {
+    // given: a view in a window with a slide on screen, whose presentation layer was read earlier in this turn
+    let (view, window) = makeView()
+    defer { window.close() }
+    let layer = view.unsafeLayer
+    PageTransition.slide(layer, from: CGPoint(x: -30, y: 0))
+    CATransaction.flush()
+    wait(timeout: 0.05)
+    let earlierX = try layer.presentation().unwrap().position.x
+    Thread.sleep(forTimeInterval: 0.1)
+
+    // when: catch it later in the same turn
+    let position = PageTransition.catchPosition(layer)
+
+    // then: it's held where the slide is now, past where the presentation layer still shows it
+    expect(position.x > earlierX + 1) == true
+    expect(position.x < layer.position.x) == true
+  }
+
   func test_catchPosition_away() throws {
     // given: a view in a window that slides away
     let (view, window) = makeView()
