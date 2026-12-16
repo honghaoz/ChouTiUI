@@ -153,6 +153,17 @@ public final class NavigationBar: BaseView {
     setNeedsLayout()
   }
 
+  #if canImport(UIKit)
+  /// Catches the items of a pop's pages where they show on screen, for a swipe that drags the pop.
+  ///
+  /// - Parameter pageView: The view of the page that the pop takes away.
+  /// - Returns: How the items move from where the pop starts to where it ends.
+  func catchForSwipe(poppedPage pageView: View) -> [SwipeTrack] {
+    let leavingItemsView = subviews.lazy.compactMap { $0 as? NavigationBarItemsView }.first { $0 !== self.itemsView && $0.pageView === pageView }
+    return (leavingItemsView?.catchForSwipe(isArriving: false) ?? []) + (itemsView?.catchForSwipe(isArriving: true) ?? [])
+  }
+  #endif
+
   /// Shows the content and the back title that changed since the last layout.
   private func showPendingChanges() {
     if let content = pendingContent {

@@ -161,6 +161,15 @@ final class PageHostView: BaseView {
     PageTransition.fade(shadowLayer, to: opacity, duration: PageTransition.slideDuration, curve: .linear)
   }
 
+  #if canImport(UIKit)
+  /// Catches the shadow where it shows on screen, for a swipe that drags the page's pop, which hides the shadow.
+  ///
+  /// - Returns: How the shadow fades from where the pop starts to where it ends.
+  func catchShadowForSwipe() -> SwipeTrack {
+    .catching(shadowView.unsafeLayer, opacity: (1, 0))
+  }
+  #endif
+
   /// Lets the page's view go, so that another view can have it.
   func removePageView() {
     if pageView.superview === clipView {

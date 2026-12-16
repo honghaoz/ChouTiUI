@@ -380,6 +380,78 @@ class ViewSlidesTests: XCTestCase {
     expect(slides.isSliding) == false
   }
 
+  // MARK: - Hold
+
+  func test_hold_release() throws {
+    // given: a view in a window that slides
+    let (view, window) = makeView()
+    defer { window.close() }
+    let slides = ViewSlides(view: view)
+    var isEnded = false
+    let slide = slides.begin(end: { isEnded = true })
+    _ = slides.move(slide, to: CGRect(x: 30, y: 0, width: 100, height: 100), animated: true)
+
+    // when: hold it
+    let position = slides.hold()
+
+    // then: it's held where the slide begins, and the slide hasn't ended
+    expect(position) == CGPoint(x: view.unsafeLayer.position.x - 30, y: view.unsafeLayer.position.y)
+    expect(view.unsafeLayer.animationKeys()) == ["page-transition-hold-position"]
+    expect(slides.isSliding) == true
+
+    // when: let it go
+    slides.release()
+
+    // then: it slides on with a slide of its own, and the slide ends with it
+    let key = try view.unsafeLayer.animationKeys().unwrap().first.unwrap()
+    expect(key) != slide
+    expect(key.hasPrefix("io.chouti.ViewSlides.slide-")) == true
+    expect((view.unsafeLayer.animation(forKey: key) as? CABasicAnimation)?.fromValue as? CGPoint) == CGPoint(x: -30, y: 0)
+    expect(isEnded).toEventually(beEqual(to: true))
+    expect(slides.isSliding) == false
+  }
+
+  func test_hold_endAll() {
+    // given: a view in a window that slides, and is held
+    let (view, window) = makeView()
+    defer { window.close() }
+    let slides = ViewSlides(view: view)
+    var endCount = 0
+    let slide = slides.begin(end: { endCount += 1 })
+    _ = slides.move(slide, to: CGRect(x: 30, y: 0, width: 100, height: 100), animated: true)
+    _ = slides.hold()
+
+    // when: end all
+    slides.endAll()
+
+    // then: nothing holds it, and the slide ended once
+    expect(view.unsafeLayer.animationKeys()) == nil
+    expect(endCount) == 1
+    slides.release()
+    expect(view.unsafeLayer.animationKeys()) == nil
+    wait(timeout: 0.1)
+    expect(endCount) == 1
+  }
+
+  func test_hold_moveAlongWithoutAnimation() {
+    // given: a view in a window that slides, and is held
+    let (view, window) = makeView()
+    defer { window.close() }
+    let slides = ViewSlides(view: view)
+    var endCount = 0
+    let slide = slides.begin(end: { endCount += 1 })
+    _ = slides.move(slide, to: CGRect(x: 30, y: 0, width: 100, height: 100), animated: true)
+    _ = slides.hold()
+
+    // when: move it along without animation
+    slides.moveAlong(to: CGRect(x: 60, y: 0, width: 100, height: 100), animated: false)
+
+    // then: nothing holds it, and the slide that the hold stopped ends
+    expect(view.unsafeLayer.animationKeys()) == nil
+    expect(endCount) == 1
+    expect(slides.isSliding) == false
+  }
+
   // MARK: - Helpers
 
   /// Makes a view that is in a window.
