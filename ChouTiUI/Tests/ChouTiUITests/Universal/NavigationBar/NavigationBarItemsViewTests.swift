@@ -32,7 +32,6 @@
 @testable import ComposeUI
 
 import ChouTiTest
-import XCTest
 
 @testable import ChouTiUI
 

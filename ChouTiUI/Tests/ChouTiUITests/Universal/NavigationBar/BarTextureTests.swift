@@ -31,7 +31,6 @@
 import CoreGraphics
 
 import ChouTiTest
-import XCTest
 
 @testable import ChouTiUI
 

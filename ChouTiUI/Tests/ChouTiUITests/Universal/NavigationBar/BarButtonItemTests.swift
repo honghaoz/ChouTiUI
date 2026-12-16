@@ -36,7 +36,6 @@ import Carbon.HIToolbox.Events
 @testable import ComposeUI
 
 import ChouTiTest
-import XCTest
 
 @testable import ChouTiUI
 

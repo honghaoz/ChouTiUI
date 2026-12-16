@@ -29,7 +29,6 @@
 //
 
 import ChouTiTest
-import XCTest
 
 import ChouTiUI
 

@@ -31,7 +31,6 @@
 @testable import ChouTi
 
 import ChouTiTest
-import XCTest
 
 @testable import ChouTiUI
 
