@@ -252,7 +252,12 @@ class PageTransitionTests: XCTestCase {
     let layer = view.unsafeLayer
     PageTransition.slide(layer, from: CGPoint(x: -30, y: 0))
     CATransaction.flush()
-    wait(timeout: 0.1)
+
+    // freeze the layer's time 0.1 s into the slide, so the slide shows mid-way however busy the run loop is
+    let slide = try layer.animation(forKey: layer.animationKeys().unwrap().first.unwrap()).unwrap()
+    layer.speed = 0
+    layer.timeOffset = slide.beginTime + 0.1
+    CATransaction.flush()
 
     // when: catch it
     let position = PageTransition.catchPosition(layer)
