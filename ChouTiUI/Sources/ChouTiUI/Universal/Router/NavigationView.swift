@@ -74,7 +74,6 @@ public final class NavigationView: BaseView, NavigationViewType {
 
     clipsToBounds = true
     slots = [PageSlot(page: rootPage, cornerRadius: 0)]
-    showBarShadow(of: rootPage, in: slots[0])
     appearanceCoordinator = RouterPageAppearanceCoordinator(container: self, page: rootPage)
     updateHierarchy()
 
@@ -123,7 +122,6 @@ public final class NavigationView: BaseView, NavigationViewType {
     } else {
       slot = PageSlot(page: page, cornerRadius: 0)
       slot.hostView.frame = bounds.translate(dx: bounds.width)
-      showBarShadow(of: page, in: slot)
     }
     slots.append(slot)
     moveToTop(slot.hostView)
@@ -206,30 +204,38 @@ public final class NavigationView: BaseView, NavigationViewType {
     let previousSlot = stackSlots.dropLast().last
     let previousContent = previousSlot.flatMap { barContent(of: $0) }
     let backTitle = previousSlot.map { _ in previousContent?.value.title ?? "" }
+    let shownContent = content?.value ?? NavigationBarContent()
     barView.frame = barFrame // the bar animates at its size, even before the first layout
-    barView.show(content?.value ?? NavigationBarContent(), of: slot.page, backTitle: backTitle, transition: transition)
+    barView.show(shownContent, of: slot.page, backTitle: backTitle, transition: transition)
+    showBarShadow(shownContent, over: slot)
     barContentObservations = [
-      content?.observe { [weak barView] in barView?.update($0) },
-      previousContent?.observe { [weak barView] in barView?.update(backTitle: $0.title) },
+      content?.observe { [weak self, weak barView, weak slot] content in
+        barView?.update(content)
+        if let self, let slot {
+          showBarShadow(content, over: slot)
+        }
+      },
+      previousContent?.observe { [weak self, weak barView, weak previousSlot] content in
+        barView?.update(backTitle: content.title)
+        if let self, let previousSlot {
+          showBarShadow(content, over: previousSlot)
+        }
+      },
     ].compactMap { $0 }
   }
 
   /// Shows the bar's shadow over the top of a page while the page's bar content has one, so the shadow slides along
   /// with the page.
   ///
+  /// It goes with the content that the bar shows. The shadows of the top page and of the page under it, which can be
+  /// seen while a page slides, follow the changes that the bar follows. Another page keeps its shadow until it's on top
+  /// again.
+  ///
   /// - Parameters:
-  ///   - page: The page.
+  ///   - content: The bar's content for the page.
   ///   - slot: The page's slot.
-  private func showBarShadow(of page: NavigationPageType, in slot: PageSlot) {
-    guard barView != nil else {
-      return
-    }
-
-    let update: (NavigationBarContent) -> Void = { [weak hostView = slot.hostView] content in
-      hostView?.barShadowHeight = content.hasShadow ? NavigationBar.defaultHeight : nil
-    }
-    update(page.navigationBarContent.value)
-    slot.barShadowObservation = page.navigationBarContent.observe(update)
+  private func showBarShadow(_ content: NavigationBarContent, over slot: PageSlot) {
+    slot.hostView.barShadowHeight = content.hasShadow ? barFrame.height : nil
   }
 
   /// The bar content of a slot's page.

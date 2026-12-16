@@ -241,18 +241,20 @@ class PageHostViewTests: XCTestCase {
 
     // when: the host view's width animates, such as in an animated window resize
     NSAnimationContext.runAnimationGroup { context in
-      context.duration = 1
+      context.duration = 2
+      context.timingFunction = CAMediaTimingFunction(name: .linear)
       context.allowsImplicitAnimation = true
       hostView.frame = CGRect(x: 0, y: 0, width: 160, height: 480)
       hostView.layoutSubtreeIfNeeded()
     }
-    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.5))
 
-    // then: midway, the shadow follows the page's width instead of jumping to the new width
+    // then: midway, the shadow on screen follows the page on screen instead of jumping to the new width
     let clipWidth = try clipView.unsafeLayer.presentation().unwrap().bounds.width
-    expect(clipWidth) < 320
-    expect(clipWidth) > 160
-    expect(abs(shadowLayer.frame.width - clipWidth)) <= 20
+    let shadowWidth = try shadowLayer.presentation().unwrap().bounds.width
+    expect(clipWidth) < 300
+    expect(clipWidth) > 180
+    expect(abs(shadowWidth - clipWidth)) < (clipWidth - 160) / 2
     expect(try shadowLayer.shadowPath.unwrap().boundingBoxOfPath.width) == shadowLayer.frame.width + 2 * (shadowLayer.shadowRadius + 2)
   }
   #endif
