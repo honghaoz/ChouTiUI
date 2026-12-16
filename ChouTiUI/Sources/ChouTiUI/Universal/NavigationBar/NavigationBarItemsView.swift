@@ -306,9 +306,9 @@ final class NavigationBarItemsView: BaseView {
     let isPush = transition == .push
     let delay = Constants.fadeDuration * 0.25
     let duration = Constants.fadeDuration * 0.75
-    animate(titleView, from: isPush ? bounds.width : titleBesideBackX, delay: 0, duration: duration)
-    animate(leadingView, from: isPush ? centeredX(leadingView) : outsideLeftX(leadingView), delay: delay, duration: duration)
-    animate(trailingView, from: isPush ? outsideRightX(trailingView) : centeredX(trailingView), delay: delay, duration: duration)
+    animate(.title, from: awayX(of: .title, isArriving: true, isPush: isPush), delay: 0, duration: duration)
+    animate(.leading, from: awayX(of: .leading, isArriving: true, isPush: isPush), delay: delay, duration: duration)
+    animate(.trailing, from: awayX(of: .trailing, isArriving: true, isPush: isPush), delay: delay, duration: duration)
     setLeaving(false)
   }
 
@@ -318,12 +318,26 @@ final class NavigationBarItemsView: BaseView {
   func animateOut(_ transition: NavigationBar.Transition) {
     let isPush = transition == .push
     let duration = Constants.fadeDuration * 0.75
-    let title = titleView.frame
-    animate(titleView, to: isPush ? titleBesideBackX : bounds.width + (bounds.width - title.width) / 2, duration: duration)
-    animate(leadingView, to: isPush ? outsideLeftX(leadingView) : centeredX(leadingView) - leadingView.frame.minX, duration: duration)
-    animate(trailingView, to: isPush ? centeredX(trailingView) : outsideRightX(trailingView), duration: Constants.fadeDuration * 0.5)
+    animate(.title, to: awayX(of: .title, isArriving: false, isPush: isPush), duration: duration)
+    animate(.leading, to: awayX(of: .leading, isArriving: false, isPush: isPush), duration: duration)
+    animate(.trailing, to: awayX(of: .trailing, isArriving: false, isPush: isPush), duration: Constants.fadeDuration * 0.5)
     setLeaving(true)
   }
+
+  #if canImport(UIKit)
+  /// Catches the title and the buttons where they show on screen, for a swipe that drags a pop.
+  ///
+  /// - Parameter isArriving: Whether the pop brings them in, or takes them away.
+  /// - Returns: How they move from where the pop starts to where it ends.
+  func catchForSwipe(isArriving: Bool) -> [SwipeTrack] {
+    Part.allCases.map { part in
+      let view = view(of: part)
+      let x = view.unsafeLayer.position.x
+      let awayX = x + awayX(of: part, isArriving: isArriving, isPush: false) - view.frame.minX
+      return .catching(view.unsafeLayer, x: isArriving ? (awayX, x) : (x, awayX), opacity: isArriving ? (0, 1) : (1, 0))
+    }
+  }
+  #endif
 
   /// Sets whether the title and the buttons go away. They don't take taps then.
   ///
@@ -344,51 +358,85 @@ final class NavigationBarItemsView: BaseView {
   }
   #endif
 
-  private var titleBesideBackX: CGFloat { Constants.edgeInset + Constants.titlePadding }
-
-  /// The left edge of a view in the center of the bar.
-  ///
-  /// - Parameter view: The view.
-  /// - Returns: The left edge.
-  private func centeredX(_ view: View) -> CGFloat {
-    (bounds.width - view.frame.width) / 2
+  /// A part of the items, which moves on its own in a transition.
+  private enum Part: CaseIterable {
+    case title
+    case leading
+    case trailing
   }
 
-  /// The left edge of a view that is out of the bar on the left side.
+  /// The view of a part.
   ///
-  /// - Parameter view: The view.
-  /// - Returns: The left edge.
-  private func outsideLeftX(_ view: View) -> CGFloat {
-    -view.frame.width - view.frame.minX
+  /// - Parameter part: The part.
+  /// - Returns: The view.
+  private func view(of part: Part) -> View {
+    switch part {
+    case .title:
+      return titleView
+    case .leading:
+      return leadingView
+    case .trailing:
+      return trailingView
+    }
   }
 
-  /// The left edge of a view that is out of the bar on the right side.
-  ///
-  /// - Parameter view: The view.
-  /// - Returns: The left edge.
-  private func outsideRightX(_ view: View) -> CGFloat {
-    bounds.width + (bounds.width - view.frame.maxX)
-  }
-
-  /// Moves a view to where it is, and fades it in.
+  /// The left edge of a part when it's away: where it comes from when a transition brings it in, or where it goes when
+  /// a transition takes it away.
   ///
   /// - Parameters:
-  ///   - view: The view.
+  ///   - part: The part.
+  ///   - isArriving: Whether the transition brings the part in.
+  ///   - isPush: Whether the transition is a push, or a pop.
+  /// - Returns: The left edge.
+  private func awayX(of part: Part, isArriving: Bool, isPush: Bool) -> CGFloat {
+    let view = view(of: part)
+    let titleBesideBackX = Constants.edgeInset + Constants.titlePadding
+    let centeredX = (bounds.width - view.frame.width) / 2
+    let outsideLeftX = -view.frame.width - view.frame.minX
+    let outsideRightX = bounds.width + (bounds.width - view.frame.maxX)
+    switch part {
+    case .title:
+      if isArriving {
+        return isPush ? bounds.width : titleBesideBackX
+      } else {
+        return isPush ? titleBesideBackX : bounds.width + centeredX
+      }
+    case .leading:
+      if isArriving {
+        return isPush ? centeredX : outsideLeftX
+      } else {
+        return isPush ? outsideLeftX : centeredX - view.frame.minX
+      }
+    case .trailing:
+      if isArriving {
+        return isPush ? outsideRightX : centeredX
+      } else {
+        return isPush ? centeredX : outsideRightX
+      }
+    }
+  }
+
+  /// Moves a part to where it is, and fades it in.
+  ///
+  /// - Parameters:
+  ///   - part: The part.
   ///   - x: The left edge to start from.
   ///   - delay: The delay of the fade.
   ///   - duration: The duration of the fade.
-  private func animate(_ view: View, from x: CGFloat, delay: TimeInterval, duration: TimeInterval) {
+  private func animate(_ part: Part, from x: CGFloat, delay: TimeInterval, duration: TimeInterval) {
+    let view = view(of: part)
     PageTransition.slide(view.unsafeLayer, from: CGPoint(x: x - view.frame.minX, y: 0))
     PageTransition.fade(view.unsafeLayer, from: 0, to: 1, delay: delay, duration: duration, curve: .easeOut)
   }
 
-  /// Moves a view away, and fades it out.
+  /// Moves a part away, and fades it out.
   ///
   /// - Parameters:
-  ///   - view: The view.
+  ///   - part: The part.
   ///   - x: The left edge to end at.
   ///   - duration: The duration of the fade.
-  private func animate(_ view: View, to x: CGFloat, duration: TimeInterval) {
+  private func animate(_ part: Part, to x: CGFloat, duration: TimeInterval) {
+    let view = view(of: part)
     pendingLeaveCount += 1
     PageTransition.slideAway(view.unsafeLayer, to: CGPoint(x: x - view.frame.minX, y: 0), end: { [weak self] in self?.leaveDidEnd() })
     PageTransition.fade(view.unsafeLayer, to: 0, duration: duration, curve: .easeOut)

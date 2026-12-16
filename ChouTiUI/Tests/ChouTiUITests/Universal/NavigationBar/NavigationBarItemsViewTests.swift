@@ -514,6 +514,55 @@ class NavigationBarItemsViewTests: XCTestCase {
     expect(view.superview).toEventually(beNil())
   }
 
+  #if canImport(UIKit)
+  func test_catchForSwipe_leaving() throws {
+    // given: items in a window that a pop takes away
+    let (view, window) = makeViewInWindow()
+    defer { window.close() }
+    view.animateOut(.pop)
+    let (title, leading, trailing) = try parts(of: view)
+    let ends = try [title, leading, trailing].map { try endX(of: $0) }
+
+    // when: catch them for a swipe
+    let tracks = view.catchForSwipe(isArriving: false)
+
+    // then: each one goes from where it is to where the pop takes it, and fades out
+    expect(tracks.map(\.layer)) == [title, leading, trailing].map(\.unsafeLayer)
+    for (track, (part, end)) in zip(tracks, zip([title, leading, trailing], ends)) {
+      let x = try track.x.unwrap()
+      expect(x.start) == part.unsafeLayer.position.x
+      expect(x.caught) == x.start
+      expect(x.end) == part.unsafeLayer.position.x + end - part.frame.minX
+      track.drag(to: 1, caughtAt: 0, velocity: 0)
+      expect((part.unsafeLayer.animation(forKey: "page-transition-hold-opacity") as? CABasicAnimation)?.toValue as? Float) == 0
+    }
+  }
+
+  func test_catchForSwipe_arriving() throws {
+    // given: items in a window that a pop brings in
+    let (view, window) = makeViewInWindow()
+    defer { window.close() }
+    view.animateIn(.pop)
+    let (title, leading, trailing) = try parts(of: view)
+    let starts = [title, leading, trailing].map { $0.unsafeLayer.position.x + offset(of: $0) }
+
+    // when: catch them for a swipe
+    let tracks = view.catchForSwipe(isArriving: true)
+
+    // then: each one goes from where the pop brings it from to where it is, and fades in
+    for (track, (part, start)) in zip(tracks, zip([title, leading, trailing], starts)) {
+      let x = try track.x.unwrap()
+      expect(x.start) == start
+      expect(x.caught) == start
+      expect(x.end) == part.unsafeLayer.position.x
+      expect((part.unsafeLayer.animation(forKey: "page-transition-hold-opacity") as? CABasicAnimation)?.toValue as? Float) == 0
+      track.drag(to: 1, caughtAt: 0, velocity: 0)
+      expect((part.unsafeLayer.animation(forKey: "page-transition-hold-opacity") as? CABasicAnimation)?.toValue as? Float) == 1
+    }
+    expect(starts[0]) == title.unsafeLayer.position.x + Sizing.iOS.navigationBarButtonEdgeInsets + 8 - title.frame.minX
+  }
+  #endif
+
   func test_deallocates() {
     // given: items with buttons on both sides, laid out
     weak var weakView: NavigationBarItemsView?

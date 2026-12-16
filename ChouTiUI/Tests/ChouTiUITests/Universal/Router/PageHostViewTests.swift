@@ -370,6 +370,36 @@ class PageHostViewTests: XCTestCase {
     expect(layer.animation(forKey: "opacity")) == nil
   }
 
+  #if canImport(UIKit)
+  func test_catchShadowForSwipe() throws {
+    // given: a host view in a window whose shadow fades out
+    let hostView = PageHostView(pageView: BaseView(), cornerRadius: 0)
+    let window = RouterTestWindow(view: hostView)
+    defer { window.close() }
+    CATransaction.flush()
+    let layer = try hostView.shadowLayer().unwrap()
+    hostView.setShadowVisible(false, animated: true)
+
+    // when: catch the shadow for a swipe
+    let track = hostView.catchShadowForSwipe()
+
+    // then: it's held where it shows, and fades out with the swipe
+    expect(track.layer) === layer
+    expect(track.x == nil) == true
+    expect(layer.animationKeys()) == ["page-transition-hold-opacity"]
+    track.drag(to: 0.5, caughtAt: 0, velocity: 0)
+    expect((layer.animation(forKey: "page-transition-hold-opacity") as? CABasicAnimation)?.toValue as? Float) == 0.5
+
+    // when: show the shadow
+    hostView.setShadowVisible(true, animated: true)
+
+    // then: it fades in from where it's held
+    let fade = try (layer.animation(forKey: "opacity") as? CASpringAnimation).unwrap()
+    expect(fade.fromValue as? Float) == 0.5
+    expect(fade.toValue as? Float) == 1
+  }
+  #endif
+
   func test_removePageView() {
     // given: a host view
     let pageView = BaseView()
