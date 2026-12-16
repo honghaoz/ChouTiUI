@@ -277,10 +277,7 @@ final class PageHostView: BaseView {
   }
 }
 
-/// A view that shows the shadow of a bar. It takes no taps or clicks, which go to the page under it, and VoiceOver
-/// skips it.
-///
-/// It's a compose view, so the shadow follows the page when the page's size animates, such as in a rotation.
+/// A view that shows the shadow of a bar. It's a compose view, so the shadow follows the page's animated resizes.
 final class BarShadowView: ComposeView {
 
   #if canImport(AppKit)

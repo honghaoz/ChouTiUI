@@ -230,10 +230,6 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// Shows the bar's shadow over the top of a page while the page's bar content has one, so the shadow slides along
   /// with the page.
   ///
-  /// It goes with the content that the bar shows. The shadows of the top page and of the page under it, which can be
-  /// seen while a page slides, follow the changes that the bar follows. Another page keeps its shadow until it's on top
-  /// again.
-  ///
   /// - Parameters:
   ///   - content: The bar's content for the page.
   ///   - slot: The page's slot.
