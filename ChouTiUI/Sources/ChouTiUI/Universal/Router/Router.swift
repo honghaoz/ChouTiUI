@@ -387,7 +387,7 @@ open class Router {
 
     let navigationView = viewFactory.makeNavigationView(rootPage: page)
     navigationView.onBack = { [weak self] in
-      self?.back()
+      self?.back() ?? false
     }
     routerState = .push(navigationView)
 
@@ -498,12 +498,14 @@ open class Router {
   ///
   /// It follows the rules of `pop(animated:completion:)`, but ignores the request quietly while the router presents a
   /// view, since the request comes from the user.
-  private func back() {
+  ///
+  /// - Returns: Whether the router pops.
+  private func back() -> Bool {
     guard case .push = routerState else {
       logger?.debug("can't go back with state: \(routerState)")
-      return
+      return false
     }
-    pop(animated: true)
+    return pop(animated: true)
   }
 
   // MARK: - Present

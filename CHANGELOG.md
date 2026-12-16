@@ -5,7 +5,7 @@
 - Add `AquaTrafficLightButtons` to draw Aqua-style traffic light buttons over a titled `NSWindow`'s system buttons (macOS).
 - Add `Router` to present, dismiss, push and pop views.
 - Add `PresentingView`, a presenting view for `Router` that slides pages up and down.
-- Add `NavigationView`, a navigation view for `Router` that slides pages in from the right and out to the right, under an optional iOS 6 style bar.
+- Add `NavigationView`, a navigation view for `Router` that slides pages in from the right and out to the right, under an optional bar.
 - Add `NoNotchWindow`, a window with rounded corners that stays clear of the notch (iOS).
 - Add `TopHighlightLayer`, a layer that draws a thin bright line along a rounded rectangle's top edge.
 - Add `KeyEquivalent`, a keyboard shortcut.

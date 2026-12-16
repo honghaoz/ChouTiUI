@@ -421,7 +421,7 @@ class RouterTests: XCTestCase {
 
     // when: the user asks the navigation view to go back
     clock.advancePastDebounce()
-    navigationView.onBack?()
+    expect(navigationView.onBack?()) == true
 
     // then: the router pops, and ignores a presentation until the pop finishes
     expect(navigationView.pages.map { $0 as View }) == [root]
@@ -444,14 +444,14 @@ class RouterTests: XCTestCase {
     // when: push a page, and go back right away
     clock.advancePastDebounce()
     router.push(PlainPage(), animated: false)
-    navigationView.onBack?()
+    expect(navigationView.onBack?()) == false
 
     // then: going back is ignored
     expect(navigationView.pages.count) == 2
 
     // when: go back once the debounce interval passed
     clock.advancePastDebounce()
-    navigationView.onBack?()
+    expect(navigationView.onBack?()) == true
 
     // then: the router pops
     expect(navigationView.pages.count) == 1
@@ -472,7 +472,7 @@ class RouterTests: XCTestCase {
 
     // when: the user asks the navigation view to go back
     clock.advancePastDebounce()
-    navigationView.onBack?()
+    expect(navigationView.onBack?()) == false
 
     // then: it is ignored
     expect(navigationView.pages.count) == 2
@@ -485,7 +485,7 @@ class RouterTests: XCTestCase {
     clock.advancePastDebounce()
     router.present(childRouter, animated: false)
     clock.advancePastDebounce()
-    navigationView.onBack?()
+    expect(navigationView.onBack?()) == false
 
     // then: it is ignored too
     expect(navigationView.pages.count) == 2
@@ -494,7 +494,7 @@ class RouterTests: XCTestCase {
     clock.advancePastDebounce()
     router.dismiss(animated: false)
     clock.advancePastDebounce()
-    navigationView.onBack?()
+    expect(navigationView.onBack?()) == true
 
     // then: the router pops
     expect(navigationView.pages.count) == 1
@@ -511,7 +511,7 @@ class RouterTests: XCTestCase {
     expect(weakRouter) == nil
 
     // when: the user asks the navigation view to go back
-    navigationView.onBack?()
+    expect(navigationView.onBack?()) == false
 
     // then: nothing happens
     expect(navigationView.pages.count) == 1

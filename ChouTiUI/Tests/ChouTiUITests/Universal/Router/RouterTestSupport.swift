@@ -349,7 +349,7 @@ final class MockNavigationView: BaseView, NavigationViewType {
 
   private(set) var pages: [NavigationPageType]
 
-  var onBack: BlockVoid?
+  var onBack: (() -> Bool)?
 
   private unowned let factory: MockRouterViewFactory
   private var pendingCompletions: [BlockVoid] = []

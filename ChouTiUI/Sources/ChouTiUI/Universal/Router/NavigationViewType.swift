@@ -51,14 +51,17 @@ public protocol NavigationViewType: RouterPageType {
 
   /// Pops the top page off the stack. Popping the root page does nothing.
   ///
+  /// A pop that a swipe drags can be cancelled, and still completes, with the page left on top.
+  ///
   /// - Parameters:
   ///   - animated: Whether to animate the pop.
   ///   - completion: The block to call once the pop finishes, or right away if there is nothing to pop. It must always
   ///     be called exactly once, on the main thread.
   func pop(animated: Bool, completion: BlockVoid?)
 
-  /// The block to call when the user asks to go back, such as with the back button.
+  /// The block to call when the user asks to go back, such as with the back button or a swipe.
   ///
-  /// The navigation view must not pop by itself. Its router sets the block, and pops when it can.
-  var onBack: BlockVoid? { get set }
+  /// It returns whether the router pops, which it does with `pop(animated:completion:)` before it returns. The navigation
+  /// view still never pops by itself. Its router sets the block, and pops when it can.
+  var onBack: (() -> Bool)? { get set }
 }

@@ -60,6 +60,22 @@ class DefaultRouterViewFactoryTests: XCTestCase {
     expect(root.isDescendant(of: navigationView)) == true
   }
 
+  #if os(iOS)
+  func test_makeNavigationView_swipeBack() throws {
+    // given: a factory that turns the swipe back off
+    let factory = DefaultRouterViewFactory(navigationSwipeBack: .off)
+
+    // when: make a navigation view
+    let navigationView = try (factory.makeNavigationView(rootPage: PlainPage()) as? NavigationView).unwrap()
+
+    // then: it doesn't swipe back
+    expect(navigationView.swipeBack) == .off
+
+    // then: a default factory's navigation view swipes back from the edge
+    expect(try (DefaultRouterViewFactory().makeNavigationView(rootPage: PlainPage()) as? NavigationView).unwrap().swipeBack) == .edge
+  }
+  #endif
+
   func test_router() throws {
     // given: a router that isn't given a factory
     let hostingView = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))

@@ -59,6 +59,7 @@ private enum AssociateKey {
 
   static let navigationPageId = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   static let navigationBarContent = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let navigationCanSwipeBack = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 }
 
 public extension NavigationPageType {
@@ -114,5 +115,13 @@ public extension NavigationPageType {
   var navigationBarHasShadow: Bool {
     get { navigationBarContent.value.hasShadow }
     set { navigationBarContent.value.hasShadow = newValue }
+  }
+
+  /// Whether the user can swipe back from the page, on iOS. A root page can't, whatever this is.
+  ///
+  /// The navigation view reads it when a swipe starts. The default value is `true`.
+  var navigationCanSwipeBack: Bool {
+    get { getAssociatedObject(for: AssociateKey.navigationCanSwipeBack) as? Bool ?? true }
+    set { setAssociatedObject(newValue, for: AssociateKey.navigationCanSwipeBack) }
   }
 }
