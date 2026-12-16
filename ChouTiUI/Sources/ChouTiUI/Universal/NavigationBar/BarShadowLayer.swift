@@ -52,6 +52,15 @@ public final class BarShadowLayer: DropShadowLayer {
     }
   }
 
+  override public func layoutSublayers() {
+    super.layoutSublayers()
+
+    guard let edge else {
+      return
+    }
+    update(edge: edge) // for the new size
+  }
+
   /// Draws the shadow at the layer's size and `contentsScale`.
   ///
   /// - Parameters:
