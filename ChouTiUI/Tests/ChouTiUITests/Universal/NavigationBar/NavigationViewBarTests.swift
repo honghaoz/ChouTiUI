@@ -849,8 +849,8 @@ class NavigationViewBarTests: XCTestCase {
   ///
   /// - Parameter page: The page.
   /// - Returns: The view, or `nil` if the page never showed the shadow.
-  private func barShadowView(over page: View) -> ComposeView? {
-    page.superview?.subviews.compactMap { $0 as? ComposeView }.first
+  private func barShadowView(over page: View) -> BarShadowView? {
+    page.superview?.subviews.compactMap { $0 as? BarShadowView }.first
   }
 
   /// The host view of a page.

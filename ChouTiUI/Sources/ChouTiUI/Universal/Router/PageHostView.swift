@@ -281,7 +281,7 @@ final class PageHostView: BaseView {
 /// skips it.
 ///
 /// It's a compose view, so the shadow follows the page when the page's size animates, such as in a rotation.
-private final class BarShadowView: ComposeView {
+final class BarShadowView: ComposeView {
 
   #if canImport(AppKit)
   override func hitTest(_ point: NSPoint) -> NSView? {

@@ -155,7 +155,7 @@ class PageHostViewTests: XCTestCase {
     hostView.layoutIfNeeded()
 
     // then: the bar's shadow is over the page, at the bar's frame, and clipped with the page
-    let barShadowView = try (clipView.subviews.last as? ComposeView).unwrap()
+    let barShadowView = try (clipView.subviews.last as? BarShadowView).unwrap()
     expect(clipView.subviews.count) == 2
     expect(clipView.subviews.first) === pageView
     expect(barShadowView.isHidden) == false
@@ -199,7 +199,7 @@ class PageHostViewTests: XCTestCase {
     container.addSubview(hostView)
     hostView.barShadowHeight = 44
     hostView.layoutIfNeeded()
-    let barShadowView = try (pageView.superview?.subviews.last as? ComposeView).unwrap()
+    let barShadowView = try (pageView.superview?.subviews.last as? BarShadowView).unwrap()
     barShadowView.refresh(animated: false)
 
     // then: a tap or a click on the shadow goes to the page
@@ -216,10 +216,44 @@ class PageHostViewTests: XCTestCase {
     hostView.barShadowHeight = 44
     hostView.layoutIfNeeded()
     let clipView = try pageView.superview.unwrap()
-    try (clipView.subviews.last as? ComposeView).unwrap().refresh(animated: false)
+    try (clipView.subviews.last as? BarShadowView).unwrap().refresh(animated: false)
 
     // then: VoiceOver doesn't see the shadow
     expect(clipView.accessibilityChildren()?.isEmpty ?? true) == true
+  }
+  #endif
+
+  #if canImport(AppKit)
+  func test_barShadow_animatedResize() throws {
+    // given: a host view in a window, with a bar's shadow over the top of its page
+    let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+    let window = RouterTestWindow(view: container)
+    defer { window.close() }
+    let pageView = BaseView()
+    let hostView = PageHostView(pageView: pageView, cornerRadius: 0)
+    hostView.frame = container.bounds
+    container.addSubview(hostView)
+    hostView.barShadowHeight = 44
+    hostView.layoutSubtreeIfNeeded()
+    let clipView = try pageView.superview.unwrap()
+    try (clipView.subviews.last as? BarShadowView).unwrap().refresh(animated: false)
+    let shadowLayer = try barShadowLayer(in: clipView).unwrap()
+
+    // when: the host view's width animates, such as in an animated window resize
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = 1
+      context.allowsImplicitAnimation = true
+      hostView.frame = CGRect(x: 0, y: 0, width: 160, height: 480)
+      hostView.layoutSubtreeIfNeeded()
+    }
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+
+    // then: midway, the shadow follows the page's width instead of jumping to the new width
+    let clipWidth = try clipView.unsafeLayer.presentation().unwrap().bounds.width
+    expect(clipWidth) < 320
+    expect(clipWidth) > 160
+    expect(abs(shadowLayer.frame.width - clipWidth)) <= 20
+    expect(try shadowLayer.shadowPath.unwrap().boundingBoxOfPath.width) == shadowLayer.frame.width + 2 * (shadowLayer.shadowRadius + 2)
   }
   #endif
 
