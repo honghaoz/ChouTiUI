@@ -268,6 +268,30 @@ class PageTransitionTests: XCTestCase {
     expect(try holdOffset(of: layer).x) == position.x - layer.position.x
   }
 
+  func test_catchPosition_atCurrentTime() throws {
+    // given: a layer 50 ms into a push that slides it 300 points
+    let layer = CALayer()
+    PageTransition.slide(layer, from: CGPoint(x: 300, y: 0))
+    let push = try (layer.animation(forKey: "position")?.copy() as? CASpringAnimation).unwrap()
+    layer.removeAllAnimations()
+    wait(timeout: 0.01)
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    defer { CATransaction.commit() }
+    push.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - 0.05
+    layer.add(push, forKey: "push")
+
+    // when: a pop adds its slide, which reads the animation clock, and the layer is caught 100 ms later in this turn
+    layer.position.x = 300
+    PageTransition.slide(layer, from: CGPoint(x: -300, y: 0))
+    Thread.sleep(forTimeInterval: 0.1)
+    let position = PageTransition.catchPosition(layer)
+
+    // then: it's caught where the push is at least 150 ms in, with less than 100 points of it left, instead of where
+    // it was when the clock was read, with about 230 points left
+    expect(position.x < 100) == true
+  }
+
   func test_catchPosition_away() throws {
     // given: a view in a window that slides away
     let (view, window) = makeView()

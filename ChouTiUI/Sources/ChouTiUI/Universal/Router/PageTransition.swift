@@ -219,7 +219,11 @@ enum PageTransition {
   /// - Parameter layer: The layer.
   /// - Returns: The position that the layer shows.
   static func catchPosition(_ layer: CALayer) -> CGPoint {
-    let position = shownPosition(of: layer)
+    // the position is computed from the animations at this moment: the presentation layer can be a run loop turn away
+    // and has none of this turn's animations, and the animation clock is pinned at its first read in this turn, such as
+    // by the pop that the swipe starts
+    let time = layer.convertTime(CACurrentMediaTime(), from: nil)
+    let position = layer.shownValue(forKeyPath: Constants.positionKeyPath, at: time) as? CGPoint ?? layer.position
     let state = state(of: layer)
     var rest = state.positionHold?.rest ?? .zero
     var ends = state.positionHold?.ends ?? []
@@ -343,29 +347,10 @@ enum PageTransition {
 
   // MARK: - Shown Values
 
-  /// The position that a layer shows, or shows once its animations are on screen.
+  /// The opacity that a layer shows, or shows once its animations are on screen.
   ///
-  /// A layer whose animations are all new this turn shows where they begin. Its presentation layer doesn't have them
-  /// yet, and is out of date for a layer that was added back to its superlayer.
-  ///
-  /// - Parameter layer: The layer.
-  /// - Returns: The position.
-  private static func shownPosition(of layer: CALayer) -> CGPoint {
-    var position = layer.position
-    for animation in animations(of: layer, keyPath: Constants.positionKeyPath) {
-      guard animation.beginTime == 0 else {
-        // the layer was on screen with this animation, and the new animations go on from where it shows
-        return layer.presentation()?.position ?? position
-      }
-      guard let from = (animation as? CABasicAnimation)?.fromValue as? CGPoint else {
-        continue
-      }
-      position = animation.isAdditive ? CGPoint(x: position.x + from.x, y: position.y + from.y) : from
-    }
-    return position
-  }
-
-  /// The opacity that a layer shows, or shows once its animations are on screen, see `shownPosition(of:)`.
+  /// A layer whose fades are all new this turn shows where they begin, since its presentation layer doesn't have them
+  /// yet. A fade is a keyframe animation, which `shownValue(forKeyPath:)` doesn't evaluate.
   ///
   /// - Parameter layer: The layer.
   /// - Returns: The opacity.
