@@ -28,7 +28,7 @@
 //  IN THE SOFTWARE.
 //
 
-#if canImport(UIKit)
+#if os(iOS)
 
 import UIKit
 
@@ -101,6 +101,29 @@ class NavigationViewSwipeTests: XCTestCase {
     // then: it doesn't begin, and doesn't go back
     expect(shouldBegin) == false
     expect(backCount) == 0
+  }
+
+  func test_shouldBeRequiredToFail() throws {
+    // given: a navigation view with a page that has a scroll view, and a scroll view outside the navigation view
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    let page = PlainPage()
+    let scrollView = UIScrollView()
+    page.addSubview(scrollView)
+    navigationView.push(page, animated: false, completion: nil)
+    let outsideScrollView = UIScrollView()
+    let pan = UIPanGestureRecognizer()
+    page.addGestureRecognizer(pan)
+    let tap = UITapGestureRecognizer()
+    scrollView.addGestureRecognizer(tap)
+    let recognizer = navigationView.swipeRecognizer
+    let delegate = try recognizer.delegate.unwrap()
+
+    // then: only the pan of a scroll view in the pages waits for the swipe
+    expect(delegate.gestureRecognizer?(recognizer, shouldBeRequiredToFailBy: scrollView.panGestureRecognizer)) == true
+    expect(delegate.gestureRecognizer?(recognizer, shouldBeRequiredToFailBy: outsideScrollView.panGestureRecognizer)) == false
+    expect(delegate.gestureRecognizer?(recognizer, shouldBeRequiredToFailBy: pan)) == false
+    expect(delegate.gestureRecognizer?(recognizer, shouldBeRequiredToFailBy: tap)) == false
   }
 
   func test_beginSwipe_rootPage() {
@@ -524,6 +547,86 @@ class NavigationViewSwipeTests: XCTestCase {
     let slide = try (pageHost.unsafeLayer.animationKeys().unwrap().compactMap { pageHost.unsafeLayer.animation(forKey: $0) as? CASpringAnimation }.last).unwrap()
     expect(slide.fromValue as? CGPoint) == CGPoint(x: 60, y: 0)
     expect(slide.initialVelocity) == 0
+  }
+
+  func test_followSwipe_flickWithoutMove() throws {
+    // given: a navigation view with a pushed page, and a swipe that ended a while ago
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    let page = PlainPage()
+    navigationView.push(page, animated: false, completion: nil)
+    expect(navigationView.beginSwipe()) == true
+    navigationView.followSwipe(.began, translation: 0, velocity: 0, time: 10)
+
+    // when: a fast flick that lifts right after the recognizer begins, without a move in between
+    navigationView.followSwipe(.ended, translation: 20, velocity: 1500, time: 10.016)
+
+    // then: the flick finishes the pop
+    expect(navigationView.swipe) == nil
+    expect(try slideOffsets(of: hostView(of: page)).last?.x) == -280
+  }
+
+  func test_beginSwipe_pushedWhilePopping() throws {
+    // given: a navigation view with a pushed page, whose root page pushes another page as it starts to appear
+    let root = PlainPage()
+    let (navigationView, window) = makeNavigationView(rootPage: root)
+    defer { window.close() }
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    navigationView.push(PlainPage(), animated: false, completion: nil)
+    let redirectPage = PlainPage()
+    var didRedirect = false
+    let observation = root.viewAppearance.observe { [weak navigationView] appearance in
+      if appearance == .viewWillAppear, !didRedirect {
+        didRedirect = true
+        navigationView?.push(redirectPage, animated: false, completion: nil)
+      }
+    }
+    defer { observation.cancel() }
+
+    // when: begin a swipe
+    let didBegin = navigationView.beginSwipe()
+
+    // then: the swipe doesn't start, and the page that the root page pushed stays where it is
+    expect(didBegin) == false
+    expect(navigationView.swipe) == nil
+    expect(try hostView(of: redirectPage).unsafeLayer.animation(forKey: "page-transition-hold-position")) == nil
+  }
+
+  func test_swipe_resized() throws {
+    // given: a navigation view with a swipe that drags a pushed page
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    var completions: [String] = []
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: { completions.append("pop") })
+      return true
+    }
+    let page = PlainPage()
+    navigationView.push(page, animated: false, completion: nil)
+    expect(navigationView.beginSwipe()) == true
+    navigationView.dragSwipe(by: 50, velocity: 0)
+
+    // when: the navigation view changes its size
+    navigationView.frame.size.width = 400
+    navigationView.layoutIfNeeded()
+
+    // then: the swipe finishes the pop, so nothing is held on the old size
+    expect(navigationView.swipe) == nil
+    expect(try hostView(of: page).unsafeLayer.animation(forKey: "page-transition-hold-position")) == nil
+    expect(completions).toEventually(beEqual(to: ["pop"]))
+
+    // when: lay out again at the same size
+    navigationView.layoutIfNeeded()
+
+    // then: nothing changes
+    expect(navigationView.swipe) == nil
   }
 
   func test_followSwipe_cancelled() throws {

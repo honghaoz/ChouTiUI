@@ -156,7 +156,7 @@ class NavigationSwipeTests: XCTestCase {
   // MARK: - Helpers
 
   private func makeSwipe(page: SwipeTrack, tracks: [SwipeTrack] = []) -> NavigationSwipe {
-    NavigationSwipe(slot: PageSlot(page: PlainPage(), cornerRadius: 0), page: page, tracks: tracks)
+    NavigationSwipe(size: CGSize(width: 300, height: 480), slot: PageSlot(page: PlainPage(), cornerRadius: 0), page: page, tracks: tracks)
   }
 
   private func makeView() -> (view: BaseView, window: RouterTestWindow) {

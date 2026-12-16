@@ -40,6 +40,9 @@ import ChouTi
 @MainActor
 final class NavigationSwipe {
 
+  /// The size of the navigation view that the swipe's tracks are for.
+  let size: CGSize
+
   /// The slot of the page that the swipe pops.
   let slot: PageSlot
 
@@ -61,10 +64,12 @@ final class NavigationSwipe {
   /// Initialize a swipe.
   ///
   /// - Parameters:
+  ///   - size: The size of the navigation view that the swipe's tracks are for.
   ///   - slot: The slot of the page that the swipe pops.
   ///   - page: The track of the page, which moves to the right.
   ///   - tracks: The tracks of the other parts of the pop.
-  init(slot: PageSlot, page: SwipeTrack, tracks: [SwipeTrack]) {
+  init(size: CGSize, slot: PageSlot, page: SwipeTrack, tracks: [SwipeTrack]) {
+    self.size = size
     self.slot = slot
     self.tracks = [page] + tracks
     let pageLine = page.x ?? SwipeTrack.Line(start: 0, caught: 0, end: 1)

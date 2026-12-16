@@ -63,7 +63,7 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// Observe the bar content of the top page, and of the previous page for the back button's title.
   private var barContentObservations: [BindingObservation] = []
 
-  #if canImport(UIKit)
+  #if os(iOS)
   /// How the user swipes back to the previous page.
   public enum SwipeBack: Sendable {
 
@@ -95,7 +95,7 @@ public final class NavigationView: BaseView, NavigationViewType {
 
   // MARK: - Init
 
-  #if canImport(UIKit)
+  #if os(iOS)
   /// Initialize a navigation view.
   ///
   /// - Parameters:
@@ -172,7 +172,7 @@ public final class NavigationView: BaseView, NavigationViewType {
 
   public func push(_ page: NavigationPageType, animated: Bool = true, completion: BlockVoid?) {
     assertOnMainThread()
-    #if canImport(UIKit)
+    #if os(iOS)
     finishSwipe()
     #endif
     guard !stackSlots.contains(where: { $0.page === page }) else {
@@ -200,7 +200,7 @@ public final class NavigationView: BaseView, NavigationViewType {
 
   public func pop(animated: Bool = true, completion: BlockVoid?) {
     assertOnMainThread()
-    #if canImport(UIKit)
+    #if os(iOS)
     finishSwipe()
     #endif
     guard stackSlots.count > 1 else {
@@ -263,7 +263,7 @@ public final class NavigationView: BaseView, NavigationViewType {
 
   // MARK: - Swipe
 
-  #if canImport(UIKit)
+  #if os(iOS)
   /// Returns whether a touch can start a swipe back: one on the pages, near the left edge.
   ///
   /// - Parameter point: Where the touch starts, in this view.
@@ -291,6 +291,7 @@ public final class NavigationView: BaseView, NavigationViewType {
     }
 
     let slot = topSlot
+    let slotBelow = stackSlots[stackSlots.count - 2]
     guard (slot.page as? NavigationPageType)?.navigationCanSwipeBack != false, onBack?() == true else {
       return false
     }
@@ -298,13 +299,13 @@ public final class NavigationView: BaseView, NavigationViewType {
       ChouTi.assertFailure("onBack returned true without popping")
       return false
     }
-    guard slot.slides.isSliding else {
-      // the pop ended without animation, so there is nothing to drag
+    guard slot.slides.isSliding, topSlot === slotBelow else {
+      // the pop ended without animation, so there is nothing to drag, or a page pushed or popped as it appeared
       return false
     }
 
-    let slotBelow = topSlot
     swipe = NavigationSwipe(
+      size: bounds.size,
       slot: slot,
       page: catchForSwipe(slot, from: bounds),
       tracks: [catchForSwipe(slotBelow, from: coveredFrame), slot.hostView.catchShadowForSwipe()]
@@ -421,8 +422,9 @@ public final class NavigationView: BaseView, NavigationViewType {
     case .cancelled,
          .failed:
       cancelSwipe()
-    case .possible,
-         .began:
+    case .began:
+      swipeMoveTime = time
+    case .possible:
       break
     @unknown default:
       cancelSwipe()
@@ -581,6 +583,14 @@ public final class NavigationView: BaseView, NavigationViewType {
     }
     barView?.frame = barFrame
     ChouTi.assert(barView?.isHidden != true, "the navigation bar can't be hidden")
+
+    #if os(iOS)
+    if let swipe, swipe.size != bounds.size {
+      // the swipe's tracks are for the old size, so the pop finishes from where the finger holds the parts, once they
+      // have their new frames
+      finishSwipe()
+    }
+    #endif
   }
 
   /// The frame that the bar is in.
@@ -607,7 +617,7 @@ public final class NavigationView: BaseView, NavigationViewType {
 
   // MARK: - Constants
 
-  #if canImport(UIKit)
+  #if os(iOS)
   private enum Constants {
 
     /// How far from the left edge a swipe back can start, in points.
@@ -619,9 +629,9 @@ public final class NavigationView: BaseView, NavigationViewType {
   #endif
 }
 
-#if canImport(UIKit)
+#if os(iOS)
 /// Lets a navigation view's swipe recognizer start only with a touch that can start a swipe back, and only when the
-/// finger moves to the right and the swipe starts.
+/// finger moves to the right and the swipe starts. The scroll views in the pages wait for it.
 private final class SwipeRecognizerDelegate: NSObject, UIGestureRecognizerDelegate {
 
   weak var navigationView: NavigationView?
@@ -640,6 +650,14 @@ private final class SwipeRecognizerDelegate: NSObject, UIGestureRecognizerDelega
     let velocity = recognizer.velocity(in: navigationView)
     // the router pops when the swipe starts, so it fails here when the router refuses
     return velocity.x > abs(velocity.y) && navigationView.beginSwipe()
+  }
+
+  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+    // a scroll view in the pages waits for the swipe to start or fail, so they don't both move with the finger
+    guard let navigationView, let scrollView = otherGestureRecognizer.view as? UIScrollView else {
+      return false
+    }
+    return otherGestureRecognizer === scrollView.panGestureRecognizer && scrollView.isDescendant(of: navigationView)
   }
 }
 #endif

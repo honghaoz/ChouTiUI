@@ -60,7 +60,7 @@ class DefaultRouterViewFactoryTests: XCTestCase {
     expect(root.isDescendant(of: navigationView)) == true
   }
 
-  #if canImport(UIKit)
+  #if os(iOS)
   func test_makeNavigationView_swipeBack() throws {
     // given: a factory that turns the swipe back off
     let factory = DefaultRouterViewFactory(navigationSwipeBack: .off)
