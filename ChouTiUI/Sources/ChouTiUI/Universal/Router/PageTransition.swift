@@ -219,9 +219,11 @@ enum PageTransition {
   /// - Parameter layer: The layer.
   /// - Returns: The position that the layer shows.
   static func catchPosition(_ layer: CALayer) -> CGPoint {
-    // the position is computed from the animations at the layer's time, since the presentation layer can be a run loop
-    // turn away from it, and has none of this turn's animations
-    let position = layer.shownValue(forKeyPath: Constants.positionKeyPath) as? CGPoint ?? layer.position
+    // the position is computed from the animations at this moment: the presentation layer can be a run loop turn away
+    // and has none of this turn's animations, and the animation clock is pinned at its first read in this turn, such as
+    // by the pop that the swipe starts
+    let time = layer.convertTime(CACurrentMediaTime(), from: nil)
+    let position = layer.shownValue(forKeyPath: Constants.positionKeyPath, at: time) as? CGPoint ?? layer.position
     let state = state(of: layer)
     var rest = state.positionHold?.rest ?? .zero
     var ends = state.positionHold?.ends ?? []

@@ -269,22 +269,27 @@ class PageTransitionTests: XCTestCase {
   }
 
   func test_catchPosition_atCurrentTime() throws {
-    // given: a view in a window with a slide on screen, whose presentation layer was read earlier in this turn
-    let (view, window) = makeView()
-    defer { window.close() }
-    let layer = view.unsafeLayer
-    PageTransition.slide(layer, from: CGPoint(x: -30, y: 0))
-    CATransaction.flush()
-    wait(timeout: 0.05)
-    let earlierX = try layer.presentation().unwrap().position.x
-    Thread.sleep(forTimeInterval: 0.1)
+    // given: a layer 50 ms into a push that slides it 300 points
+    let layer = CALayer()
+    PageTransition.slide(layer, from: CGPoint(x: 300, y: 0))
+    let push = try (layer.animation(forKey: "position")?.copy() as? CASpringAnimation).unwrap()
+    layer.removeAllAnimations()
+    wait(timeout: 0.01)
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    defer { CATransaction.commit() }
+    push.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - 0.05
+    layer.add(push, forKey: "push")
 
-    // when: catch it later in the same turn
+    // when: a pop adds its slide, which reads the animation clock, and the layer is caught 100 ms later in this turn
+    layer.position.x = 300
+    PageTransition.slide(layer, from: CGPoint(x: -300, y: 0))
+    Thread.sleep(forTimeInterval: 0.1)
     let position = PageTransition.catchPosition(layer)
 
-    // then: it's held where the slide is now, past where the presentation layer still shows it
-    expect(position.x > earlierX + 1) == true
-    expect(position.x < layer.position.x) == true
+    // then: it's caught where the push is at least 150 ms in, with less than 100 points of it left, instead of where
+    // it was when the clock was read, with about 230 points left
+    expect(position.x < 100) == true
   }
 
   func test_catchPosition_away() throws {
