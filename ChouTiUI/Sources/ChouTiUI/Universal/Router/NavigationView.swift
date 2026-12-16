@@ -74,7 +74,8 @@ public final class NavigationView: BaseView, NavigationViewType {
     case edge
 
     /// A swipe from anywhere on the page. Over a scroll view that can still scroll back to the left, the swipe scrolls
-    /// it instead, until it's at its left end.
+    /// it instead, until it's at its left end. A touch on a control other than a button, such as a slider, stays with
+    /// the control.
     case full
   }
 
@@ -271,7 +272,7 @@ public final class NavigationView: BaseView, NavigationViewType {
   // MARK: - Swipe
 
   #if os(iOS)
-  /// Returns whether a touch can start a swipe back: one on the pages, near the left edge.
+  /// Returns whether a touch can start a swipe back: one on the pages, and near the left edge for `.edge`.
   ///
   /// - Parameter point: Where the touch starts, in this view.
   /// - Returns: Whether the touch can start a swipe.
@@ -296,8 +297,14 @@ public final class NavigationView: BaseView, NavigationViewType {
   ///   - view: The view that the touch starts on.
   /// - Returns: Whether the recognizer takes the touch.
   func receiveSwipeTouch(at point: CGPoint, on view: View?) -> Bool {
+    guard canSwipe(from: point) else {
+      return false
+    }
+    if swipeBack == .full, hasView(from: view, where: { $0 is UIControl && !($0 is UIButton) }) {
+      return false
+    }
     swipeTouchView = view
-    return canSwipe(from: point)
+    return true
   }
 
   /// Starts a swipe back as the finger starts to move, if it moves to the right, and a scroll view under the finger
@@ -321,9 +328,24 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// - Parameter view: The view.
   /// - Returns: Whether a scroll view can scroll back.
   private func scrollViewCanScrollBack(from view: View?) -> Bool {
+    hasView(from: view) { view in
+      guard let scrollView = view as? UIScrollView else {
+        return false
+      }
+      return scrollView.isScrollEnabled && scrollView.contentOffset.x > -scrollView.adjustedContentInset.left
+    }
+  }
+
+  /// Returns whether a view, or a view that holds it in this view, matches a condition.
+  ///
+  /// - Parameters:
+  ///   - view: The view.
+  ///   - predicate: The condition.
+  /// - Returns: Whether a view matches.
+  private func hasView(from view: View?, where predicate: (View) -> Bool) -> Bool {
     var view = view
     while let current = view, current !== self {
-      if let scrollView = current as? UIScrollView, scrollView.isScrollEnabled, scrollView.contentOffset.x > -scrollView.adjustedContentInset.left {
+      if predicate(current) {
         return true
       }
       view = current.superview
