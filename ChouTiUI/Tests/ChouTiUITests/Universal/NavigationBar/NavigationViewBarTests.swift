@@ -306,6 +306,309 @@ class NavigationViewBarTests: XCTestCase {
     expect(leading.frame.size) == BarButtonItem.back("Back", action: {}).size(at: leading.displayScale)
   }
 
+  // MARK: - Shadow
+
+  func test_shadow() throws {
+    // given: a navigation view with a bar, and a page with a shadow under the bar
+    let bar = NavigationBar()
+    let root = BarPage(title: "Home")
+    let navigationView = NavigationView(rootPage: root, bar: bar)
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    navigationView.layoutIfNeeded()
+
+    // then: the page shows the bar's shadow at the bar's frame, and the bar draws none
+    let shadowView = try barShadowView(over: root).unwrap()
+    expect(shadowView.isHidden) == false
+    expect(shadowView.convert(shadowView.bounds, to: navigationView)) == bar.frame
+    shadowView.refresh(animated: false)
+    expect(allLayers(of: shadowView).contains { $0 is BarShadowLayer }) == true
+    expect(allLayers(of: bar).contains { $0 is DropShadowLayer }) == false
+  }
+
+  func test_shadow_pageWithoutShadow() throws {
+    // given: a page without a shadow under the bar
+    let root = BarPage(title: "Home")
+    root.navigationBarHasShadow = false
+
+    // when: a navigation view with a bar shows it
+    let navigationView = NavigationView(rootPage: root, bar: NavigationBar())
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    navigationView.layoutIfNeeded()
+
+    // then: the page shows no shadow
+    expect(barShadowView(over: root)) == nil
+  }
+
+  func test_shadow_change() throws {
+    // given: a navigation view with a bar, and a page with a shadow under the bar
+    let root = BarPage(title: "Home")
+    let navigationView = NavigationView(rootPage: root, bar: NavigationBar())
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    navigationView.layoutIfNeeded()
+    let shadowView = try barShadowView(over: root).unwrap()
+
+    // when: the page turns its shadow off
+    root.navigationBarHasShadow = false
+
+    // then: the shadow goes at once
+    expect(shadowView.isHidden) == true
+    expect(shadowView.unsafeLayer.animationKeys()) == nil
+
+    // when: the page's other content changes
+    root.navigationTitle = "Start"
+
+    // then: the shadow stays off
+    expect(shadowView.isHidden) == true
+
+    // when: the page turns its shadow on
+    root.navigationBarHasShadow = true
+
+    // then: the shadow is back at once
+    expect(shadowView.isHidden) == false
+    expect(shadowView.unsafeLayer.animationKeys()) == nil
+  }
+
+  func test_shadow_pushAndPop() throws {
+    // given: a navigation view with a bar in a window, and a page with a shadow under the bar
+    let root = BarPage(title: "Home")
+    let navigationView = NavigationView(rootPage: root, bar: NavigationBar())
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    navigationView.layoutIfNeeded()
+
+    // when: push a page without a shadow
+    let page = BarPage(title: "Settings")
+    page.navigationBarHasShadow = false
+    navigationView.push(page, animated: true, completion: nil)
+
+    // then: while the page slides in, the covered page keeps its shadow and slides with it, and the new page has none
+    let pageHostView = try self.pageHostView(of: page).unwrap()
+    let rootHostView = try self.pageHostView(of: root).unwrap()
+    expect(pageHostView.unsafeLayer.animationKeys()?.isEmpty) == false
+    expect(rootHostView.unsafeLayer.animationKeys()?.isEmpty) == false
+    expect(barShadowView(over: page)) == nil
+    expect(try barShadowView(over: root).unwrap().isHidden) == false
+
+    // when: the covered page turns its shadow off while the new page slides in
+    root.navigationBarHasShadow = false
+
+    // then: its shadow goes
+    expect(try barShadowView(over: root).unwrap().isHidden) == true
+
+    // when: the covered page turns its shadow on again, and the push ends
+    root.navigationBarHasShadow = true
+    expect(rootHostView.superview).toEventually(beNil())
+
+    // when: pop the page
+    navigationView.pop(animated: true, completion: nil)
+
+    // then: while the page slides out, it still has no shadow, and the page that comes back has its own
+    expect(pageHostView.unsafeLayer.animationKeys()?.isEmpty) == false
+    expect(barShadowView(over: page)) == nil
+    expect(rootHostView.superview) === navigationView
+    expect(try barShadowView(over: root).unwrap().isHidden) == false
+    expect(pageHostView.superview).toEventually(beNil())
+  }
+
+  func test_shadow_turnAround() throws {
+    // given: a navigation view with a bar in a window, and a pushed page that slides out
+    let root = BarPage(title: "Home")
+    let navigationView = NavigationView(rootPage: root, bar: NavigationBar())
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    navigationView.layoutIfNeeded()
+    let page = BarPage(title: "Settings")
+    navigationView.push(page, animated: false, completion: nil)
+    navigationView.pop(animated: true, completion: nil)
+
+    // when: push the page again while it slides out
+    navigationView.push(page, animated: true, completion: nil)
+
+    // then: the page keeps its shadow, which still follows its content
+    let shadowView = try barShadowView(over: page).unwrap()
+    expect(shadowView.isHidden) == false
+    page.navigationBarHasShadow = false
+    expect(shadowView.isHidden) == true
+  }
+
+  func test_shadow_noBar() throws {
+    // given: a navigation view without a bar
+    let root = BarPage(title: "Home")
+    let navigationView = NavigationView(rootPage: root)
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    navigationView.layoutIfNeeded()
+
+    // when: push a page
+    let page = BarPage(title: "Settings")
+    navigationView.push(page, animated: false, completion: nil)
+    navigationView.layoutIfNeeded()
+
+    // then: no page shows a bar's shadow
+    expect(barShadowView(over: root)) == nil
+    expect(barShadowView(over: page)) == nil
+  }
+
+  func test_shadow_pushAndPop_notAnimated() throws {
+    // given: a navigation view with a bar, and a page with a shadow under the bar
+    let root = BarPage(title: "Home")
+    let navigationView = NavigationView(rootPage: root, bar: NavigationBar())
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    navigationView.layoutIfNeeded()
+
+    // when: push a page without a shadow, then one with a shadow
+    let page = BarPage(title: "Settings")
+    page.navigationBarHasShadow = false
+    navigationView.push(page, animated: false, completion: nil)
+    let shadowPage = BarPage(title: "Details")
+    navigationView.push(shadowPage, animated: false, completion: nil)
+
+    // then: each page shows its own shadow
+    expect(hasShadow(root)) == true
+    expect(hasShadow(page)) == false
+    expect(hasShadow(shadowPage)) == true
+
+    // when: pop the pages
+    navigationView.pop(animated: false, completion: nil)
+    navigationView.pop(animated: false, completion: nil)
+
+    // then: the pages keep their shadows
+    expect(hasShadow(root)) == true
+    expect(hasShadow(page)) == false
+  }
+
+  func test_shadow_changeWhileCovered() throws {
+    // given: a navigation view with a bar, and two pages over a root page with a shadow
+    let root = BarPage(title: "Home")
+    let navigationView = NavigationView(rootPage: root, bar: NavigationBar())
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    navigationView.layoutIfNeeded()
+    navigationView.push(BarPage(title: "Settings"), animated: false, completion: nil)
+    navigationView.push(BarPage(title: "Details"), animated: false, completion: nil)
+
+    // when: the root page turns its shadow off, and the pages over it are popped
+    root.navigationBarHasShadow = false
+    navigationView.pop(animated: false, completion: nil)
+    navigationView.pop(animated: false, completion: nil)
+
+    // then: it has no shadow
+    expect(hasShadow(root)) == false
+  }
+
+  func test_shadow_replacedContentWhileCovered() throws {
+    // given: a navigation view with a bar, and a page over a root page that keeps its own bar content
+    let root = OwnBarContentPage()
+    let navigationView = NavigationView(rootPage: root, bar: NavigationBar())
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    navigationView.layoutIfNeeded()
+    navigationView.push(BarPage(title: "Settings"), animated: false, completion: nil)
+
+    // when: the root page replaces its bar content with one without a shadow, and comes back to the top
+    root.navigationBarContent = Binding(wrappedValue: NavigationBarContent(title: "New", hasShadow: false))
+    navigationView.pop(animated: false, completion: nil)
+
+    // then: it has no shadow
+    expect(hasShadow(root)) == false
+
+    // when: the new content turns the shadow on
+    root.navigationBarContent.value.hasShadow = true
+
+    // then: the shadow follows it
+    expect(hasShadow(root)) == true
+  }
+
+  func test_shadow_replacedContentOnTop() throws {
+    // given: a navigation view with a bar, and a root page that keeps its own bar content
+    let root = OwnBarContentPage()
+    let navigationView = NavigationView(rootPage: root, bar: NavigationBar())
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    navigationView.layoutIfNeeded()
+
+    // when: the root page replaces its bar content with one without a shadow, and a page is pushed and popped
+    root.navigationBarContent = Binding(wrappedValue: NavigationBarContent(title: "New", hasShadow: false))
+    navigationView.push(BarPage(title: "Settings"), animated: false, completion: nil)
+    navigationView.pop(animated: false, completion: nil)
+
+    // then: it has no shadow
+    expect(hasShadow(root)) == false
+  }
+
+  func test_shadow_replacedContentThenPushed() throws {
+    // given: a navigation view with a bar in a window, and a root page that keeps its own bar content
+    let root = OwnBarContentPage()
+    let navigationView = NavigationView(rootPage: root, bar: NavigationBar())
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    navigationView.layoutIfNeeded()
+
+    // when: the root page replaces its bar content with one without a shadow, and a page slides in over it
+    root.navigationBarContent = Binding(wrappedValue: NavigationBarContent(title: "New", hasShadow: false))
+    navigationView.push(BarPage(title: "Settings"), animated: true, completion: nil)
+
+    // then: the root page, which still shows while the page slides in, has no shadow
+    expect(hasShadow(root)) == false
+
+    // when: the new content turns the shadow on while the page slides in
+    root.navigationBarContent.value.hasShadow = true
+
+    // then: the shadow follows it
+    expect(hasShadow(root)) == true
+  }
+
+  func test_shadow_overlappingTransitions() throws {
+    // given: a navigation view with a bar in a window, and a page with a shadow under the bar
+    let root = BarPage(title: "Home")
+    let navigationView = NavigationView(rootPage: root, bar: NavigationBar())
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    navigationView.layoutIfNeeded()
+
+    // when: push a page with a shadow, and one without a shadow while the first one slides in
+    let page = BarPage(title: "Settings")
+    navigationView.push(page, animated: true, completion: nil)
+    let plainPage = BarPage(title: "Details")
+    plainPage.navigationBarHasShadow = false
+    navigationView.push(plainPage, animated: true, completion: nil)
+
+    // then: each page shows its own shadow
+    expect(hasShadow(root)) == true
+    expect(hasShadow(page)) == true
+    expect(hasShadow(plainPage)) == false
+
+    // when: pop the page without a shadow while it slides in, and the page under it turns its shadow off
+    navigationView.pop(animated: true, completion: nil)
+    page.navigationBarHasShadow = false
+
+    // then: the page that comes back follows its content, and the one that slides out keeps none
+    expect(hasShadow(page)) == false
+    expect(hasShadow(plainPage)) == false
+    expect(hasShadow(root)) == true
+  }
+
+  func test_hiddenBar() {
+    // given: a navigation view with a bar
+    let bar = NavigationBar()
+    let navigationView = NavigationView(rootPage: BarPage(title: "Home"), bar: bar)
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    navigationView.layoutIfNeeded()
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+
+    // when: the bar is hidden, and the view lays out
+    bar.isHidden = true
+    navigationView.setNeedsLayout()
+    navigationView.layoutIfNeeded()
+
+    // then: it asserts
+    expect(assertionMessages) == ["the navigation bar can't be hidden"]
+  }
+
   // MARK: - Back
 
   func test_back_popsThroughRouter() throws {
@@ -679,6 +982,44 @@ class NavigationViewBarTests: XCTestCase {
   private func itemsViews(in bar: NavigationBar) -> [NavigationBarItemsView] {
     bar.subviews.compactMap { $0 as? NavigationBarItemsView }
   }
+
+  /// The view that shows the bar's shadow over a page.
+  ///
+  /// - Parameter page: The page.
+  /// - Returns: The view, or `nil` if the page never showed the shadow.
+  private func barShadowView(over page: View) -> BarShadowView? {
+    page.superview?.subviews.compactMap { $0 as? BarShadowView }.first
+  }
+
+  /// Whether a page shows the bar's shadow.
+  ///
+  /// - Parameter page: The page.
+  /// - Returns: Whether the page shows the shadow.
+  private func hasShadow(_ page: View) -> Bool {
+    barShadowView(over: page)?.isHidden == false
+  }
+
+  /// The host view of a page.
+  ///
+  /// - Parameter page: The page.
+  /// - Returns: The host view.
+  private func pageHostView(of page: View) -> PageHostView? {
+    page.superview?.superview as? PageHostView
+  }
+
+  /// The layers in a view, with the layers of its subviews.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The layers.
+  private func allLayers(of view: View) -> [CALayer] {
+    func layers(in layer: CALayer) -> [CALayer] {
+      [layer] + (layer.sublayers ?? []).flatMap { layers(in: $0) }
+    }
+    func views(of view: View) -> [View] {
+      [view] + view.subviews.flatMap { views(of: $0) }
+    }
+    return views(of: view).compactMap { $0.layer as CALayer? }.flatMap { layers(in: $0) }
+  }
 }
 
 /// A router on a navigation view with a bar, in a window.
@@ -757,3 +1098,9 @@ private final class FocusView: NSView {
   override var acceptsFirstResponder: Bool { true }
 }
 #endif
+
+/// A page that keeps its own bar content.
+private final class OwnBarContentPage: BaseView, NavigationPageType {
+
+  var navigationBarContent = Binding(wrappedValue: NavigationBarContent(title: "Home"))
+}

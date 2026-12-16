@@ -54,7 +54,7 @@ public final class NavigationView: BaseView, NavigationViewType {
   private var appearanceCoordinator: RouterPageAppearanceCoordinator! // swiftlint:disable:this implicitly_unwrapped_optional
 
   /// The navigation bar, over the top of the pages.
-  private let bar: NavigationBar?
+  private let barView: NavigationBar?
 
   /// Observe the bar content of the top page, and of the previous page for the back button's title.
   private var barContentObservations: [BindingObservation] = []
@@ -66,9 +66,9 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// - Parameters:
   ///   - rootPage: The first page, which can't be popped.
   ///   - bar: The navigation bar to show over the top of the pages. It shows the top page's `navigationBarContent`,
-  ///     and its back button calls `onBack`.
+  ///     and its back button calls `onBack`. It can't be hidden.
   public init(rootPage: NavigationPageType, bar: NavigationBar? = nil) {
-    self.bar = bar
+    self.barView = bar
 
     super.init(frame: .zero)
 
@@ -195,7 +195,7 @@ public final class NavigationView: BaseView, NavigationViewType {
   ///
   /// - Parameter transition: How the bar goes to the content.
   private func updateBar(_ transition: NavigationBar.Transition) {
-    guard let bar else {
+    guard let barView else {
       return
     }
 
@@ -204,12 +204,37 @@ public final class NavigationView: BaseView, NavigationViewType {
     let previousSlot = stackSlots.dropLast().last
     let previousContent = previousSlot.flatMap { barContent(of: $0) }
     let backTitle = previousSlot.map { _ in previousContent?.value.title ?? "" }
-    bar.frame = barFrame // the bar animates at its size, even before the first layout
-    bar.show(content?.value ?? NavigationBarContent(), of: slot.page, backTitle: backTitle, transition: transition)
+    let shownContent = content?.value ?? NavigationBarContent()
+    barView.frame = barFrame // the bar animates at its size, even before the first layout
+    barView.show(shownContent, of: slot.page, backTitle: backTitle, transition: transition)
+    showBarShadow(shownContent, over: slot)
+    if let previousSlot, let previousContent {
+      showBarShadow(previousContent.value, over: previousSlot)
+    }
     barContentObservations = [
-      content?.observe { [weak bar] in bar?.update($0) },
-      previousContent?.observe { [weak bar] in bar?.update(backTitle: $0.title) },
+      content?.observe { [weak self, weak barView, weak slot] content in
+        barView?.update(content)
+        if let self, let slot {
+          showBarShadow(content, over: slot)
+        }
+      },
+      previousContent?.observe { [weak self, weak barView, weak previousSlot] content in
+        barView?.update(backTitle: content.title)
+        if let self, let previousSlot {
+          showBarShadow(content, over: previousSlot)
+        }
+      },
     ].compactMap { $0 }
+  }
+
+  /// Shows the bar's shadow over the top of a page while the page's bar content has one, so the shadow slides along
+  /// with the page.
+  ///
+  /// - Parameters:
+  ///   - content: The bar's content for the page.
+  ///   - slot: The page's slot.
+  private func showBarShadow(_ content: NavigationBarContent, over slot: PageSlot) {
+    slot.hostView.barShadowHeight = content.hasShadow ? barFrame.height : nil
   }
 
   /// The bar content of a slot's page.
@@ -245,7 +270,7 @@ public final class NavigationView: BaseView, NavigationViewType {
   ///
   /// - Parameter hostView: The page's view.
   private func moveToTop(_ hostView: View) {
-    guard let bar else {
+    guard let barView else {
       if subviews.last !== hostView {
         addSubview(hostView)
       }
@@ -253,10 +278,10 @@ public final class NavigationView: BaseView, NavigationViewType {
     }
     if subviews.dropLast().last !== hostView {
       #if canImport(AppKit)
-      addSubview(hostView, positioned: .below, relativeTo: bar)
+      addSubview(hostView, positioned: .below, relativeTo: barView)
       #endif
       #if canImport(UIKit)
-      insertSubview(hostView, belowSubview: bar)
+      insertSubview(hostView, belowSubview: barView)
       #endif
     }
   }
@@ -298,7 +323,7 @@ public final class NavigationView: BaseView, NavigationViewType {
   ///   - action: The action of the key.
   ///   - sender: The sender of the action.
   private func pressBarButton(orPass action: Selector, _ sender: Any?) {
-    if let event = NSApp?.currentEvent, event.type == .keyDown, bar?.pressButton(with: event) == true {
+    if let event = NSApp?.currentEvent, event.type == .keyDown, barView?.pressButton(with: event) == true {
       return
     }
     nextResponder?.tryToPerform(action, with: sender)
@@ -313,7 +338,8 @@ public final class NavigationView: BaseView, NavigationViewType {
     for slot in slots where slot.hostView.superview === self {
       slot.hostView.frame = frame(of: slot)
     }
-    bar?.frame = barFrame
+    barView?.frame = barFrame
+    ChouTi.assert(barView?.isHidden != true, "the navigation bar can't be hidden")
   }
 
   /// The frame that the bar is in.

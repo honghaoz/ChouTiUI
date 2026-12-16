@@ -42,67 +42,6 @@ import ComposeUI
 @MainActor
 enum BarBackground {
 
-  /// The edge of a bar that faces the page: the line goes along it, and the shadow falls past it.
-  enum Edge {
-
-    /// The top edge, for a bar below a page, such as a toolbar.
-    case top
-
-    /// The bottom edge, for a bar above a page, such as a navigation bar.
-    case bottom
-
-    /// Where the line goes in the bar.
-    fileprivate var lineAlignment: Layout.Alignment {
-      switch self {
-      case .top:
-        return .top
-      case .bottom:
-        return .bottom
-      }
-    }
-
-    /// The gradient from the top. Along a bottom edge, it gets lighter again just above the line, like a bevel.
-    fileprivate var gradient: LinearGradientColor {
-      switch self {
-      case .top:
-        return Constants.topEdgeGradient
-      case .bottom:
-        return Constants.bottomEdgeGradient
-      }
-    }
-
-    /// The color of the line along this edge. A top edge has a fainter one, as it stands out more against the light top
-    /// of the gradient than against its dark bottom.
-    fileprivate var lineColor: Color {
-      switch self {
-      case .top:
-        return Constants.topEdgeLineColor
-      case .bottom:
-        return Constants.bottomEdgeLineColor
-      }
-    }
-
-    /// The opacity of the shadow past this edge. Light falls from above, so a shadow that falls up is fainter.
-    fileprivate var shadowOpacity: CGFloat {
-      switch self {
-      case .top:
-        return Constants.topEdgeShadowOpacity
-      case .bottom:
-        return Constants.bottomEdgeShadowOpacity
-      }
-    }
-
-    /// The sign of the shadow's vertical offset: down past the bottom edge, up past the top edge.
-    fileprivate var shadowDirection: CGFloat {
-      switch self {
-      case .top:
-        return -1
-      case .bottom:
-        return 1
-      }
-    }
-  }
-
   /// Makes the background's content.
   ///
   /// - Parameters:
@@ -111,20 +50,10 @@ enum BarBackground {
   ///   - scale: The scale of the display.
   /// - Returns: The content.
   @ComposeContentBuilder
-  static func make(edge: Edge, hasShadow: Bool, scale: DisplayScale) -> ComposeContent {
+  static func make(edge: BarEdge, hasShadow: Bool, scale: DisplayScale) -> ComposeContent {
     ZStack {
       if hasShadow {
-        let shadowRadius = Constants.shadowRadius(at: scale)
-        DropShadowNode(
-          color: .blackBlue,
-          opacity: edge.shadowOpacity,
-          radius: shadowRadius,
-          offset: CGSize(width: 0, height: Constants.shadowOffset(at: scale) * edge.shadowDirection),
-          path: {
-            // wider than the bar, so the shadow doesn't fade at the sides
-            CGPath(rect: CGRect(origin: .zero, size: $0).insetBy(dx: -shadowRadius - 2, dy: 0), transform: nil)
-          }
-        )
+        BarShadowNode(edge: edge)
       }
 
       UnifiedColorNode(edge.gradient)
@@ -155,7 +84,7 @@ enum BarBackground {
 
   // MARK: - Constants
 
-  private enum Constants {
+  fileprivate enum Constants {
 
     static let topColor = Color.whiteBlue(0.96)
     static let darkColor = Color.whiteBlue(0.83)
@@ -174,27 +103,39 @@ enum BarBackground {
     static let bottomEdgeLineColor = Color.blackBlue(0.425)
 
     static let topEdgeHighlightColor = Color.white(alpha: 0.75)
+  }
+}
 
-    static let topEdgeShadowOpacity: CGFloat = 0.2
+private extension BarEdge {
 
-    #if canImport(UIKit)
-    static let bottomEdgeShadowOpacity: CGFloat = 0.333
-    static func shadowRadius(at scale: DisplayScale) -> CGFloat {
-      1 + scale.pixel
+  /// Where the line goes in the bar.
+  var lineAlignment: Layout.Alignment {
+    switch self {
+    case .top:
+      return .top
+    case .bottom:
+      return .bottom
     }
+  }
 
-    static func shadowOffset(at scale: DisplayScale) -> CGFloat {
-      scale.pixel
+  /// The gradient from the top. Along a bottom edge, it gets lighter again just above the line, like a bevel.
+  var gradient: LinearGradientColor {
+    switch self {
+    case .top:
+      return BarBackground.Constants.topEdgeGradient
+    case .bottom:
+      return BarBackground.Constants.bottomEdgeGradient
     }
-    #else
-    static let bottomEdgeShadowOpacity: CGFloat = 0.25
-    static func shadowRadius(at scale: DisplayScale) -> CGFloat {
-      1
-    }
+  }
 
-    static func shadowOffset(at scale: DisplayScale) -> CGFloat {
-      1 + scale.halfPoint
+  /// The color of the line along this edge. A top edge has a fainter one, as it stands out more against the light top
+  /// of the gradient than against its dark bottom.
+  var lineColor: Color {
+    switch self {
+    case .top:
+      return BarBackground.Constants.topEdgeLineColor
+    case .bottom:
+      return BarBackground.Constants.bottomEdgeLineColor
     }
-    #endif
   }
 }

@@ -49,6 +49,8 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
     super.init(frame: .zero)
 
     navigationTitle = title
+    // every other page starts without the bar's shadow, so pushes and pops show the shadow moving with its page
+    navigationBarHasShadow = depth.isMultiple(of: 2)
     navigationTrailingBarButtonItems = [
       .title("Push", keyEquivalents: Constants.pushKeyEquivalents, action: { [weak self] in self?.push() }),
     ]
@@ -57,6 +59,7 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
       RouterDemoPageView.Button("Push", action: { [weak self] in self?.push() }),
       RouterDemoPageView.Button("Pop", isEnabled: depth > 0, action: { [weak self] in self?.pop() }),
       RouterDemoPageView.Button("Title View", action: { [weak self] in self?.toggleTitleView() }),
+      RouterDemoPageView.Button("Shadow", action: { [weak self] in self?.navigationBarHasShadow.toggle() }),
     ])
     addSubview(pageView)
     pageView.makeFullSizeInSuperView()
