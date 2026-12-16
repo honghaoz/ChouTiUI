@@ -74,8 +74,7 @@ public final class NavigationView: BaseView, NavigationViewType {
     case edge
 
     /// A swipe from anywhere on the page. Over a scroll view that can still scroll back to the left, the swipe scrolls
-    /// it instead, until it's at its left end. A touch on a control other than a button, such as a slider, stays with
-    /// the control.
+    /// it instead, until it's at its left end. A touch on a slider, a switch or a segmented control stays with it.
     case full
   }
 
@@ -300,7 +299,7 @@ public final class NavigationView: BaseView, NavigationViewType {
     guard canSwipe(from: point) else {
       return false
     }
-    if swipeBack == .full, hasView(from: view, where: { $0 is UIControl && !($0 is UIButton) }) {
+    if swipeBack == .full, hasView(from: view, where: { $0 is UISlider || $0 is UISwitch || $0 is UISegmentedControl }) {
       return false
     }
     swipeTouchView = view

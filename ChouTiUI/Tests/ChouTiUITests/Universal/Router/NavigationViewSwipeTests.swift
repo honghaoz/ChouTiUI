@@ -237,20 +237,31 @@ class NavigationViewSwipeTests: XCTestCase {
   }
 
   func test_receiveSwipeTouch_full_control() {
-    // given: a full swipe navigation view, with a pushed page that has a slider and a button
+    // given: a full swipe navigation view, with a pushed page that has a slider, a switch, a segmented control, a
+    // button, and a label in a tappable control
     let (navigationView, window) = makeNavigationView()
     defer { window.close() }
     navigationView.swipeBack = .full
     let page = PlainPage()
     let slider = UISlider()
+    let toggle = UISwitch()
+    let segmentedControl = UISegmentedControl(items: ["A", "B"])
     let button = UIButton()
-    page.addSubview(slider)
-    page.addSubview(button)
+    let card = UIControl()
+    let label = UILabel()
+    card.addSubview(label)
+    for view in [slider, toggle, segmentedControl, button, card] {
+      page.addSubview(view)
+    }
     navigationView.push(page, animated: false, completion: nil)
 
-    // then: a touch on the slider stays with the slider, and a touch on the button can start a swipe
+    // then: a touch on a control that the finger drags stays with it, and a touch on a button or in a tappable
+    // control can start a swipe
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: slider)) == false
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: toggle)) == false
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: segmentedControl)) == false
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: button)) == true
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: label)) == true
 
     // when: the navigation view swipes from the edge
     navigationView.swipeBack = .edge
@@ -329,7 +340,8 @@ class NavigationViewSwipeTests: XCTestCase {
   }
 
   func test_beginSwipe_full_scrollViewAtLeftEnd() {
-    // given: a full swipe navigation view, with a pushed page that has a sideways scroll view at its left end
+    // given: a full swipe navigation view, with a pushed page that has a sideways scroll view with a left inset,
+    // scrolled into its inset
     let (navigationView, window) = makeNavigationView()
     defer { window.close() }
     navigationView.swipeBack = .full
@@ -341,12 +353,19 @@ class NavigationViewSwipeTests: XCTestCase {
     let scrollView = UIScrollView(frame: CGRect(x: 0, y: 200, width: 300, height: 80))
     scrollView.contentSize = CGSize(width: 900, height: 80)
     scrollView.contentInset = UIEdgeInsets(top: 0, left: 20, bottom: 0, right: 0)
-    scrollView.contentOffset = CGPoint(x: -20, y: 0)
+    scrollView.contentOffset = CGPoint(x: -10, y: 0)
     page.addSubview(scrollView)
     navigationView.push(page, animated: false, completion: nil)
 
     // when: a touch on the scroll view moves to the right
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 150, y: 240), on: scrollView)) == true
+    let inInset = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 0))
+
+    // then: the scroll view scrolls back to the end of its inset instead
+    expect(inInset) == false
+
+    // when: the scroll view is at its left end, with its inset
+    scrollView.contentOffset = CGPoint(x: -20, y: 0)
     let didBegin = navigationView.beginSwipe(velocity: CGPoint(x: 100, y: 0))
 
     // then: the swipe starts
