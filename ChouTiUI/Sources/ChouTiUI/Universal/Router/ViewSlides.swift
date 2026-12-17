@@ -123,7 +123,7 @@ final class ViewSlides {
     PageTransition.release(view.unsafeLayer, key: "\(Constants.slideKey)-\(count)")
   }
 
-  /// Ends all slides in the order that they began, and removes their animations, so the view is where it belongs.
+  /// Ends all slides in the order that they began, and removes their animations, so the view shows at its frame.
   func endAll() {
     let slides = slides
     self.slides = []

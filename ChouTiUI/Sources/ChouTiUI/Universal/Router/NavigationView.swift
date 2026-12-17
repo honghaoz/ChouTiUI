@@ -455,7 +455,7 @@ public final class NavigationView: BaseView, NavigationViewType {
       y: position.y,
       x: SwipeTrack.Line(start: start, caught: position.x, end: end),
       opacity: nil,
-      release: { slot.slides.release() }
+      release: { _ in slot.slides.release() }
     )
   }
 
@@ -487,6 +487,15 @@ public final class NavigationView: BaseView, NavigationViewType {
       return
     }
     letGo(of: swipe, isFinishing: false)
+  }
+
+  override public func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window == nil {
+      // a finger can't drag a page outside the window, and the page comes back there without a slide, which ends the
+      // slides that the swipe stopped, so they don't keep the pages
+      cancelSwipe()
+    }
   }
 
   /// Finishes the swipe before a push or a pop from code, so the swiped pop finishes by itself, and the recognizer

@@ -348,7 +348,7 @@ final class NavigationBarItemsView: BaseView {
       onLayout(self.swipeLayouts(isArriving: isArriving))
     }
     return swipeLayouts(isArriving: isArriving).map {
-      .catching($0.layer, x: $0.x, opacity: isArriving ? (0, 1) : (1, 0))
+      .catching($0.layer, x: $0.x, opacity: isArriving ? (0, 1) : (1, 0), restsAway: !isArriving)
     }
   }
 

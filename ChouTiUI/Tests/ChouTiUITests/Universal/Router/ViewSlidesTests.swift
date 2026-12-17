@@ -402,7 +402,7 @@ class ViewSlidesTests: XCTestCase {
     expect(slides.isSliding) == true
 
     // when: let go of it, and release it
-    PageTransition.letGo(view.unsafeLayer, velocity: .zero, opacityVelocity: 0)
+    PageTransition.letGo(view.unsafeLayer, at: home, velocity: .zero)
     slides.release()
 
     // then: it slides on with a slide of its own, and the slide ends with it
@@ -415,14 +415,16 @@ class ViewSlidesTests: XCTestCase {
   }
 
   func test_catch_endAll() {
-    // given: a view in a window that slides, and is caught
+    // given: a view in a window that slides, and is caught and let go
     let (view, window) = makeView()
     defer { window.close() }
     let slides = ViewSlides(view: view)
     var endCount = 0
     let slide = slides.begin(end: { endCount += 1 })
     _ = slides.move(slide, to: CGRect(x: 30, y: 0, width: 100, height: 100), animated: true)
+    let home = view.unsafeLayer.position
     _ = slides.catchForSwipe()
+    PageTransition.letGo(view.unsafeLayer, at: home, velocity: .zero)
 
     // when: end all
     slides.endAll()
@@ -455,6 +457,28 @@ class ViewSlidesTests: XCTestCase {
     expect(view.unsafeLayer.animationKeys()) == nil
     expect(endCount) == 1
     expect(slides.isSliding) == false
+  }
+
+  func test_catch_moveWithoutAnimation_toCaughtFrame() throws {
+    // given: a view in a window that slides, and is caught where the slide begins, and let go
+    let (view, window) = makeView()
+    defer { window.close() }
+    let slides = ViewSlides(view: view)
+    let slide = slides.begin(end: {})
+    _ = slides.move(slide, to: CGRect(x: 30, y: 0, width: 100, height: 100), animated: true)
+    let home = view.unsafeLayer.position
+    _ = slides.catchForSwipe()
+    PageTransition.letGo(view.unsafeLayer, at: home, velocity: .zero)
+
+    // when: move it without animation to where it was caught
+    let otherSlide = slides.begin(end: {})
+    let isAnimated = slides.move(otherSlide, to: CGRect(x: 0, y: 0, width: 100, height: 100), animated: false)
+    slides.endAll()
+
+    // then: it stays where it was moved to
+    expect(isAnimated) == false
+    expect(view.frame) == CGRect(x: 0, y: 0, width: 100, height: 100)
+    expect(view.unsafeLayer.animationKeys()) == nil
   }
 
   // MARK: - Helpers

@@ -699,6 +699,29 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(page.superview) != nil
   }
 
+  func test_swipe_leavesWindow_atStart() throws {
+    // given: a navigation view whose swipe drags a pushed page back to where the pop starts
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    let page = PlainPage()
+    navigationView.push(page, animated: false, completion: nil)
+    expect(navigationView.beginSwipe()) == true
+    navigationView.dragSwipe(by: -100, velocity: 0)
+    let pageHostView = try hostView(of: page)
+
+    // when: the navigation view leaves the window
+    navigationView.removeFromSuperview()
+
+    // then: the swipe is cancelled, and the page that came back is where it belongs
+    expect(navigationView.swipe) == nil
+    expect(pageHostView.frame.minX) == 0
+    expect(pageHostView.unsafeLayer.animationKeys()) == nil
+  }
+
   func test_swipe_flick() throws {
     for (translation, velocity, isFinishing) in [(CGFloat(30), CGFloat(600), true), (250, -600, false), (90, 400, true), (210, -400, false)] {
       // given: a navigation view with a pushed page, and a swipe that drags it
@@ -1070,6 +1093,7 @@ class NavigationViewSwipeTests: XCTestCase {
     let window = RouterTestWindow(view: container)
     defer { window.close() }
     weak var weakNavigationView: NavigationView?
+    weak var weakPageHostView: View?
     var displayLink: CADisplayLink?
     autoreleasepool {
       let navigationView = NavigationView(rootPage: PlainPage(), bar: NavigationBar())
@@ -1081,18 +1105,21 @@ class NavigationViewSwipeTests: XCTestCase {
         navigationView?.pop(animated: true, completion: nil)
         return true
       }
-      navigationView.push(PlainPage(), animated: false, completion: nil)
+      let page = PlainPage()
+      navigationView.push(page, animated: false, completion: nil)
       expect(navigationView.beginSwipe()) == true
       navigationView.dragSwipe(by: 60, velocity: 0)
       displayLink = navigationView.swipeDisplayLink
+      weakPageHostView = page.superview?.superview
 
       // when: the navigation view goes away while the swipe holds the page
       navigationView.removeFromSuperview()
       weakNavigationView = navigationView
     }
 
-    // then: the display link stops
+    // then: the navigation view and the page go away, and the display link stops
     expect(weakNavigationView).toEventually(beNil())
+    expect(weakPageHostView).toEventually(beNil())
     wait(timeout: 0.05)
     let stoppedTime = displayLink?.timestamp
     wait(timeout: 0.1)

@@ -94,8 +94,12 @@ struct SwipeTrack {
   /// How the layer's opacity changes, or `nil` if it doesn't change.
   private let opacity: Line?
 
-  /// Slides the layer on to where it rests, once the swipe let go of it.
-  private let releaseBlock: () -> Void
+  /// Whether the layer's place in the layout is where the transition starts, and it rests away from there, where the
+  /// transition ends, such as a bar's title that leaves. Otherwise its place is where the transition ends.
+  private let restsAway: Bool
+
+  /// Slides the layer on to where it rests, from where it is, once the swipe let go of it.
+  private let releaseBlock: (_ rest: CGPoint) -> Void
 
   /// Initialize a track of a layer that the caller caught with `PageTransition`.
   ///
@@ -104,12 +108,14 @@ struct SwipeTrack {
   ///   - y: The vertical position that the layer shows at.
   ///   - x: How the layer's horizontal position moves, or `nil` if it doesn't move.
   ///   - opacity: How the layer's opacity changes, or `nil` if it doesn't change.
-  ///   - release: The block that slides the layer on to where it rests.
-  init(layer: CALayer, y: CGFloat, x: Line?, opacity: Line?, release: @escaping () -> Void) {
+  ///   - restsAway: Whether the layer's place is where the transition starts, and it rests away from there.
+  ///   - release: The block that slides the layer on to where it rests, from where it is.
+  init(layer: CALayer, y: CGFloat, x: Line?, opacity: Line?, restsAway: Bool = false, release: @escaping (_ rest: CGPoint) -> Void) {
     self.layer = layer
     self.y = y
     self.x = x
     self.opacity = opacity
+    self.restsAway = restsAway
     self.releaseBlock = release
   }
 
@@ -119,8 +125,13 @@ struct SwipeTrack {
   ///   - layer: The layer.
   ///   - x: The horizontal position where the transition starts and where it ends, or `nil` if it doesn't move.
   ///   - opacity: The opacity where the transition starts and where it ends, or `nil` if it doesn't change.
+  ///   - restsAway: Whether the layer's place is where the transition starts, and it rests away from there.
   /// - Returns: The track.
-  static func catching(_ layer: CALayer, x: (start: CGFloat, end: CGFloat)? = nil, opacity: (start: CGFloat, end: CGFloat)? = nil) -> SwipeTrack {
+  static func catching(_ layer: CALayer,
+                       x: (start: CGFloat, end: CGFloat)? = nil,
+                       opacity: (start: CGFloat, end: CGFloat)? = nil,
+                       restsAway: Bool = false) -> SwipeTrack
+  {
     let position = x.map { _ in PageTransition.catchPosition(layer) }
     let shownOpacity = opacity.map { _ in PageTransition.catchOpacity(layer) }
     return SwipeTrack(
@@ -128,7 +139,8 @@ struct SwipeTrack {
       y: position?.y ?? layer.position.y,
       x: x.flatMap { x in position.map { Line(start: x.start, caught: $0.x, end: x.end) } },
       opacity: opacity.flatMap { opacity in shownOpacity.map { Line(start: opacity.start, caught: CGFloat($0), end: opacity.end) } },
-      release: { PageTransition.release(layer) }
+      restsAway: restsAway,
+      release: { PageTransition.release(layer, restingAt: $0) }
     )
   }
 
@@ -139,10 +151,10 @@ struct SwipeTrack {
   ///   - caughtProgress: The progress where the swipe caught the layer.
   func apply(_ progress: CGFloat, caughtAt caughtProgress: CGFloat) {
     if let x {
-      PageTransition.show(layer, at: CGPoint(x: x.value(at: progress, caughtAt: caughtProgress).value, y: y))
+      layer.position = CGPoint(x: x.value(at: progress, caughtAt: caughtProgress).value, y: y)
     }
     if let opacity {
-      PageTransition.show(layer, opacity: Float(opacity.value(at: progress, caughtAt: caughtProgress).value))
+      layer.opacity = Float(opacity.value(at: progress, caughtAt: caughtProgress).value)
     }
   }
 
@@ -154,25 +166,31 @@ struct SwipeTrack {
     guard let x else {
       return
     }
-    PageTransition.moveHome(layer)
     y = layer.position.y
     self.x = Line(start: layout.x.start, caught: x.caught + layout.x.start - x.start, end: layout.x.end)
   }
 
-  /// Lets go of the layer, so its next slide or fade starts from where it shows, as fast as it moves.
+  /// Lets go of the layer: puts it at its place in the layout, so its next slide or fade starts from where it shows, as
+  /// fast as it moves.
   ///
   /// - Parameters:
   ///   - progress: The progress, which isn't below 0 or the caught progress.
   ///   - caughtProgress: The progress where the swipe caught the layer.
   ///   - velocity: How fast the progress changes, per second.
   func letGo(at progress: CGFloat, caughtAt caughtProgress: CGFloat, velocity: CGFloat) {
-    let xRate = x?.value(at: progress, caughtAt: caughtProgress).rate ?? 0
-    let opacityRate = opacity?.value(at: progress, caughtAt: caughtProgress).rate ?? 0
-    PageTransition.letGo(layer, velocity: CGPoint(x: xRate * velocity, y: 0), opacityVelocity: Float(opacityRate * velocity))
+    if let x {
+      let rate = x.value(at: progress, caughtAt: caughtProgress).rate
+      PageTransition.letGo(layer, at: CGPoint(x: restsAway ? x.start : x.end, y: y), velocity: CGPoint(x: rate * velocity, y: 0))
+    }
+    if let opacity {
+      let rate = opacity.value(at: progress, caughtAt: caughtProgress).rate
+      PageTransition.letGo(layer, opacity: Float(opacity.end), velocity: Float(rate * velocity))
+    }
   }
 
   /// Slides the layer on to where it rests, once the swipe let go of it. A layer that slid since stays as it is.
   func release() {
-    releaseBlock()
+    let rest = x.map { restsAway ? $0.end - $0.start : 0 } ?? 0
+    releaseBlock(CGPoint(x: rest, y: 0))
   }
 }

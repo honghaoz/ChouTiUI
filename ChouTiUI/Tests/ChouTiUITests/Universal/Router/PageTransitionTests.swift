@@ -305,10 +305,10 @@ class PageTransitionTests: XCTestCase {
     var endCount = 0
     PageTransition.slideAway(layer, to: CGPoint(x: 30, y: 0), end: { endCount += 1 })
 
-    // when: catch it, move it, and let it go
+    // when: catch it, move it, let it go, and release it to rest away
     let position = PageTransition.catchPosition(layer)
-    move(layer, to: CGPoint(x: position.x + 10, y: position.y), velocity: .zero)
-    PageTransition.release(layer)
+    move(layer, to: CGPoint(x: position.x + 10, y: position.y), home: home, velocity: .zero)
+    PageTransition.release(layer, restingAt: CGPoint(x: 30, y: 0))
 
     // then: it's back where it is, and slides on from where it was let go to where it's away, and stays away
     expect(position) == home
@@ -336,12 +336,11 @@ class PageTransitionTests: XCTestCase {
     // when: catch it again
     let caughtPosition = PageTransition.catchPosition(layer)
 
-    // then: it stays where it was moved, and keeps where it is, where it rests, and the slide that the first catch stopped
+    // then: it stays where it was moved, and keeps the slide that the first catch stopped
     expect(caughtPosition) == CGPoint(x: position.x + 10, y: position.y)
-    PageTransition.letGo(layer, velocity: .zero, opacityVelocity: 0)
-    expect(layer.position) == home
-    PageTransition.release(layer)
-    expect((layer.animation(forKey: "page-transition-away") as? CABasicAnimation)?.toValue as? CGPoint) == CGPoint(x: 30, y: 0)
+    move(layer, to: caughtPosition, home: home, velocity: .zero)
+    PageTransition.release(layer, restingAt: CGPoint(x: 30, y: 0))
+    expect(endCount) == 0
     expect(endCount).toEventually(beEqual(to: 1))
   }
 
@@ -354,10 +353,12 @@ class PageTransitionTests: XCTestCase {
     PageTransition.slide(layer, from: CGPoint(x: -30, y: 0))
 
     // when: let go of it
-    PageTransition.letGo(layer, velocity: CGPoint(x: 100, y: 0), opacityVelocity: 1)
+    PageTransition.letGo(layer, at: CGPoint(x: home.x + 50, y: home.y), velocity: CGPoint(x: 100, y: 0))
+    PageTransition.letGo(layer, opacity: 0, velocity: 1)
 
     // then: nothing changes
     expect(layer.position) == home
+    expect(layer.opacity) == 1
     expect(layer.animationKeys()) == ["position"]
   }
 
@@ -370,7 +371,7 @@ class PageTransitionTests: XCTestCase {
     PageTransition.slide(layer, from: CGPoint(x: -50, y: 0), key: "first", end: { ends.append("first") })
     let home = layer.position
     _ = PageTransition.catchPosition(layer)
-    move(layer, to: CGPoint(x: home.x - 20, y: home.y), velocity: CGPoint(x: 100, y: 0))
+    move(layer, to: CGPoint(x: home.x - 20, y: home.y), home: home, velocity: CGPoint(x: 100, y: 0))
 
     // when: slide it
     PageTransition.slide(layer, from: CGPoint(x: 300, y: 0), key: "second", end: { ends.append("second") })
@@ -393,7 +394,7 @@ class PageTransitionTests: XCTestCase {
     let layer = view.unsafeLayer
     let home = layer.position
     _ = PageTransition.catchPosition(layer)
-    move(layer, to: CGPoint(x: home.x - 20, y: home.y), velocity: CGPoint(x: 100000, y: 0))
+    move(layer, to: CGPoint(x: home.x - 20, y: home.y), home: home, velocity: CGPoint(x: 100000, y: 0))
 
     // when: slide it
     PageTransition.slide(layer, from: .zero)
@@ -410,7 +411,7 @@ class PageTransitionTests: XCTestCase {
     let layer = view.unsafeLayer
     let home = layer.position
     _ = PageTransition.catchPosition(layer)
-    move(layer, to: CGPoint(x: home.x + 0.1, y: home.y), velocity: CGPoint(x: 100, y: 0))
+    move(layer, to: CGPoint(x: home.x + 0.1, y: home.y), home: home, velocity: CGPoint(x: 100, y: 0))
 
     // when: slide it
     PageTransition.slide(layer, from: .zero)
@@ -428,7 +429,7 @@ class PageTransitionTests: XCTestCase {
     let layer = view.unsafeLayer
     let home = layer.position
     _ = PageTransition.catchPosition(layer)
-    move(layer, to: CGPoint(x: home.x + 10, y: home.y), velocity: .zero)
+    move(layer, to: CGPoint(x: home.x + 10, y: home.y), home: home, velocity: .zero)
 
     // when: slide it away
     PageTransition.slideAway(layer, to: CGPoint(x: 30, y: 0))
@@ -466,7 +467,7 @@ class PageTransitionTests: XCTestCase {
     let layer = view.unsafeLayer
     let home = layer.position
     _ = PageTransition.catchPosition(layer)
-    move(layer, to: CGPoint(x: home.x + 10, y: home.y), velocity: .zero)
+    move(layer, to: CGPoint(x: home.x + 10, y: home.y), home: home, velocity: .zero)
 
     // when: release it
     PageTransition.release(layer, key: "key")
@@ -483,7 +484,7 @@ class PageTransitionTests: XCTestCase {
   }
 
   func test_endCatch() {
-    // given: a view in a window that is caught
+    // given: a view in a window that is caught, and let go
     let (view, window) = makeView()
     defer { window.close() }
     let layer = view.unsafeLayer
@@ -491,12 +492,12 @@ class PageTransitionTests: XCTestCase {
     let home = layer.position
     PageTransition.slide(layer, from: CGPoint(x: -30, y: 0), end: { endCount += 1 })
     _ = PageTransition.catchPosition(layer)
-    PageTransition.show(layer, at: CGPoint(x: home.x - 10, y: home.y))
+    move(layer, to: CGPoint(x: home.x - 10, y: home.y), home: home, velocity: .zero)
 
     // when: end the catch
     PageTransition.endCatch(layer)
 
-    // then: the layer is back where the slide has it, and the stopped slide ends
+    // then: the layer stays where the swipe let go of it, and the stopped slide ends
     expect(layer.position) == home
     expect(layer.animationKeys()) == nil
     expect(endCount) == 1
@@ -527,9 +528,9 @@ class PageTransitionTests: XCTestCase {
     expect(layer.animationKeys()) == nil
 
     // when: let go of it
-    PageTransition.letGo(layer, velocity: .zero, opacityVelocity: 0)
+    PageTransition.letGo(layer, opacity: 1, velocity: 0)
 
-    // then: it's back at the opacity that the fade ends with
+    // then: it's at the opacity that the fade ends with
     expect(layer.opacity) == 1
   }
 
@@ -569,7 +570,7 @@ class PageTransitionTests: XCTestCase {
     defer { window.close() }
     let layer = view.unsafeLayer
     _ = PageTransition.catchOpacity(layer)
-    changeOpacity(of: layer, to: 0.4, velocity: 2)
+    changeOpacity(of: layer, to: 0.4, end: 1, velocity: 2)
 
     // when: fade it in
     PageTransition.fade(layer, from: 0, to: 1, delay: 1, duration: 1, curve: .linear)
@@ -595,7 +596,7 @@ class PageTransitionTests: XCTestCase {
     defer { window.close() }
     let layer = view.unsafeLayer
     _ = PageTransition.catchOpacity(layer)
-    changeOpacity(of: layer, to: 0.4, velocity: 0)
+    changeOpacity(of: layer, to: 0.4, end: 1, velocity: 0)
     PageTransition.release(layer)
 
     // when: catch its opacity again
@@ -611,7 +612,7 @@ class PageTransitionTests: XCTestCase {
     defer { window.close() }
     let layer = view.unsafeLayer
     _ = PageTransition.catchOpacity(layer)
-    changeOpacity(of: layer, to: 1, velocity: 2)
+    changeOpacity(of: layer, to: 1, end: 1, velocity: 2)
 
     // when: fade it in
     PageTransition.fade(layer, to: 1, duration: 1, curve: .linear)
@@ -628,7 +629,7 @@ class PageTransitionTests: XCTestCase {
     let layer = view.unsafeLayer
     PageTransition.fade(layer, to: 0, duration: 1, curve: .linear)
     _ = PageTransition.catchOpacity(layer)
-    changeOpacity(of: layer, to: 0.5, velocity: 0)
+    changeOpacity(of: layer, to: 0.5, end: 0, velocity: 0)
 
     // when: release it
     PageTransition.release(layer)
@@ -673,13 +674,13 @@ class PageTransitionTests: XCTestCase {
   }
 
   func test_stopFade_caught() {
-    // given: a view in a window whose fade in is caught
+    // given: a view in a window whose fade in is caught, and let go
     let (view, window) = makeView()
     defer { window.close() }
     let layer = view.unsafeLayer
     PageTransition.fade(layer, from: 0.25, to: 1, duration: 1, curve: .linear)
     _ = PageTransition.catchOpacity(layer)
-    PageTransition.show(layer, opacity: 0.5)
+    changeOpacity(of: layer, to: 0.5, end: 1, velocity: 0)
 
     // when: stop its fade
     PageTransition.stopFade(layer)
@@ -729,10 +730,11 @@ class PageTransitionTests: XCTestCase {
   /// - Parameters:
   ///   - layer: The layer.
   ///   - position: The position to move to.
+  ///   - home: Where the layer's transition has it.
   ///   - velocity: How fast the layer moves, in points per second.
-  private func move(_ layer: CALayer, to position: CGPoint, velocity: CGPoint) {
-    PageTransition.show(layer, at: position)
-    PageTransition.letGo(layer, velocity: velocity, opacityVelocity: 0)
+  private func move(_ layer: CALayer, to position: CGPoint, home: CGPoint, velocity: CGPoint) {
+    layer.position = position
+    PageTransition.letGo(layer, at: home, velocity: velocity)
   }
 
   /// Changes a caught layer's opacity as a swipe does, and lets go of it.
@@ -740,10 +742,11 @@ class PageTransitionTests: XCTestCase {
   /// - Parameters:
   ///   - layer: The layer.
   ///   - opacity: The opacity to show.
+  ///   - endOpacity: The opacity that the layer's transition ends with.
   ///   - velocity: How fast the opacity changes, per second.
-  private func changeOpacity(of layer: CALayer, to opacity: Float, velocity: Float) {
-    PageTransition.show(layer, opacity: opacity)
-    PageTransition.letGo(layer, velocity: .zero, opacityVelocity: velocity)
+  private func changeOpacity(of layer: CALayer, to opacity: Float, end endOpacity: Float, velocity: Float) {
+    layer.opacity = opacity
+    PageTransition.letGo(layer, opacity: endOpacity, velocity: velocity)
   }
 
   /// The horizontal offsets that the slides of a layer begin from, in the order that they began.
