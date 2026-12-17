@@ -134,33 +134,6 @@ final class MockRootViewController: UIViewController, RouterAppearanceSource {
 }
 #endif
 
-/// A clock for the debouncers that stop fast repeated taps.
-///
-/// Routers and container views read the clock when they are made, so install it before making them.
-final class DebounceClock {
-
-  private let clock = MockClock()
-
-  init() {
-    ClockProvider.current = clock
-  }
-
-  /// Moves past every debounce interval.
-  func advancePastDebounce() {
-    clock.advance(by: 1)
-  }
-
-  /// Moves the clock forward by the given time.
-  func advance(by seconds: TimeInterval) {
-    clock.advance(by: seconds)
-  }
-
-  /// Restores the system clock.
-  func reset() {
-    ClockProvider.reset()
-  }
-}
-
 /// A window that shows a view, so that the view renders and animates.
 @MainActor
 final class RouterTestWindow {
@@ -297,6 +270,8 @@ final class MockPresentingView: BaseView, PresentingViewType {
   }
 
   private var topPage: RouterPageType { presentedPages.last ?? rootPage }
+
+  var pages: [RouterPageType] { [rootPage] + presentedPages }
 
   func present(_ page: RouterPageType, animated: Bool, completion: BlockVoid?) {
     let oldTopPage = topPage

@@ -99,6 +99,10 @@ public final class PresentingView: BaseView, PresentingViewType {
 
   // MARK: - PresentingViewType
 
+  public var pages: [RouterPageType] {
+    [rootPage] + presentedSlots.map(\.page)
+  }
+
   public func present(_ page: RouterPageType, animated: Bool = true, completion: BlockVoid?) {
     assertOnMainThread()
     guard page !== rootPage, !presentedSlots.contains(where: { $0.page === page }) else {

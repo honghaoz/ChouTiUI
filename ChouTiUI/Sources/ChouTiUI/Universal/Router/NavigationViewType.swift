@@ -39,8 +39,8 @@ public protocol NavigationViewType: RouterPageType {
 
   /// Pushes a page onto the stack.
   ///
-  /// It can be called during other pushes and pops, also with the page that is being popped. A call without animation from
-  /// a page's appearance event in the same instant isn't supported. A router's calls are never in the same instant.
+  /// It can be called during other pushes and pops, also with the page that is being popped. A call from a page's
+  /// appearance event in the same instant as another call isn't supported when either one is without animation.
   ///
   /// - Parameters:
   ///   - page: The page to push.
@@ -58,6 +58,9 @@ public protocol NavigationViewType: RouterPageType {
   ///   - completion: The block to call once the pop finishes, or right away if there is nothing to pop. It must always
   ///     be called exactly once, on the main thread.
   func pop(animated: Bool, completion: BlockVoid?)
+
+  /// The pages in the stack, from the root page to the top page. A page that is being popped isn't in it.
+  var pages: [NavigationPageType] { get }
 
   /// The block to call when the user asks to go back, such as with the back button or a swipe.
   ///

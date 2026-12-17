@@ -177,9 +177,6 @@ open class Router {
   /// What the latest presentation or dismissal does.
   private var latestPresentationAction: PresentationAction?
 
-  /// to avoid fast taps.
-  private let actionDebouncer = LeadingDebouncer(interval: 0.15)
-
   public private(set) var logger: Logger?
 
   private var appearanceObservationToken: Cancellable?
@@ -412,8 +409,7 @@ open class Router {
   /// Pushes a page onto the navigation view.
   ///
   /// The router must have started with a navigation view, and must not be presenting a view. It works during other
-  /// pushes and pops, and during a dismissal. A call that comes within 0.15 seconds of the previous call to the router
-  /// is ignored.
+  /// pushes and pops, and during a dismissal. A page that is already in the stack is ignored.
   ///
   /// - Parameters:
   ///   - page: The page to push.
@@ -427,11 +423,6 @@ open class Router {
     #if DEBUG
     ChouTi.assert(hasStarted)
     #endif
-    guard actionDebouncer.debounce() else {
-      logger?.debug("tapped too fast to push")
-      return false
-    }
-
     switch routerState {
     case .uninitialized:
       ChouTi.assertFailure("uninitialized router, must call start(rootView:) or start(navigationView:) first.")
@@ -442,6 +433,10 @@ open class Router {
       ChouTi.assertFailure("can't push with state: \(routerState)")
       return false
     case .push(let navigationView):
+      guard !navigationView.pages.contains(where: { $0 === page }) else {
+        logger?.debug("the page is already in the stack")
+        return false
+      }
       pendingNavigationCount += 1
       navigationView.push(page, animated: animated, completion: { [weak self] in
         self?.endNavigationTransition()
@@ -456,8 +451,7 @@ open class Router {
   /// Pops the top page off the navigation view. Popping the root page does nothing.
   ///
   /// The router must have started with a navigation view, and must not be presenting a view. It works during other
-  /// pushes and pops, and during a dismissal. A call that comes within 0.15 seconds of the previous call to the router
-  /// is ignored.
+  /// pushes and pops, and during a dismissal.
   ///
   /// - Parameters:
   ///   - animated: Whether to animate the pop.
@@ -470,11 +464,6 @@ open class Router {
     #if DEBUG
     ChouTi.assert(hasStarted)
     #endif
-    guard actionDebouncer.debounce() else {
-      logger?.debug("tapped too fast to pop")
-      return false
-    }
-
     switch routerState {
     case .uninitialized:
       ChouTi.assertFailure("uninitialized router, must call start(rootView:) or start(navigationView:) first.")
@@ -513,9 +502,9 @@ open class Router {
   /// Presents a view over what the router shows.
   ///
   /// It works during a dismissal. A call is ignored when the latest presentation or dismissal is a presentation, and not
-  /// all of them have finished. It is also ignored during a push or a pop, or within 0.15 seconds of the previous call to
-  /// the router. A presentation lasts until after the view's "did appear" event, so a view can't present another one right
-  /// from its own event.
+  /// all of them have finished. It is also ignored during a push or a pop, and for a view that is already presented, but
+  /// not for one that is being dismissed. A presentation lasts until after the view's "did appear" event, so a view can't
+  /// present another one right from its own event.
   ///
   /// - Parameters:
   ///   - page: The view to present.
@@ -528,8 +517,8 @@ open class Router {
     #if DEBUG
     ChouTi.assert(hasStarted)
     #endif
-    guard !isInProgress(.present), actionDebouncer.debounce() else {
-      logger?.debug("tapped too fast to present")
+    guard !isInProgress(.present) else {
+      logger?.debug("a push, a pop or a presentation is in progress")
       return false
     }
 
@@ -543,9 +532,8 @@ open class Router {
   /// When a child router presents nothing, it asks its parent router to dismiss it.
   ///
   /// It works during a presentation. A call is ignored when the latest presentation or dismissal is a dismissal, and not
-  /// all of them have finished. It is also ignored during a push or a pop, or within 0.15 seconds of the previous call to
-  /// the router. A dismissal lasts until after the "did appear" event of the view under the dismissed one, so that view
-  /// can't be dismissed right from this event.
+  /// all of them have finished. It is also ignored during a push or a pop. A dismissal lasts until after the
+  /// "did appear" event of the view under the dismissed one, so that view can't be dismissed right from this event.
   ///
   /// - Parameter animated: Whether to animate the dismissal.
   /// - Returns: Whether the router dismisses something, instead of ignoring the call.
@@ -556,8 +544,8 @@ open class Router {
     #if DEBUG
     ChouTi.assert(hasStarted)
     #endif
-    guard !isInProgress(.dismiss), actionDebouncer.debounce() else {
-      logger?.debug("tapped too fast to dismiss")
+    guard !isInProgress(.dismiss) else {
+      logger?.debug("a push, a pop or a dismissal is in progress")
       return false
     }
 
@@ -636,8 +624,8 @@ open class Router {
     #if DEBUG
     ChouTi.assert(hasStarted)
     #endif
-    guard !isInProgress(.present), actionDebouncer.debounce() else {
-      logger?.debug("tapped too fast to present")
+    guard !isInProgress(.present) else {
+      logger?.debug("a push, a pop or a presentation is in progress")
       return false
     }
 
@@ -690,6 +678,11 @@ open class Router {
   ///   - newState: Makes the new state with the presenting view.
   /// - Returns: Whether the router presents the page.
   private func present(_ page: RouterPageType, animated: Bool, newState: (PresentingViewType) -> RouterState) -> Bool {
+    // before the root view is wrapped, so an ignored call changes nothing
+    guard !shownPages.contains(where: { $0 === page }) else {
+      logger?.debug("the page is already presented")
+      return false
+    }
     guard let presentingView = presentingViewToPresentIn() else {
       return false
     }
@@ -705,6 +698,21 @@ open class Router {
       self?.endPresentationTransition()
     })
     return true
+  }
+
+  /// The pages that the router shows, from the bottom to the top, without one that is being dismissed.
+  private var shownPages: [RouterPageType] {
+    switch routerState {
+    case .uninitialized:
+      return []
+    case .root(let page):
+      return (page as? PresentingViewType ?? wrappingPresentingView)?.pages ?? [page]
+    case .push(let navigationView):
+      return wrappingPresentingView?.pages ?? [navigationView]
+    case .present(let presentingView),
+         .childRouter(let presentingView, _):
+      return presentingView.pages
+    }
   }
 
   /// The presenting view to present a page in. It wraps the root view if needed.

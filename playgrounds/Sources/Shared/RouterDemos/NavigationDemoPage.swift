@@ -28,6 +28,9 @@
 //  IN THE SOFTWARE.
 //
 
+#if os(iOS)
+import UIKit
+#endif
 import Foundation
 
 import ChouTi
@@ -44,6 +47,11 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
 
   /// The title of the page, without the swipe back state.
   private let title: String
+
+  #if os(iOS)
+  /// A row of tiles wider than the page, to try a swipe back over a sideways scroll view.
+  private let scrollView = UIScrollView()
+  #endif
 
   init(title: String, color: Color, depth: Int = 0, router: Router) {
     self.depth = depth
@@ -67,7 +75,27 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
     ] + Self.swipeBackButtons(page: self))
     addSubview(pageView)
     pageView.makeFullSizeInSuperView()
+
+    #if os(iOS)
+    for index in 0 ..< Constants.tileCount {
+      let tile = UILabel(frame: CGRect(x: CGFloat(index) * Constants.tileSize, y: 0, width: Constants.tileSize, height: Constants.tileSize))
+      tile.text = "\(index + 1)"
+      tile.textAlignment = .center
+      tile.backgroundColor = UIColor.white.withAlphaComponent(index.isMultiple(of: 2) ? 0.5 : 0.25)
+      scrollView.addSubview(tile)
+    }
+    scrollView.contentSize = CGSize(width: CGFloat(Constants.tileCount) * Constants.tileSize, height: Constants.tileSize)
+    addSubview(scrollView)
+    #endif
   }
+
+  #if os(iOS)
+  override func layoutSubviews() {
+    super.layoutSubviews()
+
+    scrollView.frame = CGRect(x: 0, y: bounds.height - Constants.tileSize - Constants.scrollViewBottomInset, width: bounds.width, height: Constants.tileSize)
+  }
+  #endif
 
   @available(*, unavailable)
   required init?(coder: NSCoder) {
@@ -129,6 +157,17 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
     static let pushKeyEquivalents: [KeyEquivalent] = [.rightArrow]
     #else
     static let pushKeyEquivalents: [KeyEquivalent] = []
+    #endif
+
+    #if os(iOS)
+    /// The number of tiles in the scroll view.
+    static let tileCount = 10
+
+    /// The width and the height of a tile.
+    static let tileSize: CGFloat = 80
+
+    /// The distance from the scroll view to the bottom of the page.
+    static let scrollViewBottomInset: CGFloat = 80
     #endif
   }
 }

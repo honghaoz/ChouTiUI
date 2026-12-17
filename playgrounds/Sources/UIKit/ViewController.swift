@@ -71,6 +71,7 @@ class ViewController: UIViewController {
     addNavigationViewButton()
     #if os(iOS)
     addToolbarButton()
+    addFullSwipeNavigationViewButton()
     #endif
     addLayerWithShape()
     testBorderMetalLayer()
@@ -130,6 +131,23 @@ class ViewController: UIViewController {
 
   @objc private func showToolbar() {
     present(NavigationDemoViewController(makeRootPage: { _ in ToolbarDemoPage() }), animated: true)
+  }
+
+  private func addFullSwipeNavigationViewButton() {
+    let button = UIButton(type: .system)
+    button.setTitle("Navigation View, Full Swipe", for: .normal)
+    button.addTarget(self, action: #selector(showFullSwipeNavigationView), for: .touchUpInside)
+    button.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(button)
+
+    NSLayoutConstraint.activate([
+      button.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      button.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -136),
+    ])
+  }
+
+  @objc private func showFullSwipeNavigationView() {
+    present(NavigationDemoViewController(viewFactory: DefaultRouterViewFactory(navigationSwipeBack: .full)), animated: true)
   }
   #endif
 
