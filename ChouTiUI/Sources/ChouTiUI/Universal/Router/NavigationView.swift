@@ -92,7 +92,16 @@ public final class NavigationView: BaseView, NavigationViewType {
   private let swipeRecognizerDelegate = SwipeRecognizerDelegate()
 
   /// The swipe that drags a pop, until the finger lets go.
-  private(set) var swipe: NavigationSwipe?
+  private(set) var swipe: NavigationSwipe? {
+    didSet {
+      updateSwipeDisplayLink()
+    }
+  }
+
+  /// The display link that asks for the frame rate of ComposeUI's animations while a swipe follows the finger, see
+  /// `Animations.preferredFrameRateRange`. The swipe moves the pages without animations, so nothing else asks for it.
+  /// The display link drives nothing.
+  private(set) var swipeDisplayLink: CADisplayLink?
 
   /// When the swipe recognizer last saw the finger move.
   private var swipeMoveTime: TimeInterval = 0
@@ -511,6 +520,24 @@ public final class NavigationView: BaseView, NavigationViewType {
     swipe.release()
   }
 
+  /// Runs the swipe's display link while there is a swipe.
+  private func updateSwipeDisplayLink() {
+    guard swipe != nil else {
+      swipeDisplayLink?.invalidate()
+      swipeDisplayLink = nil
+      return
+    }
+    guard swipeDisplayLink == nil else {
+      return
+    }
+    let displayLink = CADisplayLink(target: SwipeDisplayLinkTarget(), selector: #selector(SwipeDisplayLinkTarget.step(_:)))
+    if #available(iOS 15.0, *) {
+      displayLink.preferredFrameRateRange = Animations.preferredFrameRateRange
+    }
+    displayLink.add(to: .main, forMode: .common)
+    swipeDisplayLink = displayLink
+  }
+
   /// Follows the swipe recognizer.
   ///
   /// - Parameter recognizer: The recognizer.
@@ -763,6 +790,15 @@ public final class NavigationView: BaseView, NavigationViewType {
 }
 
 #if os(iOS)
+/// The target of a swipe's display link, which only asks for a frame rate.
+private final class SwipeDisplayLinkTarget: NSObject {
+
+  /// Does nothing on a frame.
+  ///
+  /// - Parameter displayLink: The display link.
+  @objc func step(_ displayLink: CADisplayLink) {}
+}
+
 /// Lets a navigation view's swipe recognizer start only with a touch that can start a swipe back, and only when the
 /// finger moves to the right and the top page can swipe back. The scroll views in the pages and around the navigation
 /// view wait for it, and so does the swipe of a navigation view around it. In `.full`, it waits for the other drags of

@@ -998,6 +998,48 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(navigationView.swipe) == nil
   }
 
+  func test_swipeDisplayLink() {
+    for letGo in ["end", "cancel", "push"] {
+      // given: a navigation view with a pushed page
+      let (navigationView, window) = makeNavigationView()
+      defer { window.close() }
+      navigationView.onBack = { [weak navigationView] in
+        navigationView?.pop(animated: true, completion: nil)
+        return true
+      }
+      navigationView.push(PlainPage(), animated: false, completion: nil)
+      expect(navigationView.swipeDisplayLink) == nil
+
+      // when: begin a swipe, and drag it
+      expect(navigationView.beginSwipe()) == true
+      navigationView.dragSwipe(by: 60, velocity: 0)
+
+      // then: a display link runs, and asks for the frame rate of ComposeUI's animations
+      let displayLink = navigationView.swipeDisplayLink
+      expect(displayLink?.isPaused) == false
+      if #available(iOS 15.0, *) {
+        expect(displayLink?.preferredFrameRateRange) == Animations.preferredFrameRateRange
+      }
+
+      // when: the finger lets go, the system cancels the swipe, or a push from code finishes it
+      switch letGo {
+      case "end":
+        navigationView.endSwipe(by: 60, velocity: 0)
+      case "cancel":
+        navigationView.cancelSwipe()
+      default:
+        navigationView.push(PlainPage(), animated: true, completion: nil)
+      }
+
+      // then: the display link stops
+      expect(navigationView.swipe) == nil
+      expect(navigationView.swipeDisplayLink) == nil
+      let stoppedTime = displayLink?.timestamp
+      wait(timeout: 0.1)
+      expect(displayLink?.timestamp) == stoppedTime
+    }
+  }
+
   func test_swipe_layout() throws {
     // given: a navigation view with a swipe that drags a pushed page
     let root = PlainPage()
