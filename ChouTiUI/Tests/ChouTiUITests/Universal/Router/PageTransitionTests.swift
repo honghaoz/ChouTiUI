@@ -488,13 +488,16 @@ class PageTransitionTests: XCTestCase {
     defer { window.close() }
     let layer = view.unsafeLayer
     var endCount = 0
+    let home = layer.position
     PageTransition.slide(layer, from: CGPoint(x: -30, y: 0), end: { endCount += 1 })
     _ = PageTransition.catchPosition(layer)
+    PageTransition.show(layer, at: CGPoint(x: home.x - 10, y: home.y))
 
     // when: end the catch
     PageTransition.endCatch(layer)
 
-    // then: the stopped slide ends
+    // then: the layer is back where the slide has it, and the stopped slide ends
+    expect(layer.position) == home
     expect(layer.animationKeys()) == nil
     expect(endCount) == 1
     PageTransition.release(layer)
@@ -637,17 +640,52 @@ class PageTransitionTests: XCTestCase {
     expect(layer.animationKeys()) == ["opacity"]
   }
 
-  func test_stopFade_caught() {
-    // given: a view in a window whose opacity is caught
+  func test_endCatch_movedSince() {
+    // given: a view in a window that is caught, and then moved
     let (view, window) = makeView()
     defer { window.close() }
     let layer = view.unsafeLayer
+    PageTransition.slide(layer, from: CGPoint(x: -30, y: 0))
+    _ = PageTransition.catchPosition(layer)
+    layer.position = CGPoint(x: 80, y: 20)
+
+    // when: end the catch
+    PageTransition.endCatch(layer)
+
+    // then: the layer stays where it was moved to
+    expect(layer.position) == CGPoint(x: 80, y: 20)
+  }
+
+  func test_stopFade_caught_changedSince() {
+    // given: a view in a window whose fade is caught, and whose opacity is then set
+    let (view, window) = makeView()
+    defer { window.close() }
+    let layer = view.unsafeLayer
+    PageTransition.fade(layer, from: 0.25, to: 1, duration: 1, curve: .linear)
     _ = PageTransition.catchOpacity(layer)
+    layer.opacity = 0
 
     // when: stop its fade
     PageTransition.stopFade(layer)
 
-    // then: the catch ends
+    // then: the layer keeps the opacity that was set
+    expect(layer.opacity) == 0
+  }
+
+  func test_stopFade_caught() {
+    // given: a view in a window whose fade in is caught
+    let (view, window) = makeView()
+    defer { window.close() }
+    let layer = view.unsafeLayer
+    PageTransition.fade(layer, from: 0.25, to: 1, duration: 1, curve: .linear)
+    _ = PageTransition.catchOpacity(layer)
+    PageTransition.show(layer, opacity: 0.5)
+
+    // when: stop its fade
+    PageTransition.stopFade(layer)
+
+    // then: the layer shows the opacity that the fade ends with, and the catch ends
+    expect(layer.opacity) == 1
     expect(layer.animationKeys()) == nil
     PageTransition.release(layer)
     expect(layer.animationKeys()) == nil
@@ -693,7 +731,7 @@ class PageTransitionTests: XCTestCase {
   ///   - position: The position to move to.
   ///   - velocity: How fast the layer moves, in points per second.
   private func move(_ layer: CALayer, to position: CGPoint, velocity: CGPoint) {
-    layer.position = position
+    PageTransition.show(layer, at: position)
     PageTransition.letGo(layer, velocity: velocity, opacityVelocity: 0)
   }
 
@@ -704,7 +742,7 @@ class PageTransitionTests: XCTestCase {
   ///   - opacity: The opacity to show.
   ///   - velocity: How fast the opacity changes, per second.
   private func changeOpacity(of layer: CALayer, to opacity: Float, velocity: Float) {
-    layer.opacity = opacity
+    PageTransition.show(layer, opacity: opacity)
     PageTransition.letGo(layer, velocity: .zero, opacityVelocity: velocity)
   }
 

@@ -129,10 +129,10 @@ struct SwipeTrack {
   ///   - caughtProgress: The progress where the swipe caught the layer.
   func apply(_ progress: CGFloat, caughtAt caughtProgress: CGFloat) {
     if let x {
-      layer.position = CGPoint(x: x.value(at: progress, caughtAt: caughtProgress).value, y: y)
+      PageTransition.show(layer, at: CGPoint(x: x.value(at: progress, caughtAt: caughtProgress).value, y: y))
     }
     if let opacity {
-      layer.opacity = Float(opacity.value(at: progress, caughtAt: caughtProgress).value)
+      PageTransition.show(layer, opacity: Float(opacity.value(at: progress, caughtAt: caughtProgress).value))
     }
   }
 

@@ -182,10 +182,20 @@ enum PageTransition {
 
   /// Stops the fade of a layer, also a caught one, so it shows the opacity that the fade ends with.
   ///
+  /// A caught layer whose opacity was set since the swipe last showed it keeps that opacity.
+  ///
   /// - Parameter layer: The layer.
   static func stopFade(_ layer: CALayer) {
     layer.removeAnimation(forKey: Constants.opacityKeyPath)
-    existingState(of: layer)?.opacityCatch = nil
+    guard let state = existingState(of: layer), let caught = state.opacityCatch else {
+      return
+    }
+    state.opacityCatch = nil
+    if layer.opacity == caught.opacity {
+      layer.disableActions {
+        layer.opacity = caught.endOpacity
+      }
+    }
   }
 
   /// Fades a caught layer from where the swipe let it go to an opacity, with the spring of a slide.
@@ -219,8 +229,8 @@ enum PageTransition {
 
   /// Catches a layer where it shows on screen, for a swipe: stops its slides, and shows it there without animations.
   ///
-  /// The swipe then moves the layer by its position, and lets go of it with `letGo(_:velocity:opacityVelocity:)`. The
-  /// slides that the catch stops don't end until the layer slides again.
+  /// The swipe then moves the layer with `show(_:at:)`, and lets go of it with `letGo(_:velocity:opacityVelocity:)`.
+  /// The slides that the catch stops don't end until the layer slides again.
   ///
   /// - Parameter layer: The layer.
   /// - Returns: The position that the layer shows.
@@ -270,6 +280,26 @@ enum PageTransition {
     return opacity
   }
 
+  /// Shows a layer at a position, which a caught layer's next slide starts from. The caller turns off the actions.
+  ///
+  /// - Parameters:
+  ///   - layer: The layer.
+  ///   - position: The position.
+  static func show(_ layer: CALayer, at position: CGPoint) {
+    existingState(of: layer)?.positionCatch?.position = position
+    layer.position = position
+  }
+
+  /// Shows a layer at an opacity, which a caught layer's next fade starts from. The caller turns off the actions.
+  ///
+  /// - Parameters:
+  ///   - layer: The layer.
+  ///   - opacity: The opacity.
+  static func show(_ layer: CALayer, opacity: Float) {
+    existingState(of: layer)?.opacityCatch?.opacity = opacity
+    layer.opacity = opacity
+  }
+
   /// Lets go of a caught layer: puts it back where its transition has it, so its next slide or fade starts from where it
   /// shows now, as fast as the swipe moved it.
   ///
@@ -283,12 +313,10 @@ enum PageTransition {
     }
     layer.disableActions {
       if let caught = state.positionCatch {
-        state.positionCatch?.position = layer.position
         state.positionCatch?.velocity = velocity
         layer.position = caught.home
       }
       if let caught = state.opacityCatch {
-        state.opacityCatch?.opacity = layer.opacity
         state.opacityCatch?.velocity = opacityVelocity
         layer.opacity = caught.endOpacity
       }
@@ -318,7 +346,10 @@ enum PageTransition {
     _ = releaseOpacity(layer, to: layer.opacity)
   }
 
-  /// Ends the catch of a layer's position without a slide, and ends the slides that the catch stopped.
+  /// Ends the catch of a layer's position without a slide, so the layer is where its transition has it, and ends the
+  /// slides that the catch stopped.
+  ///
+  /// A layer that was moved since the swipe last showed it stays where it was moved to.
   ///
   /// - Parameter layer: The layer.
   static func endCatch(_ layer: CALayer) {
@@ -326,6 +357,11 @@ enum PageTransition {
       return
     }
     state.positionCatch = nil
+    if layer.position == caught.position {
+      layer.disableActions {
+        layer.position = caught.home
+      }
+    }
     for end in caught.ends {
       end()
     }

@@ -427,7 +427,8 @@ class ViewSlidesTests: XCTestCase {
     // when: end all
     slides.endAll()
 
-    // then: the catch ended, and the slide ended once
+    // then: the catch ended where the slide goes, and the slide ended once
+    expect(view.frame) == CGRect(x: 30, y: 0, width: 100, height: 100)
     expect(view.unsafeLayer.animationKeys()) == nil
     expect(endCount) == 1
     slides.release()
@@ -449,7 +450,8 @@ class ViewSlidesTests: XCTestCase {
     // when: move it along without animation
     slides.moveAlong(to: CGRect(x: 60, y: 0, width: 100, height: 100), animated: false)
 
-    // then: the catch ended, and the slide that the catch stopped ends
+    // then: the catch ended where the view moved to, and the slide that the catch stopped ends
+    expect(view.frame) == CGRect(x: 60, y: 0, width: 100, height: 100)
     expect(view.unsafeLayer.animationKeys()) == nil
     expect(endCount) == 1
     expect(slides.isSliding) == false
