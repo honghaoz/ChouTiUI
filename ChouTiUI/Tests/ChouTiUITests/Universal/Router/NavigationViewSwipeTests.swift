@@ -611,33 +611,38 @@ class NavigationViewSwipeTests: XCTestCase {
     // when: begin a swipe
     expect(navigationView.beginSwipe()) == true
 
-    // then: the pages are held where they show, and the page under it appears
+    // then: the pages show where they are, without animations, and the page under it appears
+    let parts = try barParts(of: bar)
     expect(navigationView.swipe?.progress) == 0
-    expect(pageHost.unsafeLayer.animationKeys()) == ["page-transition-hold-position"]
-    expect(try hostView(of: root).unsafeLayer.animationKeys()) == ["page-transition-hold-position"]
+    expect(pageHost.frame.minX) == 0
+    expect(pageHost.unsafeLayer.animationKeys()) == nil
+    expect(try hostView(of: root).unsafeLayer.animationKeys()) == nil
+    expect(parts.allSatisfy { $0.unsafeLayer.animationKeys() == nil }) == true
     expect(pageRecorder.events) == [.viewWillDisappear]
     expect(rootRecorder.events) == [.viewWillAppear]
 
     // when: drag it past the middle
     navigationView.dragSwipe(by: 200, velocity: 0)
 
-    // then: the pages and the bar follow the finger
-    expect(try holdOffset(of: pageHost)) == CGPoint(x: -100, y: 0)
-    expect(try holdOffset(of: hostView(of: root)).x).to(beApproximatelyEqual(to: -100 / 3, within: 1e-9))
-    let barLayers = allLayers(of: bar)
-    expect(barLayers.contains { $0.animation(forKey: "page-transition-hold-position") != nil }) == true
+    // then: the pages and the bar follow the finger, without animations
+    expect(pageHost.frame.minX) == 200
+    expect(try hostView(of: root).frame.minX).to(beApproximatelyEqual(to: -100 / 3, within: 1e-9))
+    expect(pageHost.unsafeLayer.animationKeys()) == nil
+    expect(try hostView(of: root).unsafeLayer.animationKeys()) == nil
+    expect(parts.allSatisfy { $0.unsafeLayer.animationKeys() == nil }) == true
 
     // when: let go
     navigationView.endSwipe(by: 200, velocity: 0)
 
-    // then: the pop finishes
+    // then: the parts slide on from where they are to where the pop ends, and the pop finishes
     expect(navigationView.swipe) == nil
-    expect(pageHost.unsafeLayer.animation(forKey: "page-transition-hold-position")) == nil
+    expect(pageHost.frame.minX) == 300
+    expect(try slideOffsets(of: pageHost)) == [CGPoint(x: -100, y: 0)]
+    expect(parts.allSatisfy { $0.unsafeLayer.animationKeys()?.isEmpty == false }) == true
     expect(completions).toEventually(beEqual(to: ["pop"]))
     expect(page.superview) == nil
     expect(pageRecorder.events) == [.viewWillDisappear, .viewDidDisappear]
     expect(rootRecorder.events) == [.viewWillAppear, .viewDidAppear]
-    expect(barLayers.contains { $0.animation(forKey: "page-transition-hold-position") != nil }) == false
   }
 
   func test_swipe_cancel() throws {
@@ -741,8 +746,9 @@ class NavigationViewSwipeTests: XCTestCase {
     // when: begin a swipe before the page moves
     expect(navigationView.beginSwipe()) == true
 
-    // then: the page is held where the push starts it, all the way out
-    expect(try holdOffset(of: pageHost)) == CGPoint(x: 0, y: 0)
+    // then: the page shows where the push starts it, all the way out
+    expect(pageHost.frame.minX) == 300
+    expect(pageHost.unsafeLayer.animationKeys()) == nil
     expect(navigationView.swipe?.progress) == 1
 
     // when: drag it in, and let go before the middle
@@ -876,7 +882,7 @@ class NavigationViewSwipeTests: XCTestCase {
     navigationView.followSwipe(.changed, translation: 60, velocity: 100, time: 10)
 
     // then: the page follows the finger
-    expect(try holdOffset(of: pageHost)) == CGPoint(x: -240, y: 0)
+    expect(pageHost.frame.minX) == 60
 
     // when: the finger lifts right away, flicking to the right
     navigationView.followSwipe(.ended, translation: 60, velocity: 600, time: 10.05)
@@ -956,7 +962,7 @@ class NavigationViewSwipeTests: XCTestCase {
     // then: the swipe doesn't start, and the page that the root page pushed stays where it is
     expect(didBegin) == false
     expect(navigationView.swipe) == nil
-    expect(try hostView(of: redirectPage).unsafeLayer.animation(forKey: "page-transition-hold-position")) == nil
+    expect(try hostView(of: redirectPage).frame.minX) == 0
   }
 
   func test_swipe_resized() throws {
@@ -981,7 +987,6 @@ class NavigationViewSwipeTests: XCTestCase {
 
     // then: the swipe finishes the pop from where the parts were on the old size, and they move with the new layout
     expect(navigationView.swipe) == nil
-    expect(try hostView(of: page).unsafeLayer.animation(forKey: "page-transition-hold-position")) == nil
     expect(try slideOffsets(of: hostView(of: page)).last) == CGPoint(x: 50 - width, y: 0)
     expect(try slideOffsets(of: hostView(of: root)).last?.y) == 0
     expect(completions).toEventually(beEqual(to: ["pop"]))
@@ -991,6 +996,60 @@ class NavigationViewSwipeTests: XCTestCase {
 
     // then: nothing changes
     expect(navigationView.swipe) == nil
+  }
+
+  func test_swipe_layout() throws {
+    // given: a navigation view with a swipe that drags a pushed page
+    let root = PlainPage()
+    let (navigationView, window) = makeNavigationView(rootPage: root)
+    defer { window.close() }
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    let page = PlainPage()
+    navigationView.push(page, animated: false, completion: nil)
+    expect(navigationView.beginSwipe()) == true
+    navigationView.dragSwipe(by: 120, velocity: 0)
+
+    // when: the navigation view lays out again at the same size
+    navigationView.setNeedsLayout()
+    navigationView.layoutIfNeeded()
+
+    // then: the swipe goes on, and the pages stay where the finger has them
+    expect(navigationView.swipe) != nil
+    expect(try hostView(of: page).frame.minX) == 120
+    expect(try hostView(of: root).frame.minX) == -60
+  }
+
+  func test_beginSwipe_titleSetAsPageAppears() throws {
+    // given: a navigation view with a pushed page, whose root page sets its title as it starts to appear
+    let root = PlainPage()
+    let bar = NavigationBar()
+    let (navigationView, window) = makeNavigationView(rootPage: root, bar: bar)
+    defer { window.close() }
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    navigationView.push(PlainPage(), animated: false, completion: nil)
+    let observation = root.viewAppearance.observe { appearance in
+      if appearance == .viewWillAppear {
+        root.navigationTitle = "A long title for the root page"
+      }
+    }
+    defer { observation.cancel() }
+
+    // when: swipe the page all the way out
+    expect(navigationView.beginSwipe()) == true
+    navigationView.dragSwipe(by: 300, velocity: 0)
+    let rootTitle = try title(of: root, in: bar)
+    let draggedFrame = rootTitle.frame
+
+    // then: the root page's title is where the bar lays it out with the new title
+    navigationView.endSwipe(by: 300, velocity: 0)
+    bar.layoutIfNeeded()
+    expect(draggedFrame) == rootTitle.frame
   }
 
   func test_followSwipe_began_refused() {
@@ -1098,12 +1157,26 @@ class NavigationViewSwipeTests: XCTestCase {
     try page.superview.unwrap().superview.unwrap()
   }
 
-  /// The offset that holds a view's position.
+  /// The title of a page's items in a bar.
   ///
-  /// - Parameter view: The view.
-  /// - Returns: The offset.
-  private func holdOffset(of view: View) throws -> CGPoint {
-    try ((view.unsafeLayer.animation(forKey: "page-transition-hold-position") as? CABasicAnimation)?.toValue as? CGPoint).unwrap()
+  /// - Parameters:
+  ///   - page: The page.
+  ///   - bar: The bar.
+  /// - Returns: The title.
+  private func title(of page: View, in bar: NavigationBar) throws -> View {
+    let itemsView = try bar.subviews.lazy.compactMap { $0 as? NavigationBarItemsView }.first { $0.pageView === page }.unwrap()
+    // the items add the leading buttons, the trailing buttons, and then the title
+    return itemsView.subviews[2]
+  }
+
+  /// The titles and the buttons of a bar's items, which move on their own in a transition.
+  ///
+  /// - Parameter bar: The bar.
+  /// - Returns: The parts.
+  private func barParts(of bar: NavigationBar) throws -> [View] {
+    let itemsViews = bar.subviews.compactMap { $0 as? NavigationBarItemsView }
+    expect(itemsViews.count) == 2
+    return itemsViews.flatMap(\.subviews)
   }
 
   /// The offsets that a view's slides start from, in the order that they began.
@@ -1112,14 +1185,6 @@ class NavigationViewSwipeTests: XCTestCase {
   /// - Returns: The offsets.
   private func slideOffsets(of view: View) throws -> [CGPoint] {
     try view.unsafeLayer.animationKeys().unwrap().compactMap { view.unsafeLayer.animation(forKey: $0) as? CASpringAnimation }.map { try ($0.fromValue as? CGPoint).unwrap() }
-  }
-
-  /// The layers of a view and its subviews.
-  ///
-  /// - Parameter view: The view.
-  /// - Returns: The layers.
-  private func allLayers(of view: View) -> [CALayer] {
-    [view.unsafeLayer] + view.subviews.flatMap { allLayers(of: $0) }
   }
 }
 

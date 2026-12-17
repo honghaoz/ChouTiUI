@@ -90,9 +90,17 @@ final class NavigationSwipe {
     let x = min(max(pageLine.caught + translation, min(pageLine.caught, pageLine.start)), pageLine.end)
     progress = (x - pageLine.start) / distance
     self.velocity = velocity / distance
+    apply()
+  }
+
+  /// Shows the parts where they are at the progress, without animations, such as after a layout moved them.
+  func apply() {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
     for track in tracks {
-      track.drag(to: progress, caughtAt: caughtProgress, velocity: self.velocity)
+      track.apply(progress, caughtAt: caughtProgress)
     }
+    CATransaction.commit()
   }
 
   /// Whether the pop finishes when the finger lets go: when it's flicked to the right, or when it isn't flicked to the
@@ -108,7 +116,16 @@ final class NavigationSwipe {
     }
   }
 
-  /// Lets go of the parts that are still held, so they go on to where they rest, as fast as they were dragged.
+  /// Lets go of the parts, so their next slides and fades start from where they show, as fast as they move.
+  ///
+  /// The parts are back where the pop has them, so a push that turns the page around slides them from where they show.
+  func letGo() {
+    for track in tracks {
+      track.letGo(at: progress, caughtAt: caughtProgress, velocity: velocity)
+    }
+  }
+
+  /// Slides the parts that didn't slide since the swipe let go of them on to where they rest, as fast as they moved.
   func release() {
     for track in tracks {
       track.release()

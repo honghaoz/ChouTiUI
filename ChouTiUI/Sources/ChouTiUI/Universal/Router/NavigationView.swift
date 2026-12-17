@@ -417,6 +417,9 @@ public final class NavigationView: BaseView, NavigationViewType {
       return false
     }
 
+    // the bar lays out the content that the pages set as they started to appear, so its items are caught where they belong
+    barView?.layoutIfNeeded()
+
     swipe = NavigationSwipe(
       size: bounds.size,
       slot: slot,
@@ -435,11 +438,13 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// - Returns: How the page moves with the swipe.
   private func catchForSwipe(_ slot: PageSlot, from startFrame: CGRect) -> SwipeTrack {
     let layer = slot.hostView.unsafeLayer
-    let position = slot.slides.hold()
+    let start = layer.position(from: startFrame).x
+    let end = layer.position.x
+    let position = slot.slides.catchForSwipe()
     return SwipeTrack(
       layer: layer,
       y: position.y,
-      x: SwipeTrack.Line(start: layer.position(from: startFrame).x, caught: position.x, end: layer.position.x),
+      x: SwipeTrack.Line(start: start, caught: position.x, end: end),
       opacity: nil,
       release: { slot.slides.release() }
     )
@@ -498,6 +503,7 @@ public final class NavigationView: BaseView, NavigationViewType {
   ///   - isFinishing: Whether the pop finishes, or the page comes back.
   private func letGo(of swipe: NavigationSwipe, isFinishing: Bool) {
     self.swipe = nil
+    swipe.letGo()
     if !isFinishing, let page = swipe.slot.page as? NavigationPageType {
       // the page turns around, as when it's pushed again while it slides out, which lets go of what the push moves
       push(page, animated: true, completion: nil)
@@ -712,6 +718,10 @@ public final class NavigationView: BaseView, NavigationViewType {
     for slot in slots where slot.hostView.superview === self {
       slot.hostView.frame = frame(of: slot)
     }
+    #if os(iOS)
+    // the swipe moves the pages that it caught
+    swipe?.apply()
+    #endif
     barView?.frame = barFrame
     ChouTi.assert(barView?.isHidden != true, "the navigation bar can't be hidden")
   }

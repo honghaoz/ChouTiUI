@@ -30,10 +30,11 @@
 
 import QuartzCore
 
-/// A layer that a swipe holds and drags along with the progress of a transition.
+/// A layer that a swipe caught and moves along with the progress of a transition.
 ///
 /// Each of its values moves along a line from its value where the transition starts to its value where it ends, which
-/// bends where the swipe caught it, so the layer goes on from where it was without a jump.
+/// bends where the swipe caught it, so the layer goes on from where it was without a jump. The swipe sets the values
+/// directly, without animations.
 @MainActor
 struct SwipeTrack {
 
@@ -74,7 +75,7 @@ struct SwipeTrack {
   /// The layer.
   let layer: CALayer
 
-  /// The vertical position that the layer is held at.
+  /// The vertical position that the layer shows at.
   private let y: CGFloat
 
   /// How the layer's horizontal position moves, or `nil` if it doesn't move.
@@ -83,17 +84,17 @@ struct SwipeTrack {
   /// How the layer's opacity changes, or `nil` if it doesn't change.
   private let opacity: Line?
 
-  /// Lets go of the layer.
+  /// Slides the layer on to where it rests, once the swipe let go of it.
   private let releaseBlock: () -> Void
 
-  /// Initialize a track of a layer that the caller caught.
+  /// Initialize a track of a layer that the caller caught with `PageTransition`.
   ///
   /// - Parameters:
   ///   - layer: The layer.
-  ///   - y: The vertical position that the layer is held at.
+  ///   - y: The vertical position that the layer shows at.
   ///   - x: How the layer's horizontal position moves, or `nil` if it doesn't move.
   ///   - opacity: How the layer's opacity changes, or `nil` if it doesn't change.
-  ///   - release: The block that lets go of the layer.
+  ///   - release: The block that slides the layer on to where it rests.
   init(layer: CALayer, y: CGFloat, x: Line?, opacity: Line?, release: @escaping () -> Void) {
     self.layer = layer
     self.y = y
@@ -121,24 +122,33 @@ struct SwipeTrack {
     )
   }
 
-  /// Moves the layer to where it is at a progress.
+  /// Shows the layer where it is at a progress.
+  ///
+  /// - Parameters:
+  ///   - progress: The progress, which isn't below 0 or the caught progress.
+  ///   - caughtProgress: The progress where the swipe caught the layer.
+  func apply(_ progress: CGFloat, caughtAt caughtProgress: CGFloat) {
+    if let x {
+      layer.position = CGPoint(x: x.value(at: progress, caughtAt: caughtProgress).value, y: y)
+    }
+    if let opacity {
+      layer.opacity = Float(opacity.value(at: progress, caughtAt: caughtProgress).value)
+    }
+  }
+
+  /// Lets go of the layer, so its next slide or fade starts from where it shows, as fast as it moves.
   ///
   /// - Parameters:
   ///   - progress: The progress, which isn't below 0 or the caught progress.
   ///   - caughtProgress: The progress where the swipe caught the layer.
   ///   - velocity: How fast the progress changes, per second.
-  func drag(to progress: CGFloat, caughtAt caughtProgress: CGFloat, velocity: CGFloat) {
-    if let x {
-      let (value, rate) = x.value(at: progress, caughtAt: caughtProgress)
-      PageTransition.holdPosition(layer, at: CGPoint(x: value, y: y), velocity: CGPoint(x: rate * velocity, y: 0))
-    }
-    if let opacity {
-      let (value, rate) = opacity.value(at: progress, caughtAt: caughtProgress)
-      PageTransition.holdOpacity(layer, at: Float(value), velocity: Float(rate * velocity))
-    }
+  func letGo(at progress: CGFloat, caughtAt caughtProgress: CGFloat, velocity: CGFloat) {
+    let xRate = x?.value(at: progress, caughtAt: caughtProgress).rate ?? 0
+    let opacityRate = opacity?.value(at: progress, caughtAt: caughtProgress).rate ?? 0
+    PageTransition.letGo(layer, velocity: CGPoint(x: xRate * velocity, y: 0), opacityVelocity: Float(opacityRate * velocity))
   }
 
-  /// Lets go of the layer, so it goes on to where it rests, as fast as it was dragged.
+  /// Slides the layer on to where it rests, once the swipe let go of it. A layer that slid since stays as it is.
   func release() {
     releaseBlock()
   }

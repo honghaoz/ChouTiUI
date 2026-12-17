@@ -380,9 +380,9 @@ class ViewSlidesTests: XCTestCase {
     expect(slides.isSliding) == false
   }
 
-  // MARK: - Hold
+  // MARK: - Catch
 
-  func test_hold_release() throws {
+  func test_catch_release() throws {
     // given: a view in a window that slides
     let (view, window) = makeView()
     defer { window.close() }
@@ -390,16 +390,19 @@ class ViewSlidesTests: XCTestCase {
     var isEnded = false
     let slide = slides.begin(end: { isEnded = true })
     _ = slides.move(slide, to: CGRect(x: 30, y: 0, width: 100, height: 100), animated: true)
+    let home = view.unsafeLayer.position
 
-    // when: hold it
-    let position = slides.hold()
+    // when: catch it
+    let position = slides.catchForSwipe()
 
-    // then: it's held where the slide begins, and the slide hasn't ended
-    expect(position) == CGPoint(x: view.unsafeLayer.position.x - 30, y: view.unsafeLayer.position.y)
-    expect(view.unsafeLayer.animationKeys()) == ["page-transition-hold-position"]
+    // then: it shows where the slide begins, without animations, and the slide hasn't ended
+    expect(position) == CGPoint(x: home.x - 30, y: home.y)
+    expect(view.unsafeLayer.position) == position
+    expect(view.unsafeLayer.animationKeys()) == nil
     expect(slides.isSliding) == true
 
-    // when: let it go
+    // when: let go of it, and release it
+    PageTransition.letGo(view.unsafeLayer, velocity: .zero, opacityVelocity: 0)
     slides.release()
 
     // then: it slides on with a slide of its own, and the slide ends with it
@@ -411,20 +414,20 @@ class ViewSlidesTests: XCTestCase {
     expect(slides.isSliding) == false
   }
 
-  func test_hold_endAll() {
-    // given: a view in a window that slides, and is held
+  func test_catch_endAll() {
+    // given: a view in a window that slides, and is caught
     let (view, window) = makeView()
     defer { window.close() }
     let slides = ViewSlides(view: view)
     var endCount = 0
     let slide = slides.begin(end: { endCount += 1 })
     _ = slides.move(slide, to: CGRect(x: 30, y: 0, width: 100, height: 100), animated: true)
-    _ = slides.hold()
+    _ = slides.catchForSwipe()
 
     // when: end all
     slides.endAll()
 
-    // then: nothing holds it, and the slide ended once
+    // then: the catch ended, and the slide ended once
     expect(view.unsafeLayer.animationKeys()) == nil
     expect(endCount) == 1
     slides.release()
@@ -433,20 +436,20 @@ class ViewSlidesTests: XCTestCase {
     expect(endCount) == 1
   }
 
-  func test_hold_moveAlongWithoutAnimation() {
-    // given: a view in a window that slides, and is held
+  func test_catch_moveAlongWithoutAnimation() {
+    // given: a view in a window that slides, and is caught
     let (view, window) = makeView()
     defer { window.close() }
     let slides = ViewSlides(view: view)
     var endCount = 0
     let slide = slides.begin(end: { endCount += 1 })
     _ = slides.move(slide, to: CGRect(x: 30, y: 0, width: 100, height: 100), animated: true)
-    _ = slides.hold()
+    _ = slides.catchForSwipe()
 
     // when: move it along without animation
     slides.moveAlong(to: CGRect(x: 60, y: 0, width: 100, height: 100), animated: false)
 
-    // then: nothing holds it, and the slide that the hold stopped ends
+    // then: the catch ended, and the slide that the catch stopped ends
     expect(view.unsafeLayer.animationKeys()) == nil
     expect(endCount) == 1
     expect(slides.isSliding) == false
