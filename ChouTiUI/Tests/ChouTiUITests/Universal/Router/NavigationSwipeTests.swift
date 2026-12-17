@@ -77,6 +77,9 @@ class NavigationSwipeTests: XCTestCase {
     expect(view.unsafeLayer.animationKeys()) == nil
     expect(other.unsafeLayer.animationKeys()) == nil
 
+    // then: the transaction that the parts changed in keeps its actions for the other changes
+    expect(CATransaction.disableActions()) == false
+
     // when: drag it past where the page is shown, and past where it's gone
     swipe.drag(by: -10, velocity: 0)
     let shownProgress = swipe.progress
