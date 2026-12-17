@@ -612,88 +612,67 @@ class NavigationViewBarTests: XCTestCase {
 
   func test_back_popsThroughRouter() throws {
     // given: a router on a navigation view with a bar, and two pushed pages
-    let clock = DebounceClock()
-    defer { clock.reset() }
     let fixture = BarRouterFixture()
     defer { fixture.close() }
     let page = BarPage(title: "Settings")
     let topPage = BarPage(title: "Sounds")
-    clock.advancePastDebounce()
     fixture.router.push(page, animated: false)
-    clock.advancePastDebounce()
     fixture.router.push(topPage, animated: false)
     expect(topPage.viewAppearance.value) == .viewDidAppear
 
     // when: the back button is tapped twice at once
-    clock.advancePastDebounce()
     fixture.bar.onBack?()
     fixture.bar.onBack?()
 
-    // then: only the top page is popped
-    expect(topPage.viewAppearance.value) == .viewWillDisappear
+    // then: both pages are popped
     expect(topPage.superview).toEventually(beNil())
-    expect(page.viewAppearance.value) == .viewDidAppear
-    expect(fixture.root.isDescendant(of: fixture.navigationView)) == false
+    expect(page.superview).toEventually(beNil())
+    expect(fixture.root.viewAppearance.value) == .viewDidAppear
   }
 
   func test_back_rightAfterPush() throws {
     // given: a router on a navigation view with a bar
-    let clock = DebounceClock()
-    defer { clock.reset() }
     let fixture = BarRouterFixture()
     defer { fixture.close() }
 
     // when: push a page, then tap the back button right away
     let page = BarPage(title: "Settings")
-    clock.advancePastDebounce()
     fixture.router.push(page, animated: false)
     fixture.bar.onBack?()
 
-    // then: the tap is ignored, like a pop that comes too fast
-    expect(page.viewAppearance.value) == .viewDidAppear
-    expect(fixture.root.isDescendant(of: fixture.navigationView)) == false
+    // then: the page is popped
+    expect(page.superview).toEventually(beNil())
+    expect(fixture.root.viewAppearance.value) == .viewDidAppear
   }
 
   func test_back_isRunningPop() throws {
     // given: a router on a navigation view with a bar, and a pushed page
-    let clock = DebounceClock()
-    defer { clock.reset() }
     let fixture = BarRouterFixture()
     defer { fixture.close() }
     let page = BarPage(title: "Settings")
-    clock.advancePastDebounce()
     fixture.router.push(page, animated: false)
 
     // when: the back button is tapped
-    clock.advancePastDebounce()
     fixture.bar.onBack?()
 
     // then: a presentation is ignored until the pop finishes
-    clock.advancePastDebounce()
     expect(fixture.router.present(TestView(), animated: false)) == false
     expect(fixture.root.viewAppearance.value).toEventually(beEqual(to: .viewDidAppear))
-    clock.advancePastDebounce()
     expect(fixture.router.present(TestView(), animated: false)) == true
   }
 
   func test_back_duringPresentation() throws {
     // given: a router that presents a view over a navigation view with a bar and a pushed page
-    let clock = DebounceClock()
-    defer { clock.reset() }
     let fixture = BarRouterFixture()
     defer { fixture.close() }
     let page = BarPage(title: "Settings")
-    clock.advancePastDebounce()
     fixture.router.push(page, animated: false)
-    clock.advancePastDebounce()
     fixture.router.present(TestView(), animated: false)
 
     // when: the back button is tapped
-    clock.advancePastDebounce()
     fixture.bar.onBack?()
 
     // then: the tap is ignored, and the page appears again after the dismissal
-    clock.advancePastDebounce()
     fixture.router.dismiss(animated: false)
     expect(page.viewAppearance.value).toEventually(beEqual(to: .viewDidAppear))
     expect(fixture.root.viewAppearance.value) == .viewDidDisappear
@@ -702,8 +681,6 @@ class NavigationViewBarTests: XCTestCase {
   #if canImport(AppKit)
   func test_back_leftArrowKey() throws {
     // given: a router on a navigation view with a bar
-    let clock = DebounceClock()
-    defer { clock.reset() }
     let fixture = BarRouterFixture()
     defer { fixture.close() }
     let window = try fixture.navigationView.window.unwrap()
@@ -714,9 +691,7 @@ class NavigationViewBarTests: XCTestCase {
 
     // when: push a page, and press the key
     let page = BarPage(title: "Settings")
-    clock.advancePastDebounce()
     fixture.router.push(page, animated: false)
-    clock.advancePastDebounce()
     let isHandled = window.performKeyEquivalent(with: .arrowKey(in: window))
 
     // then: the page is popped through the router
@@ -728,8 +703,6 @@ class NavigationViewBarTests: XCTestCase {
   func test_back_leftArrowKey_keyboardFocus() throws {
     // given: a router with a pushed page that has a text field, a row that scrolls left and right, and a list that
     // scrolls up and down
-    let clock = DebounceClock()
-    defer { clock.reset() }
     let fixture = BarRouterFixture()
     defer { fixture.close() }
     let window = try fixture.navigationView.window.unwrap()
@@ -750,11 +723,9 @@ class NavigationViewBarTests: XCTestCase {
     }
     list.frame = CGRect(x: 0, y: 100, width: 320, height: 300)
     page.addSubview(list)
-    clock.advancePastDebounce()
     fixture.router.push(page, animated: false)
     row.refresh(animated: false)
     list.refresh(animated: false)
-    clock.advancePastDebounce()
 
     // when: press the left arrow key while the text field has the focus
     window.makeFirstResponder(field)
@@ -809,8 +780,6 @@ class NavigationViewBarTests: XCTestCase {
   func test_keys_otherArrowKeys() throws {
     // given: a router with a pushed page that has a button that the right, up and down arrow keys tap, and a view that
     // has the focus and takes no keys
-    let clock = DebounceClock()
-    defer { clock.reset() }
     let fixture = BarRouterFixture()
     defer { fixture.close() }
     let window = try fixture.navigationView.window.unwrap()
@@ -821,9 +790,7 @@ class NavigationViewBarTests: XCTestCase {
     ]
     let focusView = FocusView(frame: CGRect(x: 0, y: 100, width: 100, height: 100))
     page.addSubview(focusView)
-    clock.advancePastDebounce()
     fixture.router.push(page, animated: false)
-    clock.advancePastDebounce()
     window.makeFirstResponder(focusView)
 
     // when: press each key, which the focused view passes on as its action
@@ -842,8 +809,6 @@ class NavigationViewBarTests: XCTestCase {
 
   func test_keys_presentedOver() throws {
     // given: a router with a pushed page that has a button that Command-R taps, and a view that has the focus
-    let clock = DebounceClock()
-    defer { clock.reset() }
     let fixture = BarRouterFixture()
     defer { fixture.close() }
     let window = try fixture.navigationView.window.unwrap()
@@ -854,9 +819,7 @@ class NavigationViewBarTests: XCTestCase {
     ]
     let focusView = FocusView(frame: CGRect(x: 0, y: 100, width: 100, height: 100))
     page.addSubview(focusView)
-    clock.advancePastDebounce()
     fixture.router.push(page, animated: false)
-    clock.advancePastDebounce()
     window.makeFirstResponder(focusView)
 
     // when: a page slides up over the navigation view
@@ -875,8 +838,6 @@ class NavigationViewBarTests: XCTestCase {
   func test_back_leftArrowKey_sentByTheWindow() throws {
     // given: a router with a pushed page that has a row that scrolls left and right, with the focus, scrolled to the
     // middle
-    let clock = DebounceClock()
-    defer { clock.reset() }
     let fixture = BarRouterFixture()
     defer { fixture.close() }
     let window = try fixture.navigationView.window.unwrap()
@@ -886,10 +847,8 @@ class NavigationViewBarTests: XCTestCase {
     }
     row.frame = CGRect(x: 0, y: 100, width: 320, height: 40)
     page.addSubview(row)
-    clock.advancePastDebounce()
     fixture.router.push(page, animated: false)
     row.refresh(animated: false)
-    clock.advancePastDebounce()
     row.contentOffset = CGPoint(x: 200, y: 0)
     window.makeFirstResponder(row.documentView)
 

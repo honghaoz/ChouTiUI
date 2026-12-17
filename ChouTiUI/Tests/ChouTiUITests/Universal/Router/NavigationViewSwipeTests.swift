@@ -1013,6 +1013,25 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(navigationView.swipeRecognizer.isEnabled) == true
   }
 
+  func test_followSwipe_began_rightAfterRouterPush() throws {
+    // given: a router on a navigation view that just pushed a page, which still slides in
+    let container = BaseView(frame: CGRect(x: 0, y: 0, width: 300, height: 480))
+    let window = RouterTestWindow(view: container)
+    defer { window.close() }
+    let router = Router(hostingView: container, viewFactory: DefaultRouterViewFactory(), appearanceSource: MockAppearanceSource(.viewDidAppear))
+    router.start(navigationView: PlainPage())
+    container.layoutIfNeeded()
+    let navigationView = try (router.navigationView as? NavigationView).unwrap()
+    let page = PlainPage()
+    router.push(page, animated: true)
+
+    // when: the recognizer begins right away
+    navigationView.followSwipe(.began, translation: 0, velocity: 0, time: 10)
+
+    // then: the router goes back, and the swipe catches the page where it shows
+    expect(navigationView.swipe?.slot.page === page) == true
+  }
+
   func test_followSwipe_cancelled() throws {
     for state in [UIGestureRecognizer.State.cancelled, .failed] {
       // given: a navigation view with a swipe that drags a pushed page past the middle

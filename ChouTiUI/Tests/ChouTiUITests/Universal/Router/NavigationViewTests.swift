@@ -657,8 +657,6 @@ class NavigationViewTests: XCTestCase {
 
   func test_router() throws {
     // given: a router in a window that starts with a navigation view
-    let clock = DebounceClock()
-    defer { clock.reset() }
     let hostingView = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
     let window = RouterTestWindow(view: hostingView)
     defer { window.close() }
@@ -670,7 +668,6 @@ class NavigationViewTests: XCTestCase {
 
     // when: push a page
     var isPushed = false
-    clock.advancePastDebounce()
     router.push(page, completion: { isPushed = true })
 
     // then: the page appears
@@ -680,16 +677,13 @@ class NavigationViewTests: XCTestCase {
 
     // when: present a page, and dismiss it
     let presented = TestView()
-    clock.advancePastDebounce()
     expect(router.present(presented)) == true
     expect(presented.viewAppearance.value).toEventually(beEqual(to: .viewDidAppear))
     expect(page.viewAppearance.value) == .viewDidDisappear
-    clock.advancePastDebounce()
     expect(router.dismiss()) == true
 
     // when: pop the page during the dismissal
     var isPopped = false
-    clock.advancePastDebounce()
     expect(router.pop(completion: { isPopped = true })) == true
 
     // then: the navigation view is back in the hosting view, and shows the root page

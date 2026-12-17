@@ -752,8 +752,6 @@ class PresentingViewTests: XCTestCase {
 
   func test_router() throws {
     // given: a router in a window that uses the presenting view
-    let clock = DebounceClock()
-    defer { clock.reset() }
     let hostingView = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
     let window = RouterTestWindow(view: hostingView)
     defer { window.close() }
@@ -765,7 +763,6 @@ class PresentingViewTests: XCTestCase {
     let pageRecorder = AppearanceRecorder(page)
 
     // when: present a page with animation
-    clock.advancePastDebounce()
     router.present(page, animated: true)
 
     // then: the presenting view shows it
@@ -775,7 +772,6 @@ class PresentingViewTests: XCTestCase {
     expect(root.superview) == nil
 
     // when: dismiss it with animation
-    clock.advancePastDebounce()
     router.dismiss(animated: true)
 
     // then: the root view is back in the hosting view
@@ -787,8 +783,6 @@ class PresentingViewTests: XCTestCase {
 
   func test_router_dismissWhilePresenting() {
     // given: a router in a window that is presenting a page
-    let clock = DebounceClock()
-    defer { clock.reset() }
     let hostingView = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
     let window = RouterTestWindow(view: hostingView)
     defer { window.close() }
@@ -798,11 +792,9 @@ class PresentingViewTests: XCTestCase {
     let rootRecorder = AppearanceRecorder(root)
     let page = TestView()
     let pageRecorder = AppearanceRecorder(page)
-    clock.advancePastDebounce()
     router.present(page, animated: true)
 
     // when: dismiss it before it's in place
-    clock.advancePastDebounce()
     expect(router.dismiss(animated: true)) == true
 
     // then: the root view is back in the hosting view, and the page never appeared
@@ -815,24 +807,19 @@ class PresentingViewTests: XCTestCase {
 
   func test_router_presentWhileDismissing() {
     // given: a router in a window that is dismissing a page
-    let clock = DebounceClock()
-    defer { clock.reset() }
     let hostingView = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
     let window = RouterTestWindow(view: hostingView)
     defer { window.close() }
     let router = Router(hostingView: hostingView, viewFactory: Factory(), appearanceSource: MockAppearanceSource(.viewDidAppear))
     let root = TestView()
     router.start(rootView: root)
-    clock.advancePastDebounce()
     router.present(TestView(), animated: false)
     let presentingView = hostingView.routerSubviews.first
-    clock.advancePastDebounce()
     router.dismiss(animated: true)
 
     // when: present another page
     let page = TestView()
     let pageRecorder = AppearanceRecorder(page)
-    clock.advancePastDebounce()
     expect(router.present(page, animated: true)) == true
 
     // then: the same presenting view shows it
@@ -842,7 +829,6 @@ class PresentingViewTests: XCTestCase {
     expect(root.superview) == nil
 
     // when: dismiss it
-    clock.advancePastDebounce()
     router.dismiss(animated: false)
 
     // then: the root view is back in the hosting view
@@ -853,8 +839,6 @@ class PresentingViewTests: XCTestCase {
   func test_router_childRouterDismissesItself_fromViewDidAppear() {
     for animated in [true, false] {
       // given: a router in a window, and a child router that only its parent keeps
-      let clock = DebounceClock()
-      defer { clock.reset() }
       let hostingView = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
       let window = RouterTestWindow(view: hostingView)
       defer { window.close() }
@@ -872,13 +856,11 @@ class PresentingViewTests: XCTestCase {
         // given: the child router dismisses itself once its root view appeared
         observation = childRoot.viewAppearance.observe { [weak childRouter] appearance in
           if appearance == .viewDidAppear {
-            clock.advancePastDebounce()
             childRouter?.dismiss(animated: animated)
           }
         }
 
         // when: present the child router
-        clock.advancePastDebounce()
         router.present(childRouter, animated: true)
       }
 
