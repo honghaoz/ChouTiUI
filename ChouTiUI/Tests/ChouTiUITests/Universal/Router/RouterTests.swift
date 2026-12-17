@@ -222,6 +222,31 @@ class RouterTests: XCTestCase {
     expect(secondRecorder.events) == [.viewWillAppear, .viewDidAppear]
   }
 
+  func test_present_presentedView() {
+    // given: a router on a navigation view that presented a view
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+    let host = RouterTestHost()
+    let router = Router(mockViewsIn: host.hostingView, appearanceSource: host.appearanceSource)
+    let root = PlainPage()
+    router.start(navigationView: root)
+    host.appear(rootPage: root)
+    let page = TestView()
+    router.present(page, animated: false)
+
+    // when: present the same view again, as a quick double tap on a button that presents a kept view does
+    let isAccepted = router.present(page, animated: false)
+
+    // then: it's ignored, and one dismissal brings the navigation view back, so it can push again
+    expect(isAccepted) == false
+    expect(router.dismiss(animated: false)) == true
+    expect(router.push(PlainPage(), animated: false)) == true
+    expect(assertionMessages) == []
+  }
+
   // MARK: - Push and Pop
 
   func test_push_pop() throws {
@@ -281,6 +306,38 @@ class RouterTests: XCTestCase {
 
     // then: the view is presented
     expect(presentedRecorder.events) == [.viewWillAppear, .viewDidAppear]
+  }
+
+  func test_push_pageInStack() throws {
+    // given: a router that pushed a page
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+    let factory = MockRouterViewFactory()
+    let router = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
+    router.start(navigationView: PlainPage())
+    let navigationView = try factory.navigationViews.first.unwrap()
+    let page = PlainPage()
+    router.push(page, animated: false)
+
+    // when: push the same page again, as a quick double tap on a button that pushes a kept page does
+    var isCompleted = false
+    let isAccepted = router.push(page, animated: false, completion: { isCompleted = true })
+
+    // then: it's ignored
+    expect(isAccepted) == false
+    expect(isCompleted) == false
+    expect(navigationView.pages.count) == 2
+    expect(assertionMessages) == []
+
+    // when: pop the page, and push it again
+    router.pop(animated: false)
+
+    // then: it's pushed
+    expect(router.push(page, animated: false)) == true
+    expect(navigationView.pages.count) == 2
   }
 
   func test_pop_atRootPage() {
@@ -2682,6 +2739,8 @@ private final class EarlyReleasePresentingView: BaseView, PresentingViewType {
     rootPage.updateViewAppearance(to: .viewDidAppear)
     pendingCompletion = completion
   }
+
+  var pages: [RouterPageType] { [rootPage] }
 
   func finishDismiss() {
     pendingCompletion?()

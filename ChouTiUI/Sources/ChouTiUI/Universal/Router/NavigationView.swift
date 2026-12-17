@@ -172,6 +172,10 @@ public final class NavigationView: BaseView, NavigationViewType {
 
   // MARK: - NavigationViewType
 
+  public var pages: [NavigationPageType] {
+    stackSlots.compactMap { $0.page as? NavigationPageType }
+  }
+
   /// The block that the bar's back button and a swipe back call.
   ///
   /// A router sets it when it starts with the navigation view. Without a router, set it to pop the navigation view and
@@ -380,10 +384,13 @@ public final class NavigationView: BaseView, NavigationViewType {
     return false
   }
 
-  /// Whether a swipe back can start: there's no swipe yet, and the top page isn't the root page, and doesn't opt out
-  /// with `navigationCanSwipeBack`.
+  /// Whether a swipe back can start: there's no swipe yet, `onBack` is set, and the top page isn't the root page, and
+  /// doesn't opt out with `navigationCanSwipeBack`.
   private var canBeginSwipe: Bool {
-    swipe == nil && stackSlots.count > 1 && (topSlot.page as? NavigationPageType)?.navigationCanSwipeBack != false
+    guard swipe == nil, onBack != nil, stackSlots.count > 1 else {
+      return false
+    }
+    return (topSlot.page as? NavigationPageType)?.navigationCanSwipeBack != false
   }
 
   /// Starts a swipe back, which asks to go back with `onBack`, and catches the pop where it shows, to follow the finger.

@@ -271,6 +271,8 @@ final class MockPresentingView: BaseView, PresentingViewType {
 
   private var topPage: RouterPageType { presentedPages.last ?? rootPage }
 
+  var pages: [RouterPageType] { [rootPage] + presentedPages }
+
   func present(_ page: RouterPageType, animated: Bool, completion: BlockVoid?) {
     let oldTopPage = topPage
     presentedPages.append(page)

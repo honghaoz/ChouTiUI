@@ -1013,6 +1013,22 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(navigationView.swipeRecognizer.isEnabled) == true
   }
 
+  func test_shouldBeginSwipe_withoutOnBack() {
+    // given: a navigation view with a pushed page, without a router or another block to go back
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    navigationView.push(PlainPage(), animated: false, completion: nil)
+
+    // then: a swipe doesn't begin, so the recognizers that wait for it get the drag
+    expect(navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0))) == false
+
+    // when: set a block to go back
+    navigationView.onBack = { true }
+
+    // then: a swipe begins
+    expect(navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0))) == true
+  }
+
   func test_followSwipe_began_rightAfterRouterPush() throws {
     // given: a router on a navigation view that just pushed a page, which still slides in
     let container = BaseView(frame: CGRect(x: 0, y: 0, width: 300, height: 480))

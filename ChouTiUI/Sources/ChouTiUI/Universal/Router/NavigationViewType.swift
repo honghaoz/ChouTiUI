@@ -59,6 +59,9 @@ public protocol NavigationViewType: RouterPageType {
   ///     be called exactly once, on the main thread.
   func pop(animated: Bool, completion: BlockVoid?)
 
+  /// The pages in the stack, from the root page to the top page. A page that is being popped isn't in it.
+  var pages: [NavigationPageType] { get }
+
   /// The block to call when the user asks to go back, such as with the back button or a swipe.
   ///
   /// It returns whether the router pops, which it does with `pop(animated:completion:)` before it returns. The navigation

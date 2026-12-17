@@ -409,7 +409,7 @@ open class Router {
   /// Pushes a page onto the navigation view.
   ///
   /// The router must have started with a navigation view, and must not be presenting a view. It works during other
-  /// pushes and pops, and during a dismissal.
+  /// pushes and pops, and during a dismissal. A page that is already in the stack is ignored.
   ///
   /// - Parameters:
   ///   - page: The page to push.
@@ -433,6 +433,10 @@ open class Router {
       ChouTi.assertFailure("can't push with state: \(routerState)")
       return false
     case .push(let navigationView):
+      guard !navigationView.pages.contains(where: { $0 === page }) else {
+        logger?.debug("the page is already in the stack")
+        return false
+      }
       pendingNavigationCount += 1
       navigationView.push(page, animated: animated, completion: { [weak self] in
         self?.endNavigationTransition()
@@ -498,8 +502,9 @@ open class Router {
   /// Presents a view over what the router shows.
   ///
   /// It works during a dismissal. A call is ignored when the latest presentation or dismissal is a presentation, and not
-  /// all of them have finished. It is also ignored during a push or a pop. A presentation lasts until after the view's
-  /// "did appear" event, so a view can't present another one right from its own event.
+  /// all of them have finished. It is also ignored during a push or a pop, and for a view that is already presented, but
+  /// not for one that is being dismissed. A presentation lasts until after the view's "did appear" event, so a view can't
+  /// present another one right from its own event.
   ///
   /// - Parameters:
   ///   - page: The view to present.
@@ -674,6 +679,10 @@ open class Router {
   /// - Returns: Whether the router presents the page.
   private func present(_ page: RouterPageType, animated: Bool, newState: (PresentingViewType) -> RouterState) -> Bool {
     guard let presentingView = presentingViewToPresentIn() else {
+      return false
+    }
+    guard !presentingView.pages.contains(where: { $0 === page }) else {
+      logger?.debug("the page is already presented")
       return false
     }
 

@@ -64,4 +64,7 @@ public protocol PresentingViewType: RouterPageType {
   ///   - completion: The block to call once the dismissal finishes, after the pages got their events, or right away if
   ///     nothing is presented. It must always be called exactly once, on the main thread.
   func dismiss(animated: Bool, completion: BlockVoid?)
+
+  /// The root page and the presented pages, from the bottom to the top. A page that is being dismissed isn't in it.
+  var pages: [RouterPageType] { get }
 }
