@@ -530,7 +530,7 @@ public final class NavigationView: BaseView, NavigationViewType {
     guard swipeDisplayLink == nil else {
       return
     }
-    let displayLink = CADisplayLink(target: SwipeDisplayLinkTarget(), selector: #selector(SwipeDisplayLinkTarget.step(_:)))
+    let displayLink = CADisplayLink(target: SwipeDisplayLinkTarget(navigationView: self), selector: #selector(SwipeDisplayLinkTarget.step(_:)))
     if #available(iOS 15.0, *) {
       displayLink.preferredFrameRateRange = Animations.preferredFrameRateRange
     }
@@ -793,10 +793,24 @@ public final class NavigationView: BaseView, NavigationViewType {
 /// The target of a swipe's display link, which only asks for a frame rate.
 private final class SwipeDisplayLinkTarget: NSObject {
 
-  /// Does nothing on a frame.
+  /// The navigation view whose swipe the display link runs for.
+  private weak var navigationView: NavigationView?
+
+  /// Initialize a target.
+  ///
+  /// - Parameter navigationView: The navigation view whose swipe the display link runs for.
+  init(navigationView: NavigationView) {
+    self.navigationView = navigationView
+  }
+
+  /// Stops the display link once the navigation view is gone, as its swipe then never ends. Does nothing else.
   ///
   /// - Parameter displayLink: The display link.
-  @objc func step(_ displayLink: CADisplayLink) {}
+  @objc func step(_ displayLink: CADisplayLink) {
+    if navigationView == nil {
+      displayLink.invalidate()
+    }
+  }
 }
 
 /// Lets a navigation view's swipe recognizer start only with a touch that can start a swipe back, and only when the

@@ -1064,6 +1064,41 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(try hostView(of: root).frame.minX) == -60
   }
 
+  func test_swipeDisplayLink_navigationViewGone() {
+    // given: a navigation view whose swipe drags a pushed page
+    let container = BaseView(frame: CGRect(x: 0, y: 0, width: 300, height: 480))
+    let window = RouterTestWindow(view: container)
+    defer { window.close() }
+    weak var weakNavigationView: NavigationView?
+    var displayLink: CADisplayLink?
+    autoreleasepool {
+      let navigationView = NavigationView(rootPage: PlainPage(), bar: NavigationBar())
+      navigationView.frame = container.bounds
+      container.addSubview(navigationView)
+      navigationView.layoutIfNeeded()
+      navigationView.updateViewAppearance(to: .viewDidAppear)
+      navigationView.onBack = { [weak navigationView] in
+        navigationView?.pop(animated: true, completion: nil)
+        return true
+      }
+      navigationView.push(PlainPage(), animated: false, completion: nil)
+      expect(navigationView.beginSwipe()) == true
+      navigationView.dragSwipe(by: 60, velocity: 0)
+      displayLink = navigationView.swipeDisplayLink
+
+      // when: the navigation view goes away while the swipe holds the page
+      navigationView.removeFromSuperview()
+      weakNavigationView = navigationView
+    }
+
+    // then: the display link stops
+    expect(weakNavigationView).toEventually(beNil())
+    wait(timeout: 0.05)
+    let stoppedTime = displayLink?.timestamp
+    wait(timeout: 0.1)
+    expect(displayLink?.timestamp) == stoppedTime
+  }
+
   func test_beginSwipe_titleSetAsPageAppears() throws {
     // given: a navigation view with a pushed page, whose root page sets its title as it starts to appear
     let root = PlainPage()
