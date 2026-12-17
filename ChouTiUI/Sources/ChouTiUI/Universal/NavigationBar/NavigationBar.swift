@@ -156,11 +156,21 @@ public final class NavigationBar: BaseView {
   #if canImport(UIKit)
   /// Catches the items of a pop's pages where they show on screen, for a swipe that drags the pop.
   ///
-  /// - Parameter pageView: The view of the page that the pop takes away.
+  /// - Parameters:
+  ///   - pageView: The view of the page that the pop takes away.
+  ///   - onLayout: The block to call with the items' places after a layout, so the swipe moves them from there.
   /// - Returns: How the items move from where the pop starts to where it ends.
-  func catchForSwipe(poppedPage pageView: View) -> [SwipeTrack] {
+  func catchForSwipe(poppedPage pageView: View, onLayout: @escaping ([SwipeTrack.Layout]) -> Void) -> [SwipeTrack] {
     let leavingItemsView = subviews.lazy.compactMap { $0 as? NavigationBarItemsView }.first { $0 !== self.itemsView && $0.pageView === pageView }
-    return (leavingItemsView?.catchForSwipe(isArriving: false) ?? []) + (itemsView?.catchForSwipe(isArriving: true) ?? [])
+    return (leavingItemsView?.catchForSwipe(isArriving: false, onLayout: onLayout) ?? [])
+      + (itemsView?.catchForSwipe(isArriving: true, onLayout: onLayout) ?? [])
+  }
+
+  /// Stops telling the swipe where the items are, as it ended.
+  func endSwipe() {
+    for itemsView in subviews.compactMap({ $0 as? NavigationBarItemsView }) {
+      itemsView.endSwipe()
+    }
   }
   #endif
 

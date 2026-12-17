@@ -434,7 +434,7 @@ public final class NavigationView: BaseView, NavigationViewType {
       slot: slot,
       page: catchForSwipe(slot, from: bounds),
       tracks: [catchForSwipe(slotBelow, from: coveredFrame), slot.hostView.catchShadowForSwipe()]
-        + (barView?.catchForSwipe(poppedPage: slot.page) ?? [])
+        + (barView?.catchForSwipe(poppedPage: slot.page, onLayout: { [weak self] in self?.swipe?.relayout($0) }) ?? [])
     )
     return true
   }
@@ -512,6 +512,7 @@ public final class NavigationView: BaseView, NavigationViewType {
   ///   - isFinishing: Whether the pop finishes, or the page comes back.
   private func letGo(of swipe: NavigationSwipe, isFinishing: Bool) {
     self.swipe = nil
+    barView?.endSwipe()
     swipe.letGo()
     if !isFinishing, let page = swipe.slot.page as? NavigationPageType {
       // the page turns around, as when it's pushed again while it slides out, which lets go of what the push moves

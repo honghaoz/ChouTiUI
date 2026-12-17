@@ -300,6 +300,13 @@ enum PageTransition {
     layer.opacity = opacity
   }
 
+  /// Takes where a caught layer is now as where its transition has it, such as after a layout moved it.
+  ///
+  /// - Parameter layer: The layer.
+  static func moveHome(_ layer: CALayer) {
+    existingState(of: layer)?.positionCatch?.home = layer.position
+  }
+
   /// Lets go of a caught layer: puts it back where its transition has it, so its next slide or fade starts from where it
   /// shows now, as fast as the swipe moved it.
   ///
@@ -453,7 +460,7 @@ enum PageTransition {
   private struct PositionCatch {
 
     /// Where the layer's transition has it, which the swipe puts it back at when it lets go.
-    let home: CGPoint
+    var home: CGPoint
 
     /// Where the layer rests from where it is, such as away.
     let rest: CGPoint

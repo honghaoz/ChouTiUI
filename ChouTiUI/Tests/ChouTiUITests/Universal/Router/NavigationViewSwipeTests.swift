@@ -1099,6 +1099,75 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(displayLink?.timestamp) == stoppedTime
   }
 
+  func test_swipe_barLayout() throws {
+    // given: a navigation view whose swipe drags a pushed page halfway out
+    let root = PlainPage()
+    let bar = NavigationBar()
+    let (navigationView, window) = makeNavigationView(rootPage: root, bar: bar)
+    defer { window.close() }
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    navigationView.push(PlainPage(), animated: false, completion: nil)
+    expect(navigationView.beginSwipe()) == true
+    navigationView.dragSwipe(by: 150, velocity: 0)
+    let rootTitle = try title(of: root, in: bar)
+
+    // when: the root page changes its title while the finger is down, and the bar lays out
+    root.navigationTitle = "A long title for the root page"
+    bar.layoutIfNeeded()
+
+    // then: the title stays where the swipe has it, in the new layout
+    let draggedX = rootTitle.unsafeLayer.position.x
+    navigationView.dragSwipe(by: 150, velocity: 0)
+    expect(rootTitle.unsafeLayer.position.x) == draggedX
+
+    // when: the finger lets go, and the pop finishes
+    navigationView.endSwipe(by: 300, velocity: 0)
+
+    // then: the title slides to where the bar lays it out with the new title
+    let homeX = rootTitle.unsafeLayer.position.x
+    try rootTitle.superview.unwrap().setNeedsLayout()
+    bar.layoutIfNeeded()
+    expect(rootTitle.unsafeLayer.position.x) == homeX
+  }
+
+  func test_swipe_end_barLayout() {
+    let ends: [(String, (NavigationView) -> Void)] = [
+      ("finish", { $0.endSwipe(by: 300, velocity: 0) }),
+      ("cancel", { $0.cancelSwipe() }),
+      ("push from code", { $0.push(PlainPage(), animated: true, completion: nil) }),
+      ("resize", { navigationView in
+        navigationView.frame.size.width = 320
+        navigationView.layoutIfNeeded()
+      }),
+    ]
+    for (name, end) in ends {
+      // given: a navigation view whose swipe drags a pushed page, with the bar's items caught
+      let bar = NavigationBar()
+      let (navigationView, window) = makeNavigationView(bar: bar)
+      defer { window.close() }
+      navigationView.onBack = { [weak navigationView] in
+        navigationView?.pop(animated: true, completion: nil)
+        return true
+      }
+      navigationView.push(PlainPage(), animated: false, completion: nil)
+      expect(navigationView.beginSwipe()) == true
+      navigationView.dragSwipe(by: 60, velocity: 0)
+      let itemsViews = bar.subviews.compactMap { $0 as? NavigationBarItemsView }
+      expect(itemsViews.count) == 2
+      expect(itemsViews.allSatisfy { $0.onSwipeLayout != nil }) == true
+
+      // when: the swipe ends
+      end(navigationView)
+
+      // then: the bar's items no longer tell the swipe where they are
+      expect(navigationView.swipe, name) == nil
+      expect(itemsViews.allSatisfy { $0.onSwipeLayout == nil }, name) == true
+    }
+  }
+
   func test_beginSwipe_titleSetAsPageAppears() throws {
     // given: a navigation view with a pushed page, whose root page sets its title as it starts to appear
     let root = PlainPage()

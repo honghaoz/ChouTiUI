@@ -72,14 +72,24 @@ struct SwipeTrack {
     }
   }
 
+  /// Where a layer is in a layout, for its track.
+  struct Layout {
+
+    /// The layer.
+    let layer: CALayer
+
+    /// The horizontal position where the transition starts and where it ends.
+    let x: (start: CGFloat, end: CGFloat)
+  }
+
   /// The layer.
   let layer: CALayer
 
   /// The vertical position that the layer shows at.
-  private let y: CGFloat
+  private var y: CGFloat
 
   /// How the layer's horizontal position moves, or `nil` if it doesn't move.
-  let x: Line?
+  private(set) var x: Line?
 
   /// How the layer's opacity changes, or `nil` if it doesn't change.
   private let opacity: Line?
@@ -134,6 +144,19 @@ struct SwipeTrack {
     if let opacity {
       PageTransition.show(layer, opacity: Float(opacity.value(at: progress, caughtAt: caughtProgress).value))
     }
+  }
+
+  /// Takes the layer's place in a layout that moved it: where it rests, and where the transition starts and ends. Where
+  /// the swipe caught the layer moves along with where the transition starts.
+  ///
+  /// - Parameter layout: Where the layer is in the layout.
+  mutating func relayout(_ layout: Layout) {
+    guard let x else {
+      return
+    }
+    PageTransition.moveHome(layer)
+    y = layer.position.y
+    self.x = Line(start: layout.x.start, caught: x.caught + layout.x.start - x.start, end: layout.x.end)
   }
 
   /// Lets go of the layer, so its next slide or fade starts from where it shows, as fast as it moves.

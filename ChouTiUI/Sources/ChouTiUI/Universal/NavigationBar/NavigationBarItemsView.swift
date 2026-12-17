@@ -64,6 +64,11 @@ final class NavigationBarItemsView: BaseView {
   /// The number of moves away that haven't ended.
   private var pendingLeaveCount = 0
 
+  #if canImport(UIKit)
+  /// The block that tells the swipe that holds the title and the buttons where they are after a layout.
+  private(set) var onSwipeLayout: (() -> Void)?
+  #endif
+
   // MARK: - Init
 
   /// Initialize a view for the content of a page.
@@ -208,6 +213,10 @@ final class NavigationBarItemsView: BaseView {
     }
     titleView.frame = CGRect(x: x, y: centeredY(height: titleHeight), width: layout.titleWidth, height: titleHeight)
       .rounded(scaleFactor: displayScale.scale)
+
+    #if canImport(UIKit)
+    onSwipeLayout?()
+    #endif
   }
 
   /// The width that the title needs, or that the title view takes.
@@ -327,14 +336,37 @@ final class NavigationBarItemsView: BaseView {
   #if canImport(UIKit)
   /// Catches the title and the buttons where they show on screen, for a swipe that drags a pop.
   ///
-  /// - Parameter isArriving: Whether the pop brings them in, or takes them away.
+  /// - Parameters:
+  ///   - isArriving: Whether the pop brings them in, or takes them away.
+  ///   - onLayout: The block to call with their places after each layout, so the swipe moves them from there.
   /// - Returns: How they move from where the pop starts to where it ends.
-  func catchForSwipe(isArriving: Bool) -> [SwipeTrack] {
+  func catchForSwipe(isArriving: Bool, onLayout: @escaping ([SwipeTrack.Layout]) -> Void) -> [SwipeTrack] {
+    onSwipeLayout = { [weak self] in
+      guard let self else {
+        return
+      }
+      onLayout(self.swipeLayouts(isArriving: isArriving))
+    }
+    return swipeLayouts(isArriving: isArriving).map {
+      .catching($0.layer, x: $0.x, opacity: isArriving ? (0, 1) : (1, 0))
+    }
+  }
+
+  /// Stops telling the swipe where the title and the buttons are, as it ended.
+  func endSwipe() {
+    onSwipeLayout = nil
+  }
+
+  /// The places of the title and the buttons in the layout, for a swipe that drags a pop.
+  ///
+  /// - Parameter isArriving: Whether the pop brings them in, or takes them away.
+  /// - Returns: Where each one is where the pop starts and where it ends.
+  private func swipeLayouts(isArriving: Bool) -> [SwipeTrack.Layout] {
     Part.allCases.map { part in
       let view = view(of: part)
       let x = view.unsafeLayer.position.x
       let awayX = x + awayX(of: part, isArriving: isArriving, isPush: false) - view.frame.minX
-      return .catching(view.unsafeLayer, x: isArriving ? (awayX, x) : (x, awayX), opacity: isArriving ? (0, 1) : (1, 0))
+      return SwipeTrack.Layout(layer: view.unsafeLayer, x: isArriving ? (awayX, x) : (x, awayX))
     }
   }
   #endif

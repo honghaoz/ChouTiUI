@@ -525,10 +525,10 @@ class NavigationBarItemsViewTests: XCTestCase {
     let homes = [title, leading, trailing].map(\.unsafeLayer.position.x)
 
     // when: catch them for a swipe
-    let tracks = view.catchForSwipe(isArriving: false)
+    let tracks = view.catchForSwipe(isArriving: false, onLayout: { _ in })
 
     // then: each one goes from where it is to where the pop takes it, and fades out, without animations
-    expect(tracks.map(\.layer)) == [title, leading, trailing].map(\.unsafeLayer)
+    expect(tracks.map(\.layer)) == [title.unsafeLayer, leading.unsafeLayer, trailing.unsafeLayer]
     for (track, (part, (home, end))) in zip(tracks, zip([title, leading, trailing], zip(homes, ends))) {
       let x = try track.x.unwrap()
       expect(x.start) == home
@@ -552,7 +552,7 @@ class NavigationBarItemsViewTests: XCTestCase {
     let titleStart = title.unsafeLayer.position.x + Sizing.iOS.navigationBarButtonEdgeInsets + 8 - title.frame.minX
 
     // when: catch them for a swipe
-    let tracks = view.catchForSwipe(isArriving: true)
+    let tracks = view.catchForSwipe(isArriving: true, onLayout: { _ in })
 
     // then: each one goes from where the pop brings it from to where it is, and fades in, without animations
     for (track, (part, (start, home))) in zip(tracks, zip([title, leading, trailing], zip(starts, homes))) {
@@ -567,6 +567,27 @@ class NavigationBarItemsViewTests: XCTestCase {
       expect(part.unsafeLayer.opacity) == 1
     }
     expect(starts[0]) == titleStart
+  }
+
+  func test_catchForSwipe_layout() throws {
+    // given: items in a window that a pop brings in, caught for a swipe
+    let (view, window) = makeViewInWindow()
+    defer { window.close() }
+    view.animateIn(.pop)
+    let (title, leading, trailing) = try parts(of: view)
+    var layouts: [SwipeTrack.Layout] = []
+    _ = view.catchForSwipe(isArriving: true, onLayout: { layouts = $0 })
+    expect(layouts.isEmpty) == true
+
+    // when: the title changes, and the items lay out
+    view.update(NavigationBarContent(title: "A longer title for the page"))
+    view.layoutIfNeeded()
+
+    // then: the swipe gets each part's place in the new layout
+    expect(layouts.map(\.layer)) == [title.unsafeLayer, leading.unsafeLayer, trailing.unsafeLayer]
+    let titleLayout = try layouts.first.unwrap()
+    expect(titleLayout.x.end) == title.unsafeLayer.position.x
+    expect(titleLayout.x.start) == title.unsafeLayer.position.x + Sizing.iOS.navigationBarButtonEdgeInsets + 8 - title.frame.minX
   }
   #endif
 

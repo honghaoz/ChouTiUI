@@ -98,6 +98,45 @@ class NavigationSwipeTests: XCTestCase {
     expect(view.unsafeLayer.position.x) == x + 100
   }
 
+  func test_relayout() throws {
+    // given: a swipe of a page, of a part that moves with it, and of a part that fades out with it
+    let (view, window) = makeView()
+    defer { window.close() }
+    let superview = try view.superview.unwrap()
+    let mover = BaseView(frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+    let fader = BaseView(frame: CGRect(x: 0, y: 0, width: 10, height: 10))
+    superview.addSubview(mover)
+    superview.addSubview(fader)
+    let x = view.unsafeLayer.position.x
+    let home = mover.unsafeLayer.position
+    let faderPosition = fader.unsafeLayer.position
+    let swipe = makeSwipe(
+      page: .catching(view.unsafeLayer, x: (start: x, end: x + 100)),
+      tracks: [.catching(mover.unsafeLayer, x: (start: home.x, end: home.x + 100)), .catching(fader.unsafeLayer, opacity: (start: 1, end: 0))]
+    )
+    swipe.drag(by: 50, velocity: 0)
+    expect(mover.unsafeLayer.position.x) == home.x + 50
+
+    // when: a layout moves the parts to new places, and the swipe takes them
+    mover.frame = CGRect(x: 20, y: 30, width: 10, height: 10)
+    swipe.relayout([
+      SwipeTrack.Layout(layer: mover.unsafeLayer, x: (start: home.x + 20, end: home.x + 220)),
+      SwipeTrack.Layout(layer: fader.unsafeLayer, x: (start: 0, end: 100)),
+      SwipeTrack.Layout(layer: superview.unsafeLayer, x: (start: 0, end: 100)),
+    ])
+
+    // then: the moved part is where the swipe has it in the new layout, and the others are as they were
+    expect(mover.unsafeLayer.position) == CGPoint(x: home.x + 120, y: home.y + 30)
+    expect(fader.unsafeLayer.opacity) == 0.5
+    expect(fader.unsafeLayer.position) == faderPosition
+
+    // when: let go of it
+    swipe.letGo()
+
+    // then: the moved part is back where the new layout has it
+    expect(mover.unsafeLayer.position) == CGPoint(x: home.x + 20, y: home.y + 30)
+  }
+
   func test_letGo() throws {
     // given: a swipe of a page that was dragged to the right
     let (view, window) = makeView()

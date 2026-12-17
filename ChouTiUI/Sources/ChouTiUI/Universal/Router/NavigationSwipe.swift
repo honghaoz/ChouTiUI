@@ -47,7 +47,7 @@ final class NavigationSwipe {
   let slot: PageSlot
 
   /// The parts of the pop, with the top page's first.
-  private let tracks: [SwipeTrack]
+  private var tracks: [SwipeTrack]
 
   /// How the top page moves with the progress.
   private let pageLine: SwipeTrack.Line
@@ -103,6 +103,18 @@ final class NavigationSwipe {
       track.apply(progress, caughtAt: caughtProgress)
     }
     CATransaction.setDisableActions(disablesActions)
+  }
+
+  /// Takes the places of parts that a layout moved, and puts them back where they are at the progress.
+  ///
+  /// - Parameter layouts: Where the parts are in the layout. A part that the swipe didn't catch stays as it is.
+  func relayout(_ layouts: [SwipeTrack.Layout]) {
+    for layout in layouts {
+      if let index = tracks.firstIndex(where: { $0.layer === layout.layer }) {
+        tracks[index].relayout(layout)
+      }
+    }
+    apply()
   }
 
   /// Whether the pop finishes when the finger lets go: when it's flicked to the right, or when it isn't flicked to the
