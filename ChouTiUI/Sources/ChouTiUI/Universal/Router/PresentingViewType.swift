@@ -56,8 +56,8 @@ public protocol PresentingViewType: RouterPageType {
   ///
   /// It can be called during a presentation, and from a page's appearance event. The presentation of a page completes
   /// before its dismissal does, unless both begin in the same instant, or an event of that presentation dismisses the page
-  /// without animation. A router's calls are never in the same instant, and a call without animation from an event in the
-  /// same instant isn't supported.
+  /// without animation. A call from a page's appearance event in the same instant as another call isn't supported when
+  /// either one is without animation.
   ///
   /// - Parameters:
   ///   - animated: Whether to animate the dismissal.

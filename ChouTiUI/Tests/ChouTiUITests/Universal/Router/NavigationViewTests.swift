@@ -496,6 +496,35 @@ class NavigationViewTests: XCTestCase {
     expect(weakNavigationView).toEventually(beNil())
   }
 
+  // MARK: - Pages
+
+  func test_pages_duringPop() {
+    // given: a navigation view in a window with a pushed page
+    let root = PlainPage()
+    let navigationView = NavigationView(rootPage: root, bar: NavigationBar())
+    navigationView.frame = CGRect(x: 0, y: 0, width: 300, height: 480)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    navigationView.updateViewAppearance(to: .viewDidAppear)
+    let page = PlainPage()
+    navigationView.push(page, animated: false, completion: nil)
+    expect(navigationView.pages.map { ObjectIdentifier($0) }) == [ObjectIdentifier(root), ObjectIdentifier(page)]
+
+    // when: pop the page with animation
+    var isPopped = false
+    navigationView.pop(animated: true, completion: { isPopped = true })
+
+    // then: the page that slides out isn't in the pages
+    expect(navigationView.pages.map { ObjectIdentifier($0) }) == [ObjectIdentifier(root)]
+
+    // when: push it again as it slides out
+    navigationView.push(page, animated: true, completion: nil)
+
+    // then: it's in the pages again
+    expect(navigationView.pages.map { ObjectIdentifier($0) }) == [ObjectIdentifier(root), ObjectIdentifier(page)]
+    expect(isPopped).toEventually(beTrue())
+  }
+
   // MARK: - Layout
 
   func test_layout() throws {

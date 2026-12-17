@@ -247,6 +247,28 @@ class RouterTests: XCTestCase {
     expect(assertionMessages) == []
   }
 
+  func test_present_rootView() {
+    // given: a router that shows a root view
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    defer { Assert.resetTestAssertionFailureHandler() }
+    let host = RouterTestHost()
+    let router = Router(mockViewsIn: host.hostingView, appearanceSource: host.appearanceSource)
+    let root = TestView()
+    router.start(rootView: root)
+    host.appear(rootPage: root)
+
+    // when: present the root view
+    let isAccepted = router.present(root, animated: false)
+
+    // then: it's ignored, and the root view stays where it is
+    expect(isAccepted) == false
+    expect(host.hostingView.routerSubviews) == [root]
+    expect(assertionMessages) == []
+  }
+
   // MARK: - Push and Pop
 
   func test_push_pop() throws {

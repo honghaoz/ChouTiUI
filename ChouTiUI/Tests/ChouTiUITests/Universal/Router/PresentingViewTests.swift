@@ -561,6 +561,29 @@ class PresentingViewTests: XCTestCase {
     expect(weakPresentingView).toEventually(beNil())
   }
 
+  // MARK: - Pages
+
+  func test_pages_duringDismiss() {
+    // given: a presenting view in a window with a presented page
+    let root = TestView()
+    let presentingView = PresentingView(rootPage: root)
+    presentingView.frame = CGRect(x: 0, y: 0, width: 300, height: 480)
+    let window = RouterTestWindow(view: presentingView)
+    defer { window.close() }
+    presentingView.updateViewAppearance(to: .viewDidAppear)
+    let page = TestView()
+    presentingView.present(page, animated: false, completion: nil)
+    expect(presentingView.pages.map { ObjectIdentifier($0) }) == [ObjectIdentifier(root), ObjectIdentifier(page)]
+
+    // when: dismiss the page with animation
+    var isDismissed = false
+    presentingView.dismiss(animated: true, completion: { isDismissed = true })
+
+    // then: the page that slides away isn't in the pages
+    expect(presentingView.pages.map { ObjectIdentifier($0) }) == [ObjectIdentifier(root)]
+    expect(isDismissed).toEventually(beTrue())
+  }
+
   // MARK: - Layout
 
   func test_layout() throws {

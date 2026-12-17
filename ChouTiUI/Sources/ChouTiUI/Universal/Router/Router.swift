@@ -678,11 +678,12 @@ open class Router {
   ///   - newState: Makes the new state with the presenting view.
   /// - Returns: Whether the router presents the page.
   private func present(_ page: RouterPageType, animated: Bool, newState: (PresentingViewType) -> RouterState) -> Bool {
-    guard let presentingView = presentingViewToPresentIn() else {
+    // before the root view is wrapped, so an ignored call changes nothing
+    guard !shownPages.contains(where: { $0 === page }) else {
+      logger?.debug("the page is already presented")
       return false
     }
-    guard !presentingView.pages.contains(where: { $0 === page }) else {
-      logger?.debug("the page is already presented")
+    guard let presentingView = presentingViewToPresentIn() else {
       return false
     }
 
@@ -697,6 +698,21 @@ open class Router {
       self?.endPresentationTransition()
     })
     return true
+  }
+
+  /// The pages that the router shows, from the bottom to the top, without one that is being dismissed.
+  private var shownPages: [RouterPageType] {
+    switch routerState {
+    case .uninitialized:
+      return []
+    case .root(let page):
+      return (page as? PresentingViewType ?? wrappingPresentingView)?.pages ?? [page]
+    case .push(let navigationView):
+      return wrappingPresentingView?.pages ?? [navigationView]
+    case .present(let presentingView),
+         .childRouter(let presentingView, _):
+      return presentingView.pages
+    }
   }
 
   /// The presenting view to present a page in. It wraps the root view if needed.
