@@ -47,7 +47,7 @@ final class NavigationSwipe {
   let slot: PageSlot
 
   /// The parts of the pop, with the top page's first.
-  private let tracks: [SwipeTrack]
+  private var tracks: [SwipeTrack]
 
   /// How the top page moves with the progress.
   private let pageLine: SwipeTrack.Line
@@ -90,9 +90,31 @@ final class NavigationSwipe {
     let x = min(max(pageLine.caught + translation, min(pageLine.caught, pageLine.start)), pageLine.end)
     progress = (x - pageLine.start) / distance
     self.velocity = velocity / distance
+    apply()
+  }
+
+  /// Shows the parts where they are at the progress, without animations, such as after a layout moved them.
+  func apply() {
+    // the parts change in the transaction that the system commits with the frame, not in a transaction of their own,
+    // which would send them to the screen apart from the rest of the frame
+    let disablesActions = CATransaction.disableActions()
+    CATransaction.setDisableActions(true)
     for track in tracks {
-      track.drag(to: progress, caughtAt: caughtProgress, velocity: self.velocity)
+      track.apply(progress, caughtAt: caughtProgress)
     }
+    CATransaction.setDisableActions(disablesActions)
+  }
+
+  /// Takes the places of parts that a layout moved, and puts them back where they are at the progress.
+  ///
+  /// - Parameter layouts: Where the parts are in the layout. A part that the swipe didn't catch stays as it is.
+  func relayout(_ layouts: [SwipeTrack.Layout]) {
+    for layout in layouts {
+      if let index = tracks.firstIndex(where: { $0.layer === layout.layer }) {
+        tracks[index].relayout(layout)
+      }
+    }
+    apply()
   }
 
   /// Whether the pop finishes when the finger lets go: when it's flicked to the right, or when it isn't flicked to the
@@ -108,7 +130,16 @@ final class NavigationSwipe {
     }
   }
 
-  /// Lets go of the parts that are still held, so they go on to where they rest, as fast as they were dragged.
+  /// Lets go of the parts, so their next slides and fades start from where they show, as fast as they move.
+  ///
+  /// The parts are back where the pop has them, so a push that turns the page around slides them from where they show.
+  func letGo() {
+    for track in tracks {
+      track.letGo(at: progress, caughtAt: caughtProgress, velocity: velocity)
+    }
+  }
+
+  /// Slides the parts that didn't slide since the swipe let go of them on to where they rest, as fast as they moved.
   func release() {
     for track in tracks {
       track.release()

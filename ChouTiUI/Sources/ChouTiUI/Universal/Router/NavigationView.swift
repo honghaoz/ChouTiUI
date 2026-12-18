@@ -92,7 +92,16 @@ public final class NavigationView: BaseView, NavigationViewType {
   private let swipeRecognizerDelegate = SwipeRecognizerDelegate()
 
   /// The swipe that drags a pop, until the finger lets go.
-  private(set) var swipe: NavigationSwipe?
+  private(set) var swipe: NavigationSwipe? {
+    didSet {
+      updateSwipeDisplayLink()
+    }
+  }
+
+  /// The display link that asks for the frame rate of ComposeUI's animations while a swipe follows the finger, see
+  /// `Animations.preferredFrameRateRange`. The swipe moves the pages without animations, so nothing else asks for it.
+  /// The display link drives nothing.
+  private(set) var swipeDisplayLink: CADisplayLink?
 
   /// When the swipe recognizer last saw the finger move.
   private var swipeMoveTime: TimeInterval = 0
@@ -417,12 +426,15 @@ public final class NavigationView: BaseView, NavigationViewType {
       return false
     }
 
+    // the bar lays out the content that the pages set as they started to appear, so its items are caught where they belong
+    barView?.layoutIfNeeded()
+
     swipe = NavigationSwipe(
       size: bounds.size,
       slot: slot,
       page: catchForSwipe(slot, from: bounds),
       tracks: [catchForSwipe(slotBelow, from: coveredFrame), slot.hostView.catchShadowForSwipe()]
-        + (barView?.catchForSwipe(poppedPage: slot.page) ?? [])
+        + (barView?.catchForSwipe(poppedPage: slot.page, onLayout: { [weak self] in self?.swipe?.relayout($0) }) ?? [])
     )
     return true
   }
@@ -435,13 +447,15 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// - Returns: How the page moves with the swipe.
   private func catchForSwipe(_ slot: PageSlot, from startFrame: CGRect) -> SwipeTrack {
     let layer = slot.hostView.unsafeLayer
-    let position = slot.slides.hold()
+    let start = layer.position(from: startFrame).x
+    let end = layer.position.x
+    let position = slot.slides.catchForSwipe()
     return SwipeTrack(
       layer: layer,
       y: position.y,
-      x: SwipeTrack.Line(start: layer.position(from: startFrame).x, caught: position.x, end: layer.position.x),
+      x: SwipeTrack.Line(start: start, caught: position.x, end: end),
       opacity: nil,
-      release: { slot.slides.release() }
+      release: { _ in slot.slides.release() }
     )
   }
 
@@ -475,6 +489,15 @@ public final class NavigationView: BaseView, NavigationViewType {
     letGo(of: swipe, isFinishing: false)
   }
 
+  override public func didMoveToWindow() {
+    super.didMoveToWindow()
+    if window == nil {
+      // a finger can't drag a page outside the window, and the page comes back there without a slide, which ends the
+      // slides that the swipe stopped, so they don't keep the pages
+      cancelSwipe()
+    }
+  }
+
   /// Finishes the swipe before a push or a pop from code, so the swiped pop finishes by itself, and the recognizer
   /// stops following the finger.
   private func finishSwipe() {
@@ -498,11 +521,31 @@ public final class NavigationView: BaseView, NavigationViewType {
   ///   - isFinishing: Whether the pop finishes, or the page comes back.
   private func letGo(of swipe: NavigationSwipe, isFinishing: Bool) {
     self.swipe = nil
+    barView?.endSwipe()
+    swipe.letGo()
     if !isFinishing, let page = swipe.slot.page as? NavigationPageType {
       // the page turns around, as when it's pushed again while it slides out, which lets go of what the push moves
       push(page, animated: true, completion: nil)
     }
     swipe.release()
+  }
+
+  /// Runs the swipe's display link while there is a swipe.
+  private func updateSwipeDisplayLink() {
+    guard swipe != nil else {
+      swipeDisplayLink?.invalidate()
+      swipeDisplayLink = nil
+      return
+    }
+    guard swipeDisplayLink == nil else {
+      return
+    }
+    let displayLink = CADisplayLink(target: SwipeDisplayLinkTarget(navigationView: self), selector: #selector(SwipeDisplayLinkTarget.step(_:)))
+    if #available(iOS 15.0, *) {
+      displayLink.preferredFrameRateRange = Animations.preferredFrameRateRange
+    }
+    displayLink.add(to: .main, forMode: .common)
+    swipeDisplayLink = displayLink
   }
 
   /// Follows the swipe recognizer.
@@ -712,6 +755,10 @@ public final class NavigationView: BaseView, NavigationViewType {
     for slot in slots where slot.hostView.superview === self {
       slot.hostView.frame = frame(of: slot)
     }
+    #if os(iOS)
+    // the swipe moves the pages that it caught
+    swipe?.apply()
+    #endif
     barView?.frame = barFrame
     ChouTi.assert(barView?.isHidden != true, "the navigation bar can't be hidden")
   }
@@ -753,6 +800,29 @@ public final class NavigationView: BaseView, NavigationViewType {
 }
 
 #if os(iOS)
+/// The target of a swipe's display link, which only asks for a frame rate.
+private final class SwipeDisplayLinkTarget: NSObject {
+
+  /// The navigation view whose swipe the display link runs for.
+  private weak var navigationView: NavigationView?
+
+  /// Initialize a target.
+  ///
+  /// - Parameter navigationView: The navigation view whose swipe the display link runs for.
+  init(navigationView: NavigationView) {
+    self.navigationView = navigationView
+  }
+
+  /// Stops the display link once the navigation view is gone, as its swipe then never ends. Does nothing else.
+  ///
+  /// - Parameter displayLink: The display link.
+  @objc func step(_ displayLink: CADisplayLink) {
+    if navigationView == nil {
+      displayLink.invalidate()
+    }
+  }
+}
+
 /// Lets a navigation view's swipe recognizer start only with a touch that can start a swipe back, and only when the
 /// finger moves to the right and the top page can swipe back. The scroll views in the pages and around the navigation
 /// view wait for it, and so does the swipe of a navigation view around it. In `.full`, it waits for the other drags of

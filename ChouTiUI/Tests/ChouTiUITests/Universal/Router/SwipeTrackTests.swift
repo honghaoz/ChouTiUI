@@ -88,62 +88,103 @@ class SwipeTrackTests: XCTestCase {
     let (view, window) = makeView()
     defer { window.close() }
     let layer = view.unsafeLayer
-    PageTransition.slide(layer, from: CGPoint(x: 100, y: 0))
+    PageTransition.slide(layer, from: CGPoint(x: -100, y: 0))
     PageTransition.fade(layer, from: 0, to: 1, duration: 1, curve: .linear)
 
-    // when: catch it for a transition that takes it from where it is to the right
+    // when: catch it for a transition that brings it in from the left
     let x = layer.position.x
-    let track = SwipeTrack.catching(layer, x: (start: x, end: x + 200), opacity: (start: 1, end: 0))
+    let track = SwipeTrack.catching(layer, x: (start: x - 200, end: x), opacity: (start: 0, end: 1))
 
-    // then: it's held where it shows
+    // then: it shows where it is, without animations
     expect(track.layer) === layer
-    expect(track.x?.start) == x
-    expect(track.x?.caught) == x + 100
-    expect(track.x?.end) == x + 200
-    expect(try holdOffset(of: layer)) == CGPoint(x: 100, y: 0)
-    expect(try holdOpacity(of: layer)) == 0
+    expect(track.x?.start) == x - 200
+    expect(track.x?.caught) == x - 100
+    expect(track.x?.end) == x
+    expect(layer.position.x) == x - 100
+    expect(layer.opacity) == 0
+    expect(layer.animationKeys()) == nil
 
-    // when: drag it to the middle
-    track.drag(to: 0.75, caughtAt: 0.5, velocity: 2)
+    // when: move it on
+    track.apply(0.75, caughtAt: 0.5)
 
-    // then: it's held there, and moves as fast as the progress
-    expect(try holdOffset(of: layer)) == CGPoint(x: 150, y: 0)
-    expect(try holdOpacity(of: layer)) == 0
+    // then: it shows there, without animations
+    expect(layer.position.x) == x - 50
+    expect(layer.opacity) == 0.5
+    expect(layer.animationKeys()) == nil
 
-    // when: let it go
+    // when: let go of it as the progress goes up
+    track.letGo(at: 0.75, caughtAt: 0.5, velocity: 2)
+
+    // then: it's where the transition ends
+    expect(layer.position.x) == x
+    expect(layer.opacity) == 1
+
+    // when: release it
     track.release()
 
-    // then: it slides back, starting as fast as it moved away, and fades in
+    // then: it slides on from where it shows, as fast as it moved, and fades on in
     let slide = try (layer.animation(forKey: "position") as? CASpringAnimation).unwrap()
-    expect(slide.fromValue as? CGPoint) == CGPoint(x: 150, y: 0)
-    expect(slide.initialVelocity).to(beApproximatelyEqual(to: -400 / 150.0, within: 1e-9))
+    expect(slide.fromValue as? CGPoint) == CGPoint(x: -50, y: 0)
+    expect(slide.initialVelocity).to(beApproximatelyEqual(to: 400 * 50 / 2500.0, within: 1e-9))
+    expect(layer.animation(forKey: "page-transition-away")) == nil
     let fade = try (layer.animation(forKey: "opacity") as? CASpringAnimation).unwrap()
-    expect(fade.fromValue as? Float) == 0
+    expect(fade.fromValue as? Float) == 0.5
     expect(fade.toValue as? Float) == 1
   }
 
   func test_catching_opacityOnly() throws {
-    // given: a view in a window that slides
+    // given: a view in a window that slides and fades out
     let (view, window) = makeView()
     defer { window.close() }
     let layer = view.unsafeLayer
     PageTransition.slide(layer, from: CGPoint(x: 100, y: 0))
+    PageTransition.fade(layer, to: 0, duration: 1, curve: .linear)
 
     // when: catch its opacity
     let track = SwipeTrack.catching(layer, opacity: (start: 1, end: 0))
 
     // then: it keeps sliding
     expect(track.x == nil) == true
-    expect(layer.animation(forKey: "position")) != nil
-    expect(layer.animation(forKey: "page-transition-hold-position")) == nil
+    expect(layer.opacity) == 1
+    expect(layer.animationKeys()) == ["position"]
 
-    // when: drag it, and let it go
-    track.drag(to: 0.5, caughtAt: 0, velocity: 1)
-    expect(try holdOpacity(of: layer)) == 0.5
+    // when: move it, let go of it, and release it
+    track.apply(0.5, caughtAt: 0)
+    expect(layer.opacity) == 0.5
+    track.letGo(at: 0.5, caughtAt: 0, velocity: 1)
     track.release()
 
-    // then: it fades back to its opacity
-    expect((layer.animation(forKey: "opacity") as? CASpringAnimation)?.toValue as? Float) == 1
+    // then: it fades on out from where it shows
+    let fade = try (layer.animation(forKey: "opacity") as? CASpringAnimation).unwrap()
+    expect(fade.fromValue as? Float) == 0.5
+    expect(fade.toValue as? Float) == 0
+  }
+
+  func test_relayout_leaving() throws {
+    // given: a view in a window that slides away, caught for a transition that takes it away
+    let (view, window) = makeView()
+    defer { window.close() }
+    let layer = view.unsafeLayer
+    layer.position = CGPoint(x: 40, y: 20)
+    PageTransition.slideAway(layer, to: CGPoint(x: 100, y: 0))
+    var track = SwipeTrack.catching(layer, x: (40, 140), restsAway: true)
+
+    // when: a layout moves it, and makes its way away shorter
+    layer.position.x = 60
+    track.relayout(SwipeTrack.Layout(layer: layer, x: (60, 120)))
+    track.apply(0.5, caughtAt: 0)
+
+    // then: it shows on the new way
+    expect(layer.position.x) == 90
+
+    // when: let go of it, and release it
+    track.letGo(at: 0.5, caughtAt: 0, velocity: 0)
+    track.release()
+
+    // then: it's back where it is, and rests away where the new layout has it
+    expect(layer.position.x) == 60
+    let away = try (layer.animation(forKey: "page-transition-away") as? CABasicAnimation).unwrap()
+    expect(away.toValue as? CGPoint) == CGPoint(x: 60, y: 0)
   }
 
   func test_init() {
@@ -151,12 +192,13 @@ class SwipeTrackTests: XCTestCase {
     let layer = CALayer()
     var releaseCount = 0
 
-    // when: make a track that lets go with a block
-    let track = SwipeTrack(layer: layer, y: 10, x: nil, opacity: nil, release: { releaseCount += 1 })
-    track.drag(to: 0.5, caughtAt: 0, velocity: 1)
+    // when: make a track that releases with a block, and move it
+    let track = SwipeTrack(layer: layer, y: 10, x: nil, opacity: nil, release: { _ in releaseCount += 1 })
+    track.apply(0.5, caughtAt: 0)
+    track.letGo(at: 0.5, caughtAt: 0, velocity: 1)
     track.release()
 
-    // then: dragging it changes nothing, and letting go calls the block
+    // then: moving it changes nothing, and releasing it calls the block
     expect(layer.animationKeys()) == nil
     expect(releaseCount) == 1
   }
@@ -180,21 +222,5 @@ class SwipeTrackTests: XCTestCase {
     let view = BaseView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
     container.addSubview(view)
     return (view, window)
-  }
-
-  /// The offset that holds a layer's position.
-  ///
-  /// - Parameter layer: The layer.
-  /// - Returns: The offset.
-  private func holdOffset(of layer: CALayer) throws -> CGPoint {
-    try ((layer.animation(forKey: "page-transition-hold-position") as? CABasicAnimation)?.toValue as? CGPoint).unwrap()
-  }
-
-  /// The opacity that a layer is held at.
-  ///
-  /// - Parameter layer: The layer.
-  /// - Returns: The opacity.
-  private func holdOpacity(of layer: CALayer) throws -> Float {
-    try ((layer.animation(forKey: "page-transition-hold-opacity") as? CABasicAnimation)?.toValue as? Float).unwrap()
   }
 }

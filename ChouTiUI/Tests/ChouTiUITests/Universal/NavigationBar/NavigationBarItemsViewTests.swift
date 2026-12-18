@@ -521,20 +521,23 @@ class NavigationBarItemsViewTests: XCTestCase {
     defer { window.close() }
     view.animateOut(.pop)
     let (title, leading, trailing) = try parts(of: view)
-    let ends = try [title, leading, trailing].map { try endX(of: $0) }
+    let ends = try [title, leading, trailing].map { try $0.unsafeLayer.position.x + endX(of: $0) - $0.frame.minX }
+    let homes = [title, leading, trailing].map(\.unsafeLayer.position.x)
 
     // when: catch them for a swipe
-    let tracks = view.catchForSwipe(isArriving: false)
+    let tracks = view.catchForSwipe(isArriving: false, onLayout: { _ in })
 
-    // then: each one goes from where it is to where the pop takes it, and fades out
-    expect(tracks.map(\.layer)) == [title, leading, trailing].map(\.unsafeLayer)
-    for (track, (part, end)) in zip(tracks, zip([title, leading, trailing], ends)) {
+    // then: each one goes from where it is to where the pop takes it, and fades out, without animations
+    expect(tracks.map(\.layer)) == [title.unsafeLayer, leading.unsafeLayer, trailing.unsafeLayer]
+    for (track, (part, (home, end))) in zip(tracks, zip([title, leading, trailing], zip(homes, ends))) {
       let x = try track.x.unwrap()
-      expect(x.start) == part.unsafeLayer.position.x
+      expect(x.start) == home
       expect(x.caught) == x.start
-      expect(x.end) == part.unsafeLayer.position.x + end - part.frame.minX
-      track.drag(to: 1, caughtAt: 0, velocity: 0)
-      expect((part.unsafeLayer.animation(forKey: "page-transition-hold-opacity") as? CABasicAnimation)?.toValue as? Float) == 0
+      expect(x.end) == end
+      track.apply(1, caughtAt: 0)
+      expect(part.unsafeLayer.position.x) == end
+      expect(part.unsafeLayer.opacity) == 0
+      expect(part.unsafeLayer.animationKeys()) == nil
     }
   }
 
@@ -545,21 +548,46 @@ class NavigationBarItemsViewTests: XCTestCase {
     view.animateIn(.pop)
     let (title, leading, trailing) = try parts(of: view)
     let starts = [title, leading, trailing].map { $0.unsafeLayer.position.x + offset(of: $0) }
+    let homes = [title, leading, trailing].map(\.unsafeLayer.position.x)
+    let titleStart = title.unsafeLayer.position.x + Sizing.iOS.navigationBarButtonEdgeInsets + 8 - title.frame.minX
 
     // when: catch them for a swipe
-    let tracks = view.catchForSwipe(isArriving: true)
+    let tracks = view.catchForSwipe(isArriving: true, onLayout: { _ in })
 
-    // then: each one goes from where the pop brings it from to where it is, and fades in
-    for (track, (part, start)) in zip(tracks, zip([title, leading, trailing], starts)) {
+    // then: each one goes from where the pop brings it from to where it is, and fades in, without animations
+    for (track, (part, (start, home))) in zip(tracks, zip([title, leading, trailing], zip(starts, homes))) {
       let x = try track.x.unwrap()
       expect(x.start) == start
       expect(x.caught) == start
-      expect(x.end) == part.unsafeLayer.position.x
-      expect((part.unsafeLayer.animation(forKey: "page-transition-hold-opacity") as? CABasicAnimation)?.toValue as? Float) == 0
-      track.drag(to: 1, caughtAt: 0, velocity: 0)
-      expect((part.unsafeLayer.animation(forKey: "page-transition-hold-opacity") as? CABasicAnimation)?.toValue as? Float) == 1
+      expect(x.end) == home
+      expect(part.unsafeLayer.opacity) == 0
+      expect(part.unsafeLayer.animationKeys()) == nil
+      track.apply(1, caughtAt: 0)
+      expect(part.unsafeLayer.position.x) == home
+      expect(part.unsafeLayer.opacity) == 1
     }
-    expect(starts[0]) == title.unsafeLayer.position.x + Sizing.iOS.navigationBarButtonEdgeInsets + 8 - title.frame.minX
+    expect(starts[0]) == titleStart
+  }
+
+  func test_catchForSwipe_layout() throws {
+    // given: items in a window that a pop brings in, caught for a swipe
+    let (view, window) = makeViewInWindow()
+    defer { window.close() }
+    view.animateIn(.pop)
+    let (title, leading, trailing) = try parts(of: view)
+    var layouts: [SwipeTrack.Layout] = []
+    _ = view.catchForSwipe(isArriving: true, onLayout: { layouts = $0 })
+    expect(layouts.isEmpty) == true
+
+    // when: the title changes, and the items lay out
+    view.update(NavigationBarContent(title: "A longer title for the page"))
+    view.layoutIfNeeded()
+
+    // then: the swipe gets each part's place in the new layout
+    expect(layouts.map(\.layer)) == [title.unsafeLayer, leading.unsafeLayer, trailing.unsafeLayer]
+    let titleLayout = try layouts.first.unwrap()
+    expect(titleLayout.x.end) == title.unsafeLayer.position.x
+    expect(titleLayout.x.start) == title.unsafeLayer.position.x + Sizing.iOS.navigationBarButtonEdgeInsets + 8 - title.frame.minX
   }
   #endif
 

@@ -109,21 +109,21 @@ final class ViewSlides {
     }
   }
 
-  /// Catches the view where it shows on screen for a swipe, and holds it there. The slides don't end until the view
-  /// moves again or is released.
+  /// Catches the view where it shows on screen for a swipe, which then moves it without animations. The slides don't
+  /// end until the view slides again.
   ///
   /// - Returns: The position that the view shows.
-  func hold() -> CGPoint {
+  func catchForSwipe() -> CGPoint {
     PageTransition.catchPosition(view.unsafeLayer)
   }
 
-  /// Lets go of the view that a swipe holds, so it slides on to its frame, and the slides end then.
+  /// Slides the view that a swipe let go of on to its frame, and the slides end then.
   func release() {
     count += 1
     PageTransition.release(view.unsafeLayer, key: "\(Constants.slideKey)-\(count)")
   }
 
-  /// Ends all slides in the order that they began, and removes their animations, so the view is where it belongs.
+  /// Ends all slides in the order that they began, and removes their animations, so the view shows at its frame.
   func endAll() {
     let slides = slides
     self.slides = []
@@ -133,13 +133,13 @@ final class ViewSlides {
     }
   }
 
-  /// Removes the animations of all slides and moves, and lets go of the view if a swipe holds it.
+  /// Removes the animations of all slides and moves, and ends the catch of a swipe.
   private func removeAnimations() {
     let layer = view.unsafeLayer
     for key in layer.animationKeys() ?? [] where key.hasPrefix(Constants.slideKey) {
       layer.removeAnimation(forKey: key)
     }
-    PageTransition.stopHolding(layer)
+    PageTransition.endCatch(layer)
   }
 
   /// Ends a slide, if it hasn't ended.
