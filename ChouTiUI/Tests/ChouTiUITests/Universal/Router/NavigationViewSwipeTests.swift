@@ -1082,6 +1082,48 @@ class NavigationViewSwipeTests: XCTestCase {
     }
   }
 
+  func test_swipe_afterMove() throws {
+    for (mode, isPush) in [(NavigationView.SwipeBack.edge, true), (.edge, false), (.full, true), (.full, false)] {
+      let name = "\(mode) \(isPush ? "push" : "pop")"
+
+      // given: a finger that lands in the middle of a page that slides in or out
+      let (navigationView, window) = makeNavigationView()
+      defer { window.close() }
+      navigationView.swipeBack = mode
+      var backCount = 0
+      navigationView.onBack = { [weak navigationView] in
+        backCount += 1
+        navigationView?.pop(animated: true, completion: nil)
+        return true
+      }
+      navigationView.push(PlainPage(), animated: false, completion: nil)
+      navigationView.push(PlainPage(), animated: false, completion: nil)
+      var isMoveEnded = false
+      if isPush {
+        navigationView.push(PlainPage(), animated: true, completion: { isMoveEnded = true })
+      } else {
+        navigationView.pop(animated: true, completion: { isMoveEnded = true })
+      }
+      CATransaction.flush()
+      let point = CGPoint(x: 150, y: 300)
+      expect(navigationView.receiveSwipeTouch(at: point, on: navigationView.hitTest(point, with: nil)), name) == true
+
+      // when: it drags to the right once the page is at rest
+      expect(isMoveEnded, name).toEventually(beTrue())
+
+      // then: the swipe doesn't start
+      expect(navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0)), name) == false
+      expect(backCount, name) == 0
+
+      // when: a finger lands at rest near the left edge
+      let edgePoint = CGPoint(x: 5, y: 300)
+      expect(navigationView.receiveSwipeTouch(at: edgePoint, on: navigationView.hitTest(edgePoint, with: nil)), name) == true
+
+      // then: it can swipe back
+      expect(navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0)), name) == true
+    }
+  }
+
   func test_swipe_twoPops() throws {
     // given: two pages that slide out after two pops from code
     let (navigationView, window) = makeNavigationView()

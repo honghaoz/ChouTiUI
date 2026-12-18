@@ -108,6 +108,9 @@ public final class NavigationView: BaseView, NavigationViewType {
 
   /// The view that the swipe recognizer's touch started on.
   private weak var swipeTouchView: View?
+
+  /// Whether the swipe recognizer's touch started while a page moved.
+  private var isSwipeTouchOnMovingPage = false
   #endif
 
   // MARK: - Init
@@ -323,18 +326,20 @@ public final class NavigationView: BaseView, NavigationViewType {
       return false
     }
     swipeTouchView = view
+    isSwipeTouchOnMovingPage = isMoving
     return true
   }
 
   /// Returns whether the swipe recognizer can begin as the finger starts to move: when it moves to the right, the top
-  /// page can swipe back, and a scroll view under the finger doesn't scroll instead.
+  /// page can swipe back, and a scroll view under the finger doesn't scroll instead. A touch that started while a page
+  /// moved can only catch it, while it still moves.
   ///
   /// The swipe starts once the recognizer begins, since it can still wait for other recognizers, and fail.
   ///
   /// - Parameter velocity: How fast the finger moves, in points per second.
   /// - Returns: Whether the recognizer can begin.
   func shouldBeginSwipe(velocity: CGPoint) -> Bool {
-    guard swipe == nil else {
+    guard swipe == nil, !isSwipeTouchOnMovingPage || isMoving else {
       return false
     }
     if poppingSlot != nil {
