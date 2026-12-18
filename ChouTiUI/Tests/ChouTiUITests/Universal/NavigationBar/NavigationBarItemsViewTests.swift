@@ -439,7 +439,8 @@ class NavigationBarItemsViewTests: XCTestCase {
         expect(fade.values as? [Float]) == [1, 1, 0]
         expect(fade.duration).to(beApproximatelyEqual(to: duration, within: 1e-9))
         expect(part.unsafeLayer.opacity) == 0
-        expect(fade.duration < PageTransition.slideDuration) == true
+        let move = try (part.unsafeLayer.animationKeys().unwrap().compactMap { part.unsafeLayer.animation(forKey: $0) as? CASpringAnimation }.first).unwrap()
+        expect(fade.duration < move.duration) == true
       }
     }
   }

@@ -124,7 +124,7 @@ class ViewSlidesTests: XCTestCase {
     expect(animation.mass) == 3
     expect(animation.stiffness) == 1000
     expect(animation.damping) == 500
-    expect(animation.duration) == animation.settlingDuration
+    expect(animation.duration) == PageTransition.slideDuration(distance: (30 * 30 + 200 * 200 as CGFloat).squareRoot())
     expect(slides.isSliding) == true
     expect(isEnded) == false
 

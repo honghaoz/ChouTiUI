@@ -45,8 +45,16 @@ import ChouTi
 @MainActor
 enum PageTransition {
 
-  /// The duration of a slide, which runs until the spring settles so that it doesn't jump at the end.
-  nonisolated static let slideDuration: TimeInterval = Constants.spring.settlingDuration()
+  /// The duration of a slide over a distance, which runs until less than half a point of it is left, so that it doesn't
+  /// jump at the end, and ends as soon as it shows at rest.
+  ///
+  /// - Parameters:
+  ///   - distance: The distance, in points.
+  ///   - velocity: The velocity toward where the slide ends, in its distances per second.
+  /// - Returns: The duration.
+  static func slideDuration(distance: CGFloat, velocity: CGFloat = 0) -> TimeInterval {
+    duration(of: releaseSpring(velocity: velocity), distance: distance, restingDistance: Constants.minimumDistance)
+  }
 
   // MARK: - Slide
 
@@ -127,10 +135,11 @@ enum PageTransition {
     if !ends.isEmpty {
       state.slideEnds[slideId] = ends
     }
+    let distance = (from.x * from.x + from.y * from.y).squareRoot()
     layer.animate(
       key: key,
       keyPath: Constants.positionKeyPath,
-      timing: AnimationTiming(timing: .spring(spring, duration: duration(of: spring))),
+      timing: AnimationTiming(timing: .spring(spring, duration: duration(of: spring, distance: distance, restingDistance: Constants.minimumDistance))),
       from: { _ in from },
       to: { _ in .zero },
       model: { $0.position },
@@ -209,7 +218,7 @@ enum PageTransition {
     layer.animate(
       key: Constants.opacityKeyPath,
       keyPath: Constants.opacityKeyPath,
-      timing: AnimationTiming(timing: .spring(spring, duration: duration(of: spring))),
+      timing: AnimationTiming(timing: .spring(spring, duration: duration(of: spring, distance: CGFloat(abs(distance)), restingDistance: CGFloat(Constants.minimumOpacityDistance)))),
       from: { _ in caught.opacity },
       to: { _ in endOpacity },
       model: nil,
@@ -407,12 +416,43 @@ enum PageTransition {
     )
   }
 
-  /// The duration of a spring, which runs until it settles.
+  /// The duration of a slide's spring over a distance, which runs until less than a resting distance of it is left.
   ///
-  /// - Parameter spring: The spring.
+  /// The spring is damped critically, as Core Animation damps a spring at most critically, and doesn't start faster
+  /// than `Constants.fastestVelocity`, so what is left of the distance only gets smaller.
+  ///
+  /// - Parameters:
+  ///   - spring: The spring.
+  ///   - distance: The distance.
+  ///   - restingDistance: The distance under which the spring shows at rest.
   /// - Returns: The duration.
-  private static func duration(of spring: SpringDescriptor) -> TimeInterval {
-    spring.initialVelocity == 0 ? slideDuration : spring.settlingDuration()
+  private static func duration(of spring: SpringDescriptor, distance: CGFloat, restingDistance: CGFloat) -> TimeInterval {
+    // what is left of the distance with a critically damped spring, see `AnimationCurve`
+    let frequency = Double((spring.stiffness / spring.mass).squareRoot())
+    let velocity = Double(spring.initialVelocity)
+    let fraction = Double(restingDistance / distance)
+    func left(at time: Double) -> Double {
+      exp(-frequency * time) * (1 + (frequency - velocity) * time)
+    }
+
+    guard fraction < 1 else {
+      return Constants.shortestDuration
+    }
+    var shortest = 0.0
+    var longest = 1.0
+    while left(at: longest) >= fraction {
+      shortest = longest
+      longest *= 2
+    }
+    for _ in 0 ..< 30 {
+      let time = (shortest + longest) / 2
+      if left(at: time) < fraction {
+        longest = time
+      } else {
+        shortest = time
+      }
+    }
+    return max(longest, Constants.shortestDuration)
   }
 
   // MARK: - State
@@ -514,10 +554,16 @@ enum PageTransition {
     /// frequency.
     static let fastestVelocity: CGFloat = (spring.stiffness / spring.mass).squareRoot()
 
-    /// The distance, in points, under which a slide that starts from a caught layer starts at rest.
+    /// The distance, in points, under which a layer shows at rest: a slide ends once less of it is left, and a slide
+    /// from a caught layer that close starts at rest.
     static let minimumDistance: CGFloat = 0.5
 
-    /// The change of opacity under which a fade that starts from a caught layer starts at rest.
+    /// The change of opacity under which a layer shows at rest: a fade from a caught layer ends once less of it is left,
+    /// and starts at rest when it's that close.
     static let minimumOpacityDistance: Float = 0.001
+
+    /// The duration of a slide or a fade that shows at rest from its start, which is short, as a zero duration is Core
+    /// Animation's default one.
+    static let shortestDuration: TimeInterval = 0.001
   }
 }

@@ -882,6 +882,54 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(pageRecorder.events) == [.viewWillAppear, .viewDidAppear]
   }
 
+  func test_touchDown_nearlyHome() throws {
+    // given: a page with a button that slides in, and is nearly in
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    let page = PlainPage()
+    let button = BaseView(frame: CGRect(x: 0, y: 0, width: 300, height: 480))
+    page.addSubview(button)
+    let pageRecorder = AppearanceRecorder(page)
+    var isPushed = false
+    navigationView.push(page, animated: true, completion: { isPushed = true })
+    let pageHost = try hostView(of: page)
+    let home = pageHost.unsafeLayer.position.x
+    expect(try self.shownX(of: pageHost) - home < 2).toEventually(beEqual(to: true))
+    expect(isPushed) == false
+
+    // when: a finger taps it
+    navigationView.touchDown(at: CGPoint(x: 200, y: 240))
+    navigationView.touchUp()
+    let tapTime = CACurrentMediaTime()
+
+    // then: the push ends as soon as the page shows in, and the button takes touches
+    expect(isPushed).toEventually(beEqual(to: true), timeout: 1)
+    expect(CACurrentMediaTime() - tapTime < 0.3) == true
+    expect(pageRecorder.events) == [.viewWillAppear, .viewDidAppear]
+    expect(navigationView.hitTest(CGPoint(x: 120, y: 220), with: nil)) === button
+  }
+
+  func test_push_endsAtRest() throws {
+    // given: a navigation view
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+
+    // when: push a page
+    let page = PlainPage()
+    var pushTime: TimeInterval?
+    navigationView.push(page, animated: true, completion: { pushTime = CACurrentMediaTime() })
+    let pageHost = try hostView(of: page)
+    let home = pageHost.unsafeLayer.position.x
+    let startTime = CACurrentMediaTime()
+
+    // then: the push takes about as long as a settled spring, and ends once the page shows in
+    expect(pushTime).toEventuallyNot(beNil(), timeout: 2)
+    let duration = try pushTime.unwrap() - startTime
+    expect(duration > 0.3) == true
+    expect(duration < 0.8) == true
+    expect(try abs(shownX(of: pageHost) - home) < 0.5) == true
+  }
+
   func test_touchDown_notHeld() throws {
     let touches: [(String, CGPoint, NavigationView.SwipeBack)] = [
       ("bar", CGPoint(x: 150, y: 20), .edge),
@@ -913,6 +961,7 @@ class NavigationViewSwipeTests: XCTestCase {
     for isFinishing in [true, false] {
       // given: a page that slides in under a bar, held by a finger
       let root = PlainPage()
+      root.navigationBarContent.value.title = "Root"
       let bar = NavigationBar()
       let (navigationView, window) = makeNavigationView(rootPage: root, bar: bar)
       defer { window.close() }
@@ -926,6 +975,7 @@ class NavigationViewSwipeTests: XCTestCase {
       let rootHome = rootHost.unsafeLayer.position
       let rootTitleHome = try title(of: root, in: bar).unsafeLayer.position
       let page = PlainPage()
+      page.navigationBarContent.value.title = "Page"
       var isPushed = false
       navigationView.push(page, animated: true, completion: { isPushed = true })
       let pageHost = try hostView(of: page)
