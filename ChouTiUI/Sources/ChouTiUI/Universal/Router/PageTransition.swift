@@ -363,12 +363,6 @@ enum PageTransition {
   ///   - time: The time in the layer's time space.
   /// - Returns: The position.
   private static func shownPosition(of layer: CALayer, with slides: [(key: String, animation: CAPropertyAnimation)], at time: TimeInterval) -> CGPoint {
-    let hasOtherAnimations = (layer.animationKeys() ?? []).contains { key in
-      (layer.animation(forKey: key) as? CAPropertyAnimation).map { $0.keyPath == Constants.positionKeyPath && $0.value(forKey: Constants.transitionKey) == nil } ?? false
-    }
-    guard hasOtherAnimations else {
-      return layer.shownValue(forKeyPath: Constants.positionKeyPath, at: time) as? CGPoint ?? layer.position
-    }
     // a layer of its own with only the slides computes the position without the other animations, and the copies have no
     // delegates, so the slides don't end
     let slidesLayer = CALayer()

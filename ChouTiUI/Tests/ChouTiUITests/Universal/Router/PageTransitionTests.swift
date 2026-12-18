@@ -426,6 +426,27 @@ class PageTransitionTests: XCTestCase {
     expect(layer.animationKeys()) == ["pulse"]
   }
 
+  func test_catchOpacity_withoutFade_keepsOtherAnimations() throws {
+    // given: a view in a window that pulses on its own, without a fade
+    let (view, window) = makeView()
+    defer { window.close() }
+    let layer = view.unsafeLayer
+    let pulse = CABasicAnimation(keyPath: "opacity")
+    pulse.fromValue = 0.5
+    pulse.toValue = 0.5
+    pulse.duration = 10
+    layer.add(pulse, forKey: "pulse")
+    CATransaction.flush()
+    expect(layer.presentation()?.opacity).toEventually(beEqual(to: 0.5))
+
+    // when: catch it
+    let opacity = PageTransition.catchOpacity(layer)
+
+    // then: it's caught at its opacity, without the pulse, which goes on
+    expect(opacity) == 1
+    expect(layer.animationKeys()) == ["pulse"]
+  }
+
   func test_letGo_notCaught() {
     // given: a view in a window that slides
     let (view, window) = makeView()

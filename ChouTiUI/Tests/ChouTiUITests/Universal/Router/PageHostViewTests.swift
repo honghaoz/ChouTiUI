@@ -381,7 +381,7 @@ class PageHostViewTests: XCTestCase {
     hostView.setShadowVisible(false, animated: true)
 
     // when: catch the shadow for a swipe
-    let track = hostView.catchShadowForSwipe(isShowing: false)
+    let track = hostView.catchShadowForSwipe()
 
     // then: it shows where it is without animations, and fades out with the swipe
     expect(track.layer) === layer

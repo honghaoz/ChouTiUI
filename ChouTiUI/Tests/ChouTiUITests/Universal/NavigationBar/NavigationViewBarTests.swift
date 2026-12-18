@@ -86,43 +86,26 @@ class NavigationViewBarTests: XCTestCase {
   }
 
   func test_pushAndPop_emptyItems() throws {
-    #if os(iOS)
-    let holds = [false, true]
-    #else
-    let holds = [false]
-    #endif
-    for isHeld in holds {
-      // given: a navigation view with a bar, and pages without a title or buttons, whose items draw nothing
-      let bar = NavigationBar()
-      let navigationView = NavigationView(rootPage: BarPage(title: ""), bar: bar)
-      navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
-      let window = RouterTestWindow(view: navigationView)
-      defer { window.close() }
-      navigationView.layoutIfNeeded()
-      var completions: [String] = []
+    // given: a navigation view with a bar, and pages without a title or buttons, whose items draw nothing
+    let bar = NavigationBar()
+    let navigationView = NavigationView(rootPage: BarPage(title: ""), bar: bar)
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    navigationView.layoutIfNeeded()
+    var completions: [String] = []
 
-      for index in 0 ..< 3 {
-        // when: push a page and pop it, and a finger taps each one as it moves
-        navigationView.push(BarPage(title: ""), animated: true, completion: { completions.append("push \(index)") })
-        #if os(iOS)
-        if isHeld {
-          tap(navigationView)
-        }
-        #endif
-        expect(completions.count, "\(isHeld)").toEventually(beEqual(to: index * 2 + 1))
-        navigationView.pop(animated: true, completion: { completions.append("pop \(index)") })
-        #if os(iOS)
-        if isHeld {
-          tap(navigationView)
-        }
-        #endif
-        expect(completions.count, "\(isHeld)").toEventually(beEqual(to: index * 2 + 2))
-      }
-
-      // then: every transition ends, and the items that left are gone
-      expect(completions, "\(isHeld)") == ["push 0", "pop 0", "push 1", "pop 1", "push 2", "pop 2"]
-      expect(self.itemsViews(in: bar).count, "\(isHeld)").toEventually(beEqual(to: 1))
+    // when: push a page and pop it, a few times
+    for index in 0 ..< 3 {
+      navigationView.push(BarPage(title: ""), animated: true, completion: { completions.append("push \(index)") })
+      expect(completions.count).toEventually(beEqual(to: index * 2 + 1))
+      navigationView.pop(animated: true, completion: { completions.append("pop \(index)") })
+      expect(completions.count).toEventually(beEqual(to: index * 2 + 2))
     }
+
+    // then: every transition ends, and the items that left are gone
+    expect(completions) == ["push 0", "pop 0", "push 1", "pop 1", "push 2", "pop 2"]
+    expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
   }
 
   func test_pushAndPop_itemsLeaveFromWhereTheyAre() throws {
@@ -974,18 +957,6 @@ class NavigationViewBarTests: XCTestCase {
   ///
   /// - Parameter title: The title.
   /// - Returns: The page.
-  #if os(iOS)
-  /// Taps a navigation view's page as it moves.
-  ///
-  /// - Parameter navigationView: The navigation view.
-  private func tap(_ navigationView: NavigationView) {
-    CATransaction.flush()
-    wait(timeout: 0.1)
-    navigationView.touchDown(at: CGPoint(x: 200, y: 240))
-    navigationView.touchUp()
-  }
-  #endif
-
   private func makePage(title: String) -> BarPage {
     let page = BarPage(title: title)
     page.navigationTrailingBarButtonItems = [.title("Done", action: {})]

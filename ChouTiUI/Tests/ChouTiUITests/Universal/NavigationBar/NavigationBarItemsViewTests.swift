@@ -526,7 +526,7 @@ class NavigationBarItemsViewTests: XCTestCase {
     let homes = [title, leading, trailing].map(\.unsafeLayer.position.x)
 
     // when: catch them for a swipe
-    let tracks = view.catchForSwipe(isArriving: false, isPush: false, onLayout: { _ in })
+    let tracks = view.catchForSwipe(isArriving: false, onLayout: { _ in })
 
     // then: each one goes from where it is to where the pop takes it, and fades out, without animations
     expect(tracks.map(\.layer)) == [title.unsafeLayer, leading.unsafeLayer, trailing.unsafeLayer]
@@ -553,7 +553,7 @@ class NavigationBarItemsViewTests: XCTestCase {
     let titleStart = title.unsafeLayer.position.x + Sizing.iOS.navigationBarButtonEdgeInsets + 8 - title.frame.minX
 
     // when: catch them for a swipe
-    let tracks = view.catchForSwipe(isArriving: true, isPush: false, onLayout: { _ in })
+    let tracks = view.catchForSwipe(isArriving: true, onLayout: { _ in })
 
     // then: each one goes from where the pop brings it from to where it is, and fades in, without animations
     for (track, (part, (start, home))) in zip(tracks, zip([title, leading, trailing], zip(starts, homes))) {
@@ -577,7 +577,7 @@ class NavigationBarItemsViewTests: XCTestCase {
     view.animateIn(.pop)
     let (title, leading, trailing) = try parts(of: view)
     var layouts: [SwipeTrack.Layout] = []
-    _ = view.catchForSwipe(isArriving: true, isPush: false, onLayout: { layouts = $0 })
+    _ = view.catchForSwipe(isArriving: true, onLayout: { layouts = $0 })
     expect(layouts.isEmpty) == true
 
     // when: the title changes, and the items lay out
