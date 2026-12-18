@@ -85,6 +85,29 @@ class NavigationViewBarTests: XCTestCase {
     expect(trailing.frame.size) == BarButtonItem.title("Done", action: {}).size(at: trailing.displayScale)
   }
 
+  func test_pushAndPop_emptyItems() throws {
+    // given: a navigation view with a bar, and pages without a title or buttons, whose items draw nothing
+    let bar = NavigationBar()
+    let navigationView = NavigationView(rootPage: BarPage(title: ""), bar: bar)
+    navigationView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    navigationView.layoutIfNeeded()
+    var completions: [String] = []
+
+    // when: push a page and pop it, a few times
+    for index in 0 ..< 3 {
+      navigationView.push(BarPage(title: ""), animated: true, completion: { completions.append("push \(index)") })
+      expect(completions.count).toEventually(beEqual(to: index * 2 + 1))
+      navigationView.pop(animated: true, completion: { completions.append("pop \(index)") })
+      expect(completions.count).toEventually(beEqual(to: index * 2 + 2))
+    }
+
+    // then: every transition ends, and the items that left are gone
+    expect(completions) == ["push 0", "pop 0", "push 1", "pop 1", "push 2", "pop 2"]
+    expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
+  }
+
   func test_pushAndPop_itemsLeaveFromWhereTheyAre() throws {
     // given: a navigation view with a bar, and a pushed page with buttons on both sides
     let bar = NavigationBar()
@@ -118,6 +141,8 @@ class NavigationViewBarTests: XCTestCase {
         expect(away.x < 0) == isPush
       }
       expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
+      // the items that came in slide farther than the ones that left, and end later
+      expect(try self.itemsViews(in: bar).flatMap(\.subviews).allSatisfy { $0.unsafeLayer.animationKeys() == nil }).toEventually(beEqual(to: true))
     }
   }
 

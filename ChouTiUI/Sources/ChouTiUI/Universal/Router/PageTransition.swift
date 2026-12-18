@@ -45,8 +45,16 @@ import ChouTi
 @MainActor
 enum PageTransition {
 
-  /// The duration of a slide, which runs until the spring settles so that it doesn't jump at the end.
-  nonisolated static let slideDuration: TimeInterval = Constants.spring.settlingDuration()
+  /// The duration of a slide over a distance, which runs until less than half a point of it is left, so that it doesn't
+  /// jump at the end, and ends as soon as it shows at rest.
+  ///
+  /// - Parameters:
+  ///   - distance: The distance, in points.
+  ///   - velocity: The velocity toward where the slide ends, in its distances per second.
+  /// - Returns: The duration.
+  static func slideDuration(distance: CGFloat, velocity: CGFloat = 0) -> TimeInterval {
+    duration(of: releaseSpring(velocity: velocity), distance: distance, restingDistance: Constants.minimumDistance)
+  }
 
   // MARK: - Slide
 
@@ -88,6 +96,7 @@ enum PageTransition {
     animation.isAdditive = true
     animation.duration = .infinity
     animation.beginTime = Constants.beginTime
+    animation.setValue(true, forKey: Constants.transitionKey)
     layer.add(animation, forKey: Constants.awayKey)
   }
 
@@ -126,16 +135,18 @@ enum PageTransition {
     if !ends.isEmpty {
       state.slideEnds[slideId] = ends
     }
+    let distance = (from.x * from.x + from.y * from.y).squareRoot()
     layer.animate(
       key: key,
       keyPath: Constants.positionKeyPath,
-      timing: AnimationTiming(timing: .spring(spring, duration: duration(of: spring))),
+      timing: AnimationTiming(timing: .spring(spring, duration: duration(of: spring, distance: distance, restingDistance: Constants.minimumDistance))),
       from: { _ in from },
       to: { _ in .zero },
       model: { $0.position },
       updateAnimation: {
         $0.isAdditive = true
         $0.beginTime = Constants.beginTime
+        $0.setValue(true, forKey: Constants.transitionKey)
         if !ends.isEmpty {
           $0.setValue(slideId, forKey: Constants.slideIdKey)
           $0.delegate = AnimationDelegate(animationDidStop: { _, _ in state.endSlide(slideId) })
@@ -207,7 +218,7 @@ enum PageTransition {
     layer.animate(
       key: Constants.opacityKeyPath,
       keyPath: Constants.opacityKeyPath,
-      timing: AnimationTiming(timing: .spring(spring, duration: duration(of: spring))),
+      timing: AnimationTiming(timing: .spring(spring, duration: duration(of: spring, distance: CGFloat(abs(distance)), restingDistance: CGFloat(Constants.minimumOpacityDistance)))),
       from: { _ in caught.opacity },
       to: { _ in endOpacity },
       model: nil,
@@ -230,14 +241,14 @@ enum PageTransition {
     // and has none of this turn's animations, and the animation clock is pinned at its first read in this turn, such as
     // by the pop that the swipe starts
     let time = layer.convertTime(CACurrentMediaTime(), from: nil)
-    let position = layer.shownValue(forKeyPath: Constants.positionKeyPath, at: time) as? CGPoint ?? layer.position
+    let slides = (layer.animationKeys() ?? []).compactMap { key in
+      (layer.animation(forKey: key) as? CAPropertyAnimation).flatMap { $0.value(forKey: Constants.transitionKey) == nil ? nil : (key, $0) }
+    }
+    let position = shownPosition(of: layer, with: slides, at: time)
     let state = state(of: layer)
     var ends = state.positionCatch?.ends ?? []
-    for key in layer.animationKeys() ?? [] {
-      guard let animation = layer.animation(forKey: key) as? CAPropertyAnimation, animation.keyPath == Constants.positionKeyPath else {
-        continue
-      }
-      if let slideId = animation.value(forKey: Constants.slideIdKey) as? Int, let slideEnds = state.slideEnds.removeValue(forKey: slideId) {
+    for (key, slide) in slides {
+      if let slideId = slide.value(forKey: Constants.slideIdKey) as? Int, let slideEnds = state.slideEnds.removeValue(forKey: slideId) {
         ends += slideEnds
       }
       layer.removeAnimation(forKey: key)
@@ -343,35 +354,43 @@ enum PageTransition {
 
   // MARK: - Shown Values
 
-  /// The opacity that a layer shows, or shows once its animations are on screen.
+  /// The position that a layer shows with its model value and a transition's slides, at a time. The layer's other
+  /// animations, which a catch leaves running, aren't a part of it.
   ///
-  /// A layer whose fades are all new this turn shows where they begin, since its presentation layer doesn't have them
-  /// yet. A fade is a keyframe animation, which `shownValue(forKeyPath:)` doesn't evaluate.
+  /// - Parameters:
+  ///   - layer: The layer.
+  ///   - slides: The keys and the animations of the transition's slides, in the order that they apply.
+  ///   - time: The time in the layer's time space.
+  /// - Returns: The position.
+  private static func shownPosition(of layer: CALayer, with slides: [(key: String, animation: CAPropertyAnimation)], at time: TimeInterval) -> CGPoint {
+    // a layer of its own with only the slides computes the position without the other animations, and the copies have no
+    // delegates, so the slides don't end
+    let slidesLayer = CALayer()
+    slidesLayer.position = layer.position
+    for (key, animation) in slides {
+      let copy = animation.copy() as? CAAnimation ?? animation
+      copy.delegate = nil
+      slidesLayer.add(copy, forKey: key)
+    }
+    return slidesLayer.shownValue(forKeyPath: Constants.positionKeyPath, at: time) as? CGPoint ?? layer.position
+  }
+
+  /// The opacity that a layer's fade shows, or shows once it's on screen, which is the layer's opacity without a fade.
+  ///
+  /// A fade that is new this turn shows where it begins, since the presentation layer doesn't have it yet. A fade is a
+  /// keyframe animation, which `shownValue(forKeyPath:)` doesn't evaluate.
   ///
   /// - Parameter layer: The layer.
   /// - Returns: The opacity.
   private static func shownOpacity(of layer: CALayer) -> Float {
-    var opacity = layer.opacity
-    for animation in animations(of: layer, keyPath: Constants.opacityKeyPath) {
-      guard animation.beginTime == 0 else {
-        return layer.presentation()?.opacity ?? opacity
-      }
-      let start = (animation as? CAKeyframeAnimation)?.values?.first ?? (animation as? CABasicAnimation)?.fromValue
-      if let start = (start as? NSNumber)?.floatValue {
-        opacity = start
-      }
+    guard let fade = layer.animation(forKey: Constants.opacityKeyPath) as? CAPropertyAnimation else {
+      return layer.opacity
     }
-    return opacity
-  }
-
-  /// The animations of a layer's key path, in the order that they apply.
-  ///
-  /// - Parameters:
-  ///   - layer: The layer.
-  ///   - keyPath: The key path.
-  /// - Returns: The animations.
-  private static func animations(of layer: CALayer, keyPath: String) -> [CAPropertyAnimation] {
-    (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CAPropertyAnimation }.filter { $0.keyPath == keyPath }
+    guard fade.beginTime == 0 else {
+      return layer.presentation()?.opacity ?? layer.opacity
+    }
+    let start = (fade as? CAKeyframeAnimation)?.values?.first ?? (fade as? CABasicAnimation)?.fromValue
+    return (start as? NSNumber)?.floatValue ?? layer.opacity
   }
 
   // MARK: - Spring
@@ -391,12 +410,43 @@ enum PageTransition {
     )
   }
 
-  /// The duration of a spring, which runs until it settles.
+  /// The duration of a slide's spring over a distance, which runs until less than a resting distance of it is left.
   ///
-  /// - Parameter spring: The spring.
+  /// The spring is damped critically, as Core Animation damps a spring at most critically, and doesn't start faster
+  /// than `Constants.fastestVelocity`, so what is left of the distance only gets smaller.
+  ///
+  /// - Parameters:
+  ///   - spring: The spring.
+  ///   - distance: The distance.
+  ///   - restingDistance: The distance under which the spring shows at rest.
   /// - Returns: The duration.
-  private static func duration(of spring: SpringDescriptor) -> TimeInterval {
-    spring.initialVelocity == 0 ? slideDuration : spring.settlingDuration()
+  private static func duration(of spring: SpringDescriptor, distance: CGFloat, restingDistance: CGFloat) -> TimeInterval {
+    // what is left of the distance with a critically damped spring, see `AnimationCurve`
+    let frequency = Double((spring.stiffness / spring.mass).squareRoot())
+    let velocity = Double(spring.initialVelocity)
+    let fraction = Double(restingDistance / distance)
+    func left(at time: Double) -> Double {
+      exp(-frequency * time) * (1 + (frequency - velocity) * time)
+    }
+
+    guard fraction < 1 else {
+      return Constants.shortestDuration
+    }
+    var shortest = 0.0
+    var longest = 1.0
+    while left(at: longest) >= fraction {
+      shortest = longest
+      longest *= 2
+    }
+    for _ in 0 ..< 30 {
+      let time = (shortest + longest) / 2
+      if left(at: time) < fraction {
+        longest = time
+      } else {
+        shortest = time
+      }
+    }
+    return max(longest, Constants.shortestDuration)
   }
 
   // MARK: - State
@@ -487,6 +537,9 @@ enum PageTransition {
     /// The key of a slide's id in its animation.
     static let slideIdKey = "page-transition-slide-id"
 
+    /// The key that marks the animations of a transition's slides, which a catch stops, and no other animation.
+    static let transitionKey = "page-transition"
+
     /// The spring of a slide.
     static let spring = SpringDescriptor(mass: 3, stiffness: 1000, damping: 500)
 
@@ -495,10 +548,16 @@ enum PageTransition {
     /// frequency.
     static let fastestVelocity: CGFloat = (spring.stiffness / spring.mass).squareRoot()
 
-    /// The distance, in points, under which a slide that starts from a caught layer starts at rest.
+    /// The distance, in points, under which a layer shows at rest: a slide ends once less of it is left, and a slide
+    /// from a caught layer that close starts at rest.
     static let minimumDistance: CGFloat = 0.5
 
-    /// The change of opacity under which a fade that starts from a caught layer starts at rest.
+    /// The change of opacity under which a layer shows at rest: a fade from a caught layer ends once less of it is left,
+    /// and starts at rest when it's that close.
     static let minimumOpacityDistance: Float = 0.001
+
+    /// The duration of a slide or a fade that shows at rest from its start, which is short, as a zero duration is Core
+    /// Animation's default one.
+    static let shortestDuration: TimeInterval = 0.001
   }
 }

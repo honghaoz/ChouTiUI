@@ -158,7 +158,7 @@ final class PageHostView: BaseView {
       }
       return
     }
-    PageTransition.fade(shadowLayer, to: opacity, duration: PageTransition.slideDuration, curve: .linear)
+    PageTransition.fade(shadowLayer, to: opacity, duration: PageTransition.slideDuration(distance: bounds.width), curve: .linear)
   }
 
   #if canImport(UIKit)

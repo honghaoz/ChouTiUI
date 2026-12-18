@@ -360,7 +360,7 @@ class PageHostViewTests: XCTestCase {
     expect(layer.opacity) == 0
     let animation = try (layer.animation(forKey: "opacity") as? CAKeyframeAnimation).unwrap()
     expect(animation.values as? [Float]) == [1, 1, 0]
-    expect(animation.duration) == PageTransition.slideDuration
+    expect(animation.duration) == PageTransition.slideDuration(distance: hostView.bounds.width)
 
     // when: show the shadow without animation
     hostView.setShadowVisible(true, animated: false)

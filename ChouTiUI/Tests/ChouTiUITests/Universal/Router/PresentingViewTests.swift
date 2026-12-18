@@ -260,7 +260,7 @@ class PresentingViewTests: XCTestCase {
     expect(animation.mass) == 3
     expect(animation.stiffness) == 1000
     expect(animation.damping) == 500
-    expect(animation.duration) == animation.settlingDuration
+    expect(animation.duration) == PageTransition.slideDuration(distance: presentingView.bounds.height)
     expect((animation.fromValue as? CGPoint)?.y) == presentingView.bounds.height
     expect(animation.toValue as? CGPoint) == .zero
   }
