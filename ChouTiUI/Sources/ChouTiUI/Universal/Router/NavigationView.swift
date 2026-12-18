@@ -288,9 +288,10 @@ public final class NavigationView: BaseView, NavigationViewType {
   // MARK: - Swipe
 
   #if os(iOS)
-  /// Whether a page moves: a swipe drags it, or it slides.
+  /// Whether a page moves: a swipe drags it, or the page on top slides. A page that slides out under a page at rest
+  /// doesn't count, since it can't be touched.
   var isMoving: Bool {
-    swipe != nil || slots.contains { $0.slides.isSliding }
+    swipe != nil || slots.last?.slides.isSliding == true
   }
 
   override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {

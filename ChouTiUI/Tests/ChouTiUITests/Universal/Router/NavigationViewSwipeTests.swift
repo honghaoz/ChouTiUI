@@ -1124,6 +1124,37 @@ class NavigationViewSwipeTests: XCTestCase {
     }
   }
 
+  func test_popThenPush_coveredPop() throws {
+    // given: a page that slides out under a page that replaces it without animation
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    var backCount = 0
+    navigationView.onBack = { [weak navigationView] in
+      backCount += 1
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    navigationView.push(PlainPage(), animated: false, completion: nil)
+    navigationView.push(PlainPage(), animated: false, completion: nil)
+    var isPopEnded = false
+    navigationView.pop(animated: true, completion: { isPopEnded = true })
+    let page = PlainPage()
+    let row = BaseView(frame: CGRect(x: 0, y: 200, width: 300, height: 200))
+    page.addSubview(row)
+    navigationView.push(page, animated: false, completion: nil)
+    CATransaction.flush()
+    expect(isPopEnded) == false
+
+    // then: the page on top is at rest, so a tap goes to its row, and a touch in its middle doesn't swipe back
+    let point = CGPoint(x: 150, y: 300)
+    expect(navigationView.isMoving) == false
+    expect(navigationView.hitTest(point, with: nil)) === row
+    expect(navigationView.receiveSwipeTouch(at: point, on: row)) == false
+    expect(backCount) == 0
+    expect(isPopEnded).toEventually(beTrue())
+    expect(navigationView.pages.last) === page
+  }
+
   func test_swipe_twoPops() throws {
     // given: two pages that slide out after two pops from code
     let (navigationView, window) = makeNavigationView()
