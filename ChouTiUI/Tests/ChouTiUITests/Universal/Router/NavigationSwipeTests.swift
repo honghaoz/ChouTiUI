@@ -221,7 +221,7 @@ class NavigationSwipeTests: XCTestCase {
     let swipe = makeSwipe(page: SwipeTrack(layer: CALayer(), y: 0, x: nil, opacity: nil, release: { _ in }))
 
     // then: it asserts
-    expect(message) == "the page must move to the right"
+    expect(message) == "the page must move"
     expect(swipe.progress) == 0
   }
 

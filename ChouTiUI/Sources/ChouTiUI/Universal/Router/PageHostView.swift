@@ -162,11 +162,13 @@ final class PageHostView: BaseView {
   }
 
   #if canImport(UIKit)
-  /// Catches the shadow where it shows on screen, for a swipe that drags the page's pop, which hides the shadow.
+  /// Catches the shadow where it shows on screen, for a swipe of the page's push, which shows the shadow, or of its pop,
+  /// which hides it.
   ///
-  /// - Returns: How the shadow fades from where the pop starts to where it ends.
-  func catchShadowForSwipe() -> SwipeTrack {
-    .catching(shadowView.unsafeLayer, opacity: (1, 0))
+  /// - Parameter isShowing: Whether the transition shows the shadow, or hides it.
+  /// - Returns: How the shadow fades from where the transition starts to where it ends.
+  func catchShadowForSwipe(isShowing: Bool) -> SwipeTrack {
+    .catching(shadowView.unsafeLayer, opacity: isShowing ? (0, 1) : (1, 0))
   }
   #endif
 

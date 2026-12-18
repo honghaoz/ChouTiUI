@@ -344,6 +344,48 @@ class PageTransitionTests: XCTestCase {
     expect(endCount).toEventually(beEqual(to: 1))
   }
 
+  func test_catchPosition_keepsOtherAnimations() throws {
+    // given: a layer that slides, and has a move and a rotation of its own
+    let layer = CALayer()
+    let home = layer.position
+    PageTransition.slide(layer, from: CGPoint(x: -30, y: 0))
+    let move = CABasicAnimation(keyPath: "position")
+    move.fromValue = CGPoint(x: 50, y: 0)
+    move.toValue = CGPoint.zero
+    move.isAdditive = true
+    move.duration = 10
+    layer.add(move, forKey: "move")
+    let rotation = CABasicAnimation(keyPath: "transform.rotation.z")
+    rotation.toValue = CGFloat.pi
+    rotation.duration = 10
+    layer.add(rotation, forKey: "rotation")
+
+    // when: catch it
+    let position = PageTransition.catchPosition(layer)
+
+    // then: it's caught where the slide shows it, and only the slide stops
+    expect(position) == CGPoint(x: home.x - 30, y: home.y)
+    expect(layer.animationKeys()?.sorted()) == ["move", "rotation"]
+  }
+
+  func test_catchOpacity_keepsOtherAnimations() throws {
+    // given: a layer that fades in, and pulses on its own
+    let layer = CALayer()
+    PageTransition.fade(layer, from: 0, to: 1, duration: 0.3, curve: .linear)
+    let pulse = CABasicAnimation(keyPath: "opacity")
+    pulse.fromValue = 0.5
+    pulse.toValue = 1
+    pulse.duration = 10
+    layer.add(pulse, forKey: "pulse")
+
+    // when: catch it
+    let opacity = PageTransition.catchOpacity(layer)
+
+    // then: it's caught where the fade starts, and only the fade stops
+    expect(opacity) == 0
+    expect(layer.animationKeys()) == ["pulse"]
+  }
+
   func test_letGo_notCaught() {
     // given: a view in a window that slides
     let (view, window) = makeView()

@@ -32,7 +32,7 @@
 
 import UIKit
 
-import ComposeUI
+@_spi(Private) import ComposeUI
 @testable import ChouTi
 
 import ChouTiTest
@@ -787,6 +787,371 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(rootRecorder.events.last) == .viewDidDisappear
   }
 
+  // MARK: - Touch
+
+  func test_hitTest_atRest() throws {
+    // given: a navigation view with a bar, and a pushed page with a button
+    let bar = NavigationBar()
+    let (navigationView, window) = makeNavigationView(bar: bar)
+    defer { window.close() }
+    let page = PlainPage()
+    let button = BaseView(frame: CGRect(x: 100, y: 200, width: 50, height: 50))
+    page.addSubview(button)
+    navigationView.push(page, animated: false, completion: nil)
+    navigationView.layoutIfNeeded()
+
+    // then: a touch goes to the page's button, and to the bar
+    expect(navigationView.hitTest(CGPoint(x: 120, y: 220), with: nil)) === button
+    expect(isInBar(navigationView.hitTest(CGPoint(x: 150, y: 20), with: nil), bar)) == true
+  }
+
+  func test_hitTest_whileMoving() throws {
+    for swipeBack in [NavigationView.SwipeBack.edge, .full, .off] {
+      // given: a navigation view with a bar, and a page with a button that slides in
+      let bar = NavigationBar()
+      let (navigationView, window) = makeNavigationView(bar: bar)
+      defer { window.close() }
+      navigationView.swipeBack = swipeBack
+      let page = PlainPage()
+      let button = BaseView(frame: CGRect(x: 0, y: 0, width: 300, height: 480))
+      page.addSubview(button)
+      var isPushed = false
+      navigationView.push(page, animated: true, completion: { isPushed = true })
+      navigationView.layoutIfNeeded()
+
+      // then: the navigation view takes a touch on the page and on the bar, and none outside it
+      expect(navigationView.hitTest(CGPoint(x: 120, y: 220), with: nil), "\(swipeBack)") === navigationView
+      expect(navigationView.hitTest(CGPoint(x: 150, y: 20), with: nil), "\(swipeBack)") === navigationView
+      expect(navigationView.hitTest(CGPoint(x: 150, y: 600), with: nil), "\(swipeBack)") == nil
+
+      // when: the push ends
+      expect(isPushed).toEventually(beEqual(to: true))
+
+      // then: the touches go to the page and the bar again
+      expect(navigationView.hitTest(CGPoint(x: 120, y: 220), with: nil), "\(swipeBack)") === button
+      expect(isInBar(navigationView.hitTest(CGPoint(x: 150, y: 20), with: nil), bar), "\(swipeBack)") == true
+    }
+  }
+
+  func test_hitTest_swipeHeld() throws {
+    // given: a navigation view whose swipe holds a pushed page
+    let bar = NavigationBar()
+    let (navigationView, window) = makeNavigationView(bar: bar)
+    defer { window.close() }
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    navigationView.push(PlainPage(), animated: false, completion: nil)
+    expect(navigationView.beginSwipe()) == true
+
+    // then: the navigation view takes a touch on the page and on the bar
+    expect(navigationView.hitTest(CGPoint(x: 120, y: 220), with: nil)) === navigationView
+    expect(navigationView.hitTest(CGPoint(x: 150, y: 20), with: nil)) === navigationView
+  }
+
+  func test_touchDown_holdsPush() throws {
+    // given: a page that slides in
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    let page = PlainPage()
+    let pageRecorder = AppearanceRecorder(page)
+    var isPushed = false
+    navigationView.push(page, animated: true, completion: { isPushed = true })
+    let pageHost = try hostView(of: page)
+    CATransaction.flush()
+    wait(timeout: 0.05)
+
+    // when: a finger touches the page away from the left edge
+    navigationView.touchDown(at: CGPoint(x: 200, y: 240))
+    let heldX = try shownX(of: pageHost)
+    wait(timeout: 0.1)
+
+    // then: the page stays where it was touched, on its way in
+    expect(try shownX(of: pageHost)) == heldX
+    expect(heldX > 150) == true
+    expect(heldX < 450) == true
+    expect(isPushed) == false
+
+    // when: the finger lifts
+    navigationView.touchUp()
+
+    // then: the page goes on in from there, and the push ends
+    expect(try self.shownX(of: pageHost) < heldX).toEventually(beEqual(to: true))
+    expect(isPushed).toEventually(beEqual(to: true))
+    expect(pageRecorder.events) == [.viewWillAppear, .viewDidAppear]
+  }
+
+  func test_touchDown_notHeld() throws {
+    let touches: [(String, CGPoint, NavigationView.SwipeBack)] = [
+      ("bar", CGPoint(x: 150, y: 20), .edge),
+      ("off", CGPoint(x: 200, y: 240), .off),
+      ("outside", CGPoint(x: 200, y: 600), .full),
+    ]
+    for (name, point, swipeBack) in touches {
+      // given: a page that slides in
+      let (navigationView, window) = makeNavigationView()
+      defer { window.close() }
+      navigationView.swipeBack = swipeBack
+      let page = PlainPage()
+      navigationView.push(page, animated: true, completion: nil)
+      let pageHost = try hostView(of: page)
+      CATransaction.flush()
+      wait(timeout: 0.05)
+
+      // when: a finger touches it where it can't catch the page
+      navigationView.touchDown(at: point)
+      let shownX = try shownX(of: pageHost)
+
+      // then: the page goes on in
+      expect(try self.shownX(of: pageHost) < shownX, name).toEventually(beEqual(to: true))
+      navigationView.touchUp()
+    }
+  }
+
+  func test_touchDown_heldPush_swipe() throws {
+    for isFinishing in [true, false] {
+      // given: a page that slides in under a bar, held by a finger
+      let root = PlainPage()
+      let bar = NavigationBar()
+      let (navigationView, window) = makeNavigationView(rootPage: root, bar: bar)
+      defer { window.close() }
+      var backCount = 0
+      navigationView.onBack = { [weak navigationView] in
+        backCount += 1
+        navigationView?.pop(animated: true, completion: nil)
+        return true
+      }
+      let rootHost = try hostView(of: root)
+      let rootHome = rootHost.unsafeLayer.position
+      let rootTitleHome = try title(of: root, in: bar).unsafeLayer.position
+      let page = PlainPage()
+      var isPushed = false
+      navigationView.push(page, animated: true, completion: { isPushed = true })
+      let pageHost = try hostView(of: page)
+      let pageHome = pageHost.unsafeLayer.position
+      navigationView.layoutIfNeeded()
+      let pageTitle = try title(of: page, in: bar)
+      let pageTitleHome = pageTitle.unsafeLayer.position
+      CATransaction.flush()
+      wait(timeout: 0.05)
+      navigationView.touchDown(at: CGPoint(x: 200, y: 240))
+      let heldX = try shownX(of: pageHost)
+      wait(timeout: 0.05)
+
+      // then: the finger can't drag it to the left
+      expect(navigationView.shouldBeginSwipe(velocity: CGPoint(x: -100, y: 0)), "\(isFinishing)") == false
+
+      // when: the finger drags it to the right
+      expect(navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0)), "\(isFinishing)") == true
+      navigationView.followSwipe(.began, translation: 0, velocity: 100, time: 10)
+
+      // then: the swipe asks to go back, and the pop starts where the page was held
+      expect(backCount, "\(isFinishing)") == 1
+      expect(navigationView.swipe?.slot.page, "\(isFinishing)") === page
+      expect(pageHost.unsafeLayer.position.x).to(beApproximatelyEqual(to: heldX, within: 1))
+      navigationView.followSwipe(.changed, translation: 30, velocity: 100, time: 10)
+      expect(pageHost.unsafeLayer.position.x).to(beApproximatelyEqual(to: heldX + 30, within: 1))
+
+      // when: the finger lets go
+      navigationView.followSwipe(.ended, translation: 30, velocity: isFinishing ? 1000 : -1000, time: 10)
+
+      // then: the page goes, or comes back, and the pages and their titles end where they belong
+      expect(isPushed, "\(isFinishing)").toEventually(beEqual(to: true))
+      if isFinishing {
+        expect(page.superview, "\(isFinishing)").toEventually(beNil())
+        let rootTitle = try title(of: root, in: bar)
+        expect(rootHost.unsafeLayer.animationKeys(), "\(isFinishing)").toEventually(beNil())
+        expect(rootTitle.unsafeLayer.animationKeys(), "\(isFinishing)").toEventually(beNil())
+        expect(rootHost.unsafeLayer.position, "\(isFinishing)") == rootHome
+        expect(rootTitle.unsafeLayer.position, "\(isFinishing)") == rootTitleHome
+      } else {
+        expect(pageHost.unsafeLayer.animationKeys(), "\(isFinishing)").toEventually(beNil())
+        expect(pageTitle.unsafeLayer.animationKeys(), "\(isFinishing)").toEventually(beNil())
+        expect(pageHost.unsafeLayer.position, "\(isFinishing)") == pageHome
+        expect(pageTitle.unsafeLayer.position, "\(isFinishing)") == pageTitleHome
+        expect(navigationView.pages.last, "\(isFinishing)") === page
+      }
+    }
+  }
+
+  func test_touchDown_heldPush_swipeRefused() throws {
+    // given: a page that slides in, held by a finger, and a router that refuses to go back
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    navigationView.onBack = { false }
+    let page = PlainPage()
+    let pageRecorder = AppearanceRecorder(page)
+    var isPushed = false
+    navigationView.push(page, animated: true, completion: { isPushed = true })
+    let pageHost = try hostView(of: page)
+    let pageHome = pageHost.unsafeLayer.position
+    CATransaction.flush()
+    wait(timeout: 0.05)
+    navigationView.touchDown(at: CGPoint(x: 200, y: 240))
+    let heldX = try shownX(of: pageHost)
+
+    // when: the finger drags it to the right, and the navigation view lays out
+    navigationView.followSwipe(.began, translation: 0, velocity: 100, time: 10)
+    navigationView.setNeedsLayout()
+    navigationView.layoutIfNeeded()
+
+    // then: the push goes on in from where the page was held, and ends where the page belongs
+    expect(navigationView.swipe) == nil
+    expect(try shownX(of: pageHost)).to(beApproximatelyEqual(to: heldX, within: 1))
+    expect(isPushed).toEventually(beEqual(to: true))
+    expect(pageHost.unsafeLayer.animationKeys()).toEventually(beNil())
+    expect(pageHost.unsafeLayer.position) == pageHome
+    expect(pageRecorder.events) == [.viewWillAppear, .viewDidAppear]
+  }
+
+  func test_touchDown_heldPop_leavesWindow() throws {
+    // given: a page that slides out after a pop, held by a finger
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    let page = PlainPage()
+    navigationView.push(page, animated: false, completion: nil)
+    var isPopEnded = false
+    navigationView.pop(animated: true, completion: { isPopEnded = true })
+    CATransaction.flush()
+    wait(timeout: 0.05)
+    navigationView.touchDown(at: CGPoint(x: 200, y: 240))
+
+    // when: the navigation view leaves the window
+    navigationView.removeFromSuperview()
+
+    // then: the pop goes on
+    expect(navigationView.swipe) == nil
+    expect(navigationView.pages.count) == 1
+    expect(isPopEnded).toEventually(beEqual(to: true))
+  }
+
+  func test_touchDown_heldPop() throws {
+    let ends: [(String, (NavigationView) -> Void, Bool)] = [
+      ("lift", { $0.touchUp() }, true),
+      ("drag right", { navigationView in
+        navigationView.followSwipe(.began, translation: 0, velocity: 100, time: 10)
+        navigationView.followSwipe(.ended, translation: 100, velocity: 1000, time: 10)
+      }, true),
+      ("pull back", { navigationView in
+        navigationView.followSwipe(.began, translation: 0, velocity: -100, time: 10)
+        navigationView.followSwipe(.changed, translation: -400, velocity: -100, time: 10)
+        navigationView.followSwipe(.ended, translation: -400, velocity: 0, time: 10)
+      }, false),
+    ]
+    for (name, end, isPopped) in ends {
+      // given: a page that slides out after a pop, held by a finger
+      let root = PlainPage()
+      let (navigationView, window) = makeNavigationView(rootPage: root)
+      defer { window.close() }
+      var backCount = 0
+      navigationView.onBack = { [weak navigationView] in
+        backCount += 1
+        navigationView?.pop(animated: true, completion: nil)
+        return true
+      }
+      let page = PlainPage()
+      navigationView.push(page, animated: false, completion: nil)
+      let pageRecorder = AppearanceRecorder(page)
+      var isPopEnded = false
+      navigationView.pop(animated: true, completion: { isPopEnded = true })
+      let pageHost = try hostView(of: page)
+      CATransaction.flush()
+      wait(timeout: 0.05)
+      navigationView.touchDown(at: CGPoint(x: 200, y: 240))
+      let heldX = try shownX(of: pageHost)
+      wait(timeout: 0.05)
+
+      // then: the page stays where it was held, and the finger can drag it either way
+      expect(try shownX(of: pageHost), name) == heldX
+      expect(navigationView.shouldBeginSwipe(velocity: CGPoint(x: -100, y: 0)), name) == true
+      expect(navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0)), name) == true
+      expect(navigationView.shouldBeginSwipe(velocity: CGPoint(x: 0, y: 100)), name) == false
+
+      // when: the finger ends
+      end(navigationView)
+
+      // then: the page goes away or comes back, without asking to go back
+      expect(isPopEnded, name).toEventually(beEqual(to: true))
+      expect(backCount, name) == 0
+      expect(navigationView.swipe, name) == nil
+      if isPopped {
+        expect(page.superview, name).toEventually(beNil())
+        expect(navigationView.pages.count, name) == 1
+        expect(pageRecorder.events, name) == [.viewWillDisappear, .viewDidDisappear]
+      } else {
+        expect(navigationView.pages.last, name) === page
+        expect(page.superview, name) != nil
+        expect(pageRecorder.events, name).toEventually(beEqual(to: [.viewWillDisappear, .viewWillAppear, .viewDidAppear]))
+      }
+    }
+  }
+
+  func test_touchDown_held_pushFromCode() throws {
+    // given: a page that slides in, held by a finger
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    var completions: [String] = []
+    let page = PlainPage()
+    navigationView.push(page, animated: true, completion: { completions.append("first") })
+    CATransaction.flush()
+    wait(timeout: 0.05)
+    navigationView.touchDown(at: CGPoint(x: 200, y: 240))
+
+    // when: another page is pushed from code
+    navigationView.push(PlainPage(), animated: true, completion: { completions.append("second") })
+
+    // then: both pushes end
+    expect(completions.sorted()).toEventually(beEqual(to: ["first", "second"]))
+  }
+
+  func test_touchDown_keepsContentAnimations() throws {
+    for isDragged in [false, true] {
+      // given: a page that slides in, with a spinning view in it and a move of its host of its own
+      let (navigationView, window) = makeNavigationView()
+      defer { window.close() }
+      navigationView.onBack = { [weak navigationView] in
+        navigationView?.pop(animated: true, completion: nil)
+        return true
+      }
+      let page = PlainPage()
+      let spinner = BaseView(frame: CGRect(x: 100, y: 100, width: 40, height: 40))
+      page.addSubview(spinner)
+      var isEnded = false
+      navigationView.push(page, animated: true, completion: { isEnded = true })
+      let pageHost = try hostView(of: page)
+      let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+      spin.toValue = CGFloat.pi * 2
+      spin.duration = 100
+      spinner.unsafeLayer.add(spin, forKey: "spin")
+      let move = CABasicAnimation(keyPath: "position")
+      move.fromValue = CGPoint(x: 0, y: 10)
+      move.toValue = CGPoint.zero
+      move.isAdditive = true
+      move.duration = 100
+      pageHost.unsafeLayer.add(move, forKey: "move")
+      CATransaction.flush()
+      let spinBeginTime = try spinner.unsafeLayer.animation(forKey: "spin").unwrap().beginTime
+      let moveBeginTime = try pageHost.unsafeLayer.animation(forKey: "move").unwrap().beginTime
+      wait(timeout: 0.05)
+
+      // when: a finger holds the page, drags it or lifts, and the transition ends
+      navigationView.touchDown(at: CGPoint(x: 200, y: 240))
+      if isDragged {
+        navigationView.followSwipe(.began, translation: 0, velocity: 100, time: 10)
+        navigationView.followSwipe(.changed, translation: 20, velocity: 100, time: 10)
+        navigationView.followSwipe(.ended, translation: 20, velocity: -1000, time: 10)
+      } else {
+        navigationView.touchUp()
+      }
+      expect(isEnded, "\(isDragged)").toEventually(beEqual(to: true))
+
+      // then: the page's own animations go on as they were
+      expect(try spinner.unsafeLayer.animation(forKey: "spin").unwrap().beginTime, "\(isDragged)") == spinBeginTime
+      expect(try pageHost.unsafeLayer.animation(forKey: "move").unwrap().beginTime, "\(isDragged)") == moveBeginTime
+    }
+  }
+
   // MARK: - Code
 
   func test_swipe_pushFromCode() throws {
@@ -1350,6 +1715,25 @@ class NavigationViewSwipeTests: XCTestCase {
     let itemsViews = bar.subviews.compactMap { $0 as? NavigationBarItemsView }
     expect(itemsViews.count) == 2
     return itemsViews.flatMap(\.subviews)
+  }
+
+  /// Returns whether a view is the bar or in it.
+  ///
+  /// - Parameters:
+  ///   - view: The view.
+  ///   - bar: The bar.
+  /// - Returns: Whether the view is in the bar.
+  private func isInBar(_ view: View?, _ bar: NavigationBar) -> Bool {
+    view.map { $0 === bar || $0.isDescendant(of: bar) } ?? false
+  }
+
+  /// The horizontal position that a view's layer shows now, with its animations.
+  ///
+  /// - Parameter view: The view.
+  /// - Returns: The position.
+  private func shownX(of view: View) throws -> CGFloat {
+    let layer = view.unsafeLayer
+    return try (layer.shownValue(forKeyPath: "position", at: layer.convertTime(CACurrentMediaTime(), from: nil)) as? CGPoint).unwrap().x
   }
 
   /// The offsets that a view's slides start from, in the order that they began.

@@ -37,14 +37,20 @@ import ChouTi
 /// The swipe catches the parts of the pop where they show on screen, such as the pages, the page's shadow and the bar's
 /// items. The top page's position gives the progress, from 0 where the page is shown to 1 where it's gone, and the other
 /// parts move along with it.
+///
+/// A touch on a page that is pushed holds the push the same way, with the progress from where the push starts to where
+/// it ends. A held push isn't dragged: it lets go, or a finger that drags it turns it into a pop.
 @MainActor
 final class NavigationSwipe {
 
   /// The size of the navigation view that the swipe's tracks are for.
   let size: CGSize
 
-  /// The slot of the page that the swipe pops.
+  /// The slot of the page that the swipe pops, or that a touch holds as it's pushed.
   let slot: PageSlot
+
+  /// Whether a touch holds the parts, and a finger doesn't drag them.
+  var isHeld = false
 
   /// The parts of the pop, with the top page's first.
   private var tracks: [SwipeTrack]
@@ -65,21 +71,21 @@ final class NavigationSwipe {
   ///
   /// - Parameters:
   ///   - size: The size of the navigation view that the swipe's tracks are for.
-  ///   - slot: The slot of the page that the swipe pops.
-  ///   - page: The track of the page, which moves to the right.
-  ///   - tracks: The tracks of the other parts of the pop.
+  ///   - slot: The slot of the page that the swipe pops, or that a touch holds as it's pushed.
+  ///   - page: The track of the page, which moves to the right in a pop, and to the left in a push.
+  ///   - tracks: The tracks of the other parts of the transition.
   init(size: CGSize, slot: PageSlot, page: SwipeTrack, tracks: [SwipeTrack]) {
     self.size = size
     self.slot = slot
     self.tracks = [page] + tracks
     let pageLine = page.x ?? SwipeTrack.Line(start: 0, caught: 0, end: 1)
-    ChouTi.assert(page.x != nil && pageLine.end > pageLine.start, "the page must move to the right")
+    ChouTi.assert(page.x != nil && pageLine.end != pageLine.start, "the page must move")
     self.pageLine = pageLine
     caughtProgress = (pageLine.caught - pageLine.start) / (pageLine.end - pageLine.start)
     progress = caughtProgress
   }
 
-  /// Drags the parts with the finger.
+  /// Drags the parts of a pop with the finger.
   ///
   /// - Parameters:
   ///   - translation: How far the finger moved to the right since the swipe began.

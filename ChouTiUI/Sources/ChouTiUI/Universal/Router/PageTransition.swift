@@ -88,6 +88,7 @@ enum PageTransition {
     animation.isAdditive = true
     animation.duration = .infinity
     animation.beginTime = Constants.beginTime
+    animation.setValue(true, forKey: Constants.transitionKey)
     layer.add(animation, forKey: Constants.awayKey)
   }
 
@@ -136,6 +137,7 @@ enum PageTransition {
       updateAnimation: {
         $0.isAdditive = true
         $0.beginTime = Constants.beginTime
+        $0.setValue(true, forKey: Constants.transitionKey)
         if !ends.isEmpty {
           $0.setValue(slideId, forKey: Constants.slideIdKey)
           $0.delegate = AnimationDelegate(animationDidStop: { _, _ in state.endSlide(slideId) })
@@ -230,14 +232,14 @@ enum PageTransition {
     // and has none of this turn's animations, and the animation clock is pinned at its first read in this turn, such as
     // by the pop that the swipe starts
     let time = layer.convertTime(CACurrentMediaTime(), from: nil)
-    let position = layer.shownValue(forKeyPath: Constants.positionKeyPath, at: time) as? CGPoint ?? layer.position
+    let slides = (layer.animationKeys() ?? []).compactMap { key in
+      (layer.animation(forKey: key) as? CAPropertyAnimation).flatMap { $0.value(forKey: Constants.transitionKey) == nil ? nil : (key, $0) }
+    }
+    let position = shownPosition(of: layer, with: slides, at: time)
     let state = state(of: layer)
     var ends = state.positionCatch?.ends ?? []
-    for key in layer.animationKeys() ?? [] {
-      guard let animation = layer.animation(forKey: key) as? CAPropertyAnimation, animation.keyPath == Constants.positionKeyPath else {
-        continue
-      }
-      if let slideId = animation.value(forKey: Constants.slideIdKey) as? Int, let slideEnds = state.slideEnds.removeValue(forKey: slideId) {
+    for (key, slide) in slides {
+      if let slideId = slide.value(forKey: Constants.slideIdKey) as? Int, let slideEnds = state.slideEnds.removeValue(forKey: slideId) {
         ends += slideEnds
       }
       layer.removeAnimation(forKey: key)
@@ -343,35 +345,49 @@ enum PageTransition {
 
   // MARK: - Shown Values
 
-  /// The opacity that a layer shows, or shows once its animations are on screen.
+  /// The position that a layer shows with its model value and a transition's slides, at a time. The layer's other
+  /// animations, which a catch leaves running, aren't a part of it.
   ///
-  /// A layer whose fades are all new this turn shows where they begin, since its presentation layer doesn't have them
-  /// yet. A fade is a keyframe animation, which `shownValue(forKeyPath:)` doesn't evaluate.
+  /// - Parameters:
+  ///   - layer: The layer.
+  ///   - slides: The keys and the animations of the transition's slides, in the order that they apply.
+  ///   - time: The time in the layer's time space.
+  /// - Returns: The position.
+  private static func shownPosition(of layer: CALayer, with slides: [(key: String, animation: CAPropertyAnimation)], at time: TimeInterval) -> CGPoint {
+    let hasOtherAnimations = (layer.animationKeys() ?? []).contains { key in
+      (layer.animation(forKey: key) as? CAPropertyAnimation).map { $0.keyPath == Constants.positionKeyPath && $0.value(forKey: Constants.transitionKey) == nil } ?? false
+    }
+    guard hasOtherAnimations else {
+      return layer.shownValue(forKeyPath: Constants.positionKeyPath, at: time) as? CGPoint ?? layer.position
+    }
+    // a layer of its own with only the slides computes the position without the other animations, and the copies have no
+    // delegates, so the slides don't end
+    let slidesLayer = CALayer()
+    slidesLayer.position = layer.position
+    for (key, animation) in slides {
+      let copy = animation.copy() as? CAAnimation ?? animation
+      copy.delegate = nil
+      slidesLayer.add(copy, forKey: key)
+    }
+    return slidesLayer.shownValue(forKeyPath: Constants.positionKeyPath, at: time) as? CGPoint ?? layer.position
+  }
+
+  /// The opacity that a layer's fade shows, or shows once it's on screen, which is the layer's opacity without a fade.
+  ///
+  /// A fade that is new this turn shows where it begins, since the presentation layer doesn't have it yet. A fade is a
+  /// keyframe animation, which `shownValue(forKeyPath:)` doesn't evaluate.
   ///
   /// - Parameter layer: The layer.
   /// - Returns: The opacity.
   private static func shownOpacity(of layer: CALayer) -> Float {
-    var opacity = layer.opacity
-    for animation in animations(of: layer, keyPath: Constants.opacityKeyPath) {
-      guard animation.beginTime == 0 else {
-        return layer.presentation()?.opacity ?? opacity
-      }
-      let start = (animation as? CAKeyframeAnimation)?.values?.first ?? (animation as? CABasicAnimation)?.fromValue
-      if let start = (start as? NSNumber)?.floatValue {
-        opacity = start
-      }
+    guard let fade = layer.animation(forKey: Constants.opacityKeyPath) as? CAPropertyAnimation else {
+      return layer.opacity
     }
-    return opacity
-  }
-
-  /// The animations of a layer's key path, in the order that they apply.
-  ///
-  /// - Parameters:
-  ///   - layer: The layer.
-  ///   - keyPath: The key path.
-  /// - Returns: The animations.
-  private static func animations(of layer: CALayer, keyPath: String) -> [CAPropertyAnimation] {
-    (layer.animationKeys() ?? []).compactMap { layer.animation(forKey: $0) as? CAPropertyAnimation }.filter { $0.keyPath == keyPath }
+    guard fade.beginTime == 0 else {
+      return layer.presentation()?.opacity ?? layer.opacity
+    }
+    let start = (fade as? CAKeyframeAnimation)?.values?.first ?? (fade as? CABasicAnimation)?.fromValue
+    return (start as? NSNumber)?.floatValue ?? layer.opacity
   }
 
   // MARK: - Spring
@@ -486,6 +502,9 @@ enum PageTransition {
 
     /// The key of a slide's id in its animation.
     static let slideIdKey = "page-transition-slide-id"
+
+    /// The key that marks the animations of a transition's slides, which a catch stops, and no other animation.
+    static let transitionKey = "page-transition"
 
     /// The spring of a slide.
     static let spring = SpringDescriptor(mass: 3, stiffness: 1000, damping: 500)
