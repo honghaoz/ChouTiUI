@@ -69,8 +69,8 @@ final class NavigationSwipe {
   /// The progress, from 0 where the page is shown to 1 where it's gone.
   private(set) var progress: CGFloat
 
-  /// How fast the progress changes with the finger, per second, which is 0 while a stop holds the page apart from the
-  /// finger. A page that the arrival moves on is let go of from rest too, which its short release spring makes up for.
+  /// How fast the progress changes with the finger, per second, which is 0 while the page's arrival holds it apart from
+  /// the finger. A page that the arrival moves on is let go of from rest, which its short release spring makes up for.
   private(set) var velocity: CGFloat = 0
 
   /// Initialize a swipe.
@@ -119,13 +119,16 @@ final class NavigationSwipe {
     // page on its way in from the left leaves for where it would be by now
     let fingerX = pageLine.caught + translation
     var shownX = min(pageLine.caught, pageLine.start)
+    var isHeldByArrival = false
     if fingerX < pageLine.start, let pageArrival {
       shownX = min(max(pageArrival(), shownX), pageLine.start)
+      isHeldByArrival = fingerX < shownX
     }
     let x = min(max(fingerX, shownX), pageLine.end)
     progress = (x - pageLine.start) / (pageLine.end - pageLine.start)
-    // a page that a stop holds doesn't move with the finger, so it isn't let go of at the finger's speed
-    velocity = x == fingerX ? fingerVelocity : 0
+    // a page that its arrival holds moves apart from the finger, so it isn't let go of at the finger's speed, while at
+    // the ends the finger's flick still decides where the page goes
+    velocity = isHeldByArrival ? 0 : fingerVelocity
     apply()
   }
 

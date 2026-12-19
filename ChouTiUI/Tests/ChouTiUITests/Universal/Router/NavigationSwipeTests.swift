@@ -232,6 +232,14 @@ class NavigationSwipeTests: XCTestCase {
     swipe.drag(by: 90, velocity: -600)
     expect(swipe.isFinishing) == false
 
+    // then: also with the page stopped at either end
+    swipe.drag(by: 150, velocity: -600)
+    expect(swipe.progress) == 1
+    expect(swipe.isFinishing) == false
+    swipe.drag(by: -50, velocity: 600)
+    expect(swipe.progress) == 0
+    expect(swipe.isFinishing) == true
+
     // then: otherwise, it finishes when the page would coast past the middle
     swipe.drag(by: 60, velocity: 0)
     expect(swipe.isFinishing) == true
