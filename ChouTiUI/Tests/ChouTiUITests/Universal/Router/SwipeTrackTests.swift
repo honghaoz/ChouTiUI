@@ -72,6 +72,17 @@ class SwipeTrackTests: XCTestCase {
     expectValue(line.value(at: 0, caughtAt: -0.1), 10, 100)
   }
 
+  func test_line_caughtBeforeStart_away() {
+    // given: a line that is caught before its start, away from its straight path, such as a fade on its way in
+    let line = SwipeTrack.Line(start: 1, caught: 0.5, end: 0)
+
+    // then: it goes through its start, and from there to its end
+    expectValue(line.value(at: -0.1, caughtAt: -0.1), 0.5, 5)
+    expectValue(line.value(at: -0.05, caughtAt: -0.1), 0.75, 5)
+    expectValue(line.value(at: 0, caughtAt: -0.1), 1, -1)
+    expectValue(line.value(at: 0.5, caughtAt: -0.1), 0.5, -1)
+  }
+
   func test_line_caughtAtEnd() {
     // given: a line that is caught at its end
     let line = SwipeTrack.Line(start: 0, caught: 100, end: 100)

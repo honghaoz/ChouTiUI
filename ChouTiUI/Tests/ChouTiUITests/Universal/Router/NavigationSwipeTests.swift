@@ -157,18 +157,94 @@ class NavigationSwipeTests: XCTestCase {
     expect(slide.initialVelocity).to(beApproximatelyEqual(to: 50 * 75 / 5625.0, within: 1e-9))
   }
 
-  func test_drag_caughtLeftOfPlace() {
-    // given: a swipe of a page that is caught left of where it's shown
+  func test_drag_caughtLeftOfPlace() throws {
+    // given: a swipe of a page that is caught left of where it's shown, on its way in
     let (view, window) = makeView()
     defer { window.close() }
     PageTransition.slide(view.unsafeLayer, from: CGPoint(x: -20, y: 0))
-    let swipe = makeSwipe(page: .catching(view.unsafeLayer, x: (start: view.unsafeLayer.position.x, end: view.unsafeLayer.position.x + 100)))
+    CATransaction.flush()
+
+    // freeze the view's time as the slide begins, so the page is caught where it begins however busy the run loop is
+    let slide = try view.unsafeLayer.animation(forKey: view.unsafeLayer.animationKeys().unwrap().first.unwrap()).unwrap()
+    view.unsafeLayer.speed = 0
+    view.unsafeLayer.timeOffset = slide.beginTime
+    let pageArrival = PageTransition.slidingPosition(of: view.unsafeLayer)
+    let swipe = makeSwipe(
+      page: .catching(view.unsafeLayer, x: (start: view.unsafeLayer.position.x, end: view.unsafeLayer.position.x + 100)),
+      pageArrival: { pageArrival().x }
+    )
+    let caughtProgress = swipe.progress
+    expect(caughtProgress).to(beApproximatelyEqual(to: -0.2, within: 1e-9))
 
     // when: drag it to the left
     swipe.drag(by: -10, velocity: 0)
 
-    // then: it stays where it was caught
-    expect(swipe.progress) == -0.2
+    // then: it stays left of where it's shown, but not left of where it would be by now
+    expect(swipe.progress >= caughtProgress) == true
+    expect(swipe.progress < 0) == true
+
+    // when: the time goes on, and the swipe steps on, until the page would be shown by now
+    // then: the page goes on in to where it's shown, with the finger left of it
+    view.unsafeLayer.speed = 1
+    view.unsafeLayer.timeOffset = 0
+    func steppedProgress() -> CGFloat {
+      swipe.step()
+      return swipe.progress
+    }
+    expect(steppedProgress()).toEventually(beEqual(to: 0))
+    swipe.drag(by: -10, velocity: 0)
+    expect(swipe.progress) == 0
+  }
+
+  func test_drag_heldByArrival() {
+    // given: a swipe of a page that is caught left of where it's shown, on its way in, held at where it would be now
+    let (view, window) = makeView()
+    defer { window.close() }
+    let home = view.unsafeLayer.position.x
+    view.unsafeLayer.position.x = home - 20
+    let swipe = makeSwipe(page: .catching(view.unsafeLayer, x: (start: home, end: home + 100)), pageArrival: { home - 10 })
+
+    // when: the finger flicks it to the left
+    swipe.drag(by: -30, velocity: -1500)
+
+    // then: the page stays where it would be now, without the finger's speed, and the pop doesn't finish
+    expect(swipe.progress) == -0.1
+    expect(swipe.velocity) == 0
+    expect(swipe.isFinishing) == false
+
+    // when: the finger flicks it to the right, still left of where it's held
+    swipe.drag(by: -25, velocity: 1500)
+
+    // then: the page is let go of from rest, and the flick finishes the pop
+    expect(swipe.progress) == -0.1
+    expect(swipe.velocity) == 0
+    expect(swipe.isFinishing) == true
+
+    // when: the finger drags it to the right, past where it's held
+    swipe.drag(by: 15, velocity: 500)
+
+    // then: the page moves with the finger, at its speed
+    expect(swipe.progress).to(beApproximatelyEqual(to: -0.05, within: 1e-9))
+    expect(swipe.velocity) == 5
+  }
+
+  func test_isFinishing_atShownEnd() {
+    for caughtOffset in [0.0, -20] {
+      // given: a swipe of a page at rest, or caught on its way in, whose arrival has it where it's shown
+      let (view, window) = makeView()
+      defer { window.close() }
+      let home = view.unsafeLayer.position.x
+      view.unsafeLayer.position.x = home + caughtOffset
+      let swipe = makeSwipe(page: .catching(view.unsafeLayer, x: (start: home, end: home + 100)), pageArrival: { home })
+
+      // when: the finger, left of where the page is shown, flicks it to the right
+      swipe.drag(by: caughtOffset - 20, velocity: 1000)
+
+      // then: the page is where it's shown, and the flick finishes the pop
+      expect(swipe.progress, "\(caughtOffset)") == 0
+      expect(swipe.velocity, "\(caughtOffset)") == 10
+      expect(swipe.isFinishing, "\(caughtOffset)") == true
+    }
   }
 
   func test_isFinishing() {
@@ -182,6 +258,14 @@ class NavigationSwipeTests: XCTestCase {
     expect(swipe.isFinishing) == true
     swipe.drag(by: 90, velocity: -600)
     expect(swipe.isFinishing) == false
+
+    // then: also with the page stopped at either end
+    swipe.drag(by: 150, velocity: -600)
+    expect(swipe.progress) == 1
+    expect(swipe.isFinishing) == false
+    swipe.drag(by: -50, velocity: 600)
+    expect(swipe.progress) == 0
+    expect(swipe.isFinishing) == true
 
     // then: otherwise, it finishes when the page would coast past the middle
     swipe.drag(by: 60, velocity: 0)
@@ -227,8 +311,8 @@ class NavigationSwipeTests: XCTestCase {
 
   // MARK: - Helpers
 
-  private func makeSwipe(page: SwipeTrack, tracks: [SwipeTrack] = []) -> NavigationSwipe {
-    NavigationSwipe(size: CGSize(width: 300, height: 480), slot: PageSlot(page: PlainPage(), cornerRadius: 0), page: page, tracks: tracks)
+  private func makeSwipe(page: SwipeTrack, pageArrival: (() -> CGFloat)? = nil, tracks: [SwipeTrack] = []) -> NavigationSwipe {
+    NavigationSwipe(size: CGSize(width: 300, height: 480), slot: PageSlot(page: PlainPage(), cornerRadius: 0), page: page, pageArrival: pageArrival, tracks: tracks)
   }
 
   private func makeView() -> (view: BaseView, window: RouterTestWindow) {

@@ -231,14 +231,8 @@ enum PageTransition {
   /// - Parameter layer: The layer.
   /// - Returns: The position that the layer shows.
   static func catchPosition(_ layer: CALayer) -> CGPoint {
-    // the position is computed from the animations at this moment: the presentation layer can be a run loop turn away
-    // and has none of this turn's animations, and the animation clock is pinned at its first read in this turn, such as
-    // by the pop that the swipe starts
-    let time = layer.convertTime(CACurrentMediaTime(), from: nil)
-    let slides = (layer.animationKeys() ?? []).compactMap { key in
-      (layer.animation(forKey: key) as? CAPropertyAnimation).flatMap { $0.value(forKey: Constants.transitionKey) == nil ? nil : (key, $0) }
-    }
-    let position = shownPosition(of: layer, with: slides, at: time)
+    let slides = transitionSlides(of: layer)
+    let position = shownPosition(of: layer, with: slides)
     let state = state(of: layer)
     var ends = state.positionCatch?.ends ?? []
     for (key, slide) in slides {
@@ -348,25 +342,85 @@ enum PageTransition {
 
   // MARK: - Shown Values
 
-  /// The position that a layer shows with its model value and a transition's slides, at a time. The layer's other
+  /// The position that a layer shows on screen with its transition's slides, where a catch would catch it.
+  ///
+  /// - Parameter layer: The layer.
+  /// - Returns: The position.
+  static func shownPosition(of layer: CALayer) -> CGPoint {
+    shownPosition(of: layer, with: transitionSlides(of: layer))
+  }
+
+  /// Returns the position that a layer shows with its transition's slides as they are now, at the moment that it's
+  /// called, also once a catch took the slides away.
+  ///
+  /// - Parameter layer: The layer.
+  /// - Returns: The block that returns the position.
+  static func slidingPosition(of layer: CALayer) -> () -> CGPoint {
+    // a layer of its own drops the slides once a transaction commits, as it isn't on screen, so each call makes one
+    let position = layer.position
+    let slides = endlessCopies(of: transitionSlides(of: layer))
+    return { [weak layer] in
+      guard let layer else {
+        return position
+      }
+      return shownPosition(at: position, with: slides, time: layer.convertTime(CACurrentMediaTime(), from: nil))
+    }
+  }
+
+  /// The keys and the animations of a layer's transition slides, in the order that they apply.
+  ///
+  /// - Parameter layer: The layer.
+  /// - Returns: The keys and the slides.
+  private static func transitionSlides(of layer: CALayer) -> [(key: String, animation: CAPropertyAnimation)] {
+    (layer.animationKeys() ?? []).compactMap { key in
+      (layer.animation(forKey: key) as? CAPropertyAnimation).flatMap { $0.value(forKey: Constants.transitionKey) == nil ? nil : (key, $0) }
+    }
+  }
+
+  /// The position that a layer shows with its model value and a transition's slides, at this moment. The layer's other
   /// animations, which a catch leaves running, aren't a part of it.
   ///
   /// - Parameters:
   ///   - layer: The layer.
   ///   - slides: The keys and the animations of the transition's slides, in the order that they apply.
-  ///   - time: The time in the layer's time space.
   /// - Returns: The position.
-  private static func shownPosition(of layer: CALayer, with slides: [(key: String, animation: CAPropertyAnimation)], at time: TimeInterval) -> CGPoint {
-    // a layer of its own with only the slides computes the position without the other animations, and the copies have no
-    // delegates, so the slides don't end
-    let slidesLayer = CALayer()
-    slidesLayer.position = layer.position
-    for (key, animation) in slides {
-      let copy = animation.copy() as? CAAnimation ?? animation
+  private static func shownPosition(of layer: CALayer, with slides: [(key: String, animation: CAPropertyAnimation)]) -> CGPoint {
+    // the position is computed from the animations at this moment: the presentation layer can be a run loop turn away
+    // and has none of this turn's animations, and the animation clock is pinned at its first read in this turn, such as
+    // by the pop that a swipe starts
+    shownPosition(at: layer.position, with: endlessCopies(of: slides), time: layer.convertTime(CACurrentMediaTime(), from: nil))
+  }
+
+  /// Copies of a transition's slides without delegates, so the slides don't end when the copies do.
+  ///
+  /// - Parameter slides: The keys and the animations of the transition's slides.
+  /// - Returns: The keys and the copies.
+  private static func endlessCopies(of slides: [(key: String, animation: CAPropertyAnimation)]) -> [(key: String, animation: CAPropertyAnimation)] {
+    slides.map { key, animation in
+      let copy = animation.copy() as? CAPropertyAnimation ?? animation
       copy.delegate = nil
-      slidesLayer.add(copy, forKey: key)
+      return (key, copy)
     }
-    return slidesLayer.shownValue(forKeyPath: Constants.positionKeyPath, at: time) as? CGPoint ?? layer.position
+  }
+
+  /// The position that a model position and a transition's slides show at a time, without the layer's other animations,
+  /// computed on a layer of its own.
+  ///
+  /// - Parameters:
+  ///   - position: The model position.
+  ///   - slides: The keys and the animations of the transition's slides, in the order that they apply, without delegates.
+  ///   - time: The time in the layer's timeline.
+  /// - Returns: The position.
+  private static func shownPosition(at position: CGPoint, with slides: [(key: String, animation: CAPropertyAnimation)], time: CFTimeInterval) -> CGPoint {
+    guard !slides.isEmpty else {
+      return position
+    }
+    let slidesLayer = CALayer()
+    slidesLayer.position = position
+    for (key, slide) in slides {
+      slidesLayer.add(slide, forKey: key)
+    }
+    return slidesLayer.shownValue(forKeyPath: Constants.positionKeyPath, at: time) as? CGPoint ?? position
   }
 
   /// The opacity that a layer's fade shows, or shows once it's on screen, which is the layer's opacity without a fade.
@@ -376,7 +430,7 @@ enum PageTransition {
   ///
   /// - Parameter layer: The layer.
   /// - Returns: The opacity.
-  private static func shownOpacity(of layer: CALayer) -> Float {
+  static func shownOpacity(of layer: CALayer) -> Float {
     guard let fade = layer.animation(forKey: Constants.opacityKeyPath) as? CAPropertyAnimation else {
       return layer.opacity
     }
