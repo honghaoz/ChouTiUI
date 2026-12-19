@@ -199,7 +199,7 @@ class PageTransitionTests: XCTestCase {
     let layer = CALayer()
 
     // when: fade it in after a delay
-    PageTransition.fade(layer, from: 0.25, to: 0.75, delay: 1, duration: 3, curve: .easeOut)
+    fade(layer, from: 0.25, to: 0.75, delay: 1, duration: 3, curve: .easeOut)
 
     // then: it waits, and then fades
     expect(layer.opacity) == 0.75
@@ -238,7 +238,7 @@ class PageTransitionTests: XCTestCase {
     let (view, window) = makeView()
     defer { window.close() }
     let layer = view.unsafeLayer
-    PageTransition.fade(layer, from: 0.25, to: 1, delay: 60, duration: 1, curve: .easeOut)
+    fade(layer, from: 0.25, to: 1, delay: 60, duration: 1, curve: .easeOut)
     CATransaction.flush()
 
     // when: fade it out
@@ -246,6 +246,18 @@ class PageTransitionTests: XCTestCase {
 
     // then: it fades from what it shows
     expect(layer.animationKeys()) == ["opacity"]
+    expect((layer.animation(forKey: "opacity") as? CAKeyframeAnimation)?.values as? [Float]) == [0.25, 0.25, 0]
+  }
+
+  func test_fade_turnsAround_beforeShown() throws {
+    // given: a layer that starts to fade in from partly visible
+    let layer = CALayer()
+    fade(layer, from: 0.25, to: 1, duration: 1, curve: .linear)
+
+    // when: fade it out before the fade in shows
+    PageTransition.fade(layer, to: 0, duration: 1, curve: .linear)
+
+    // then: it fades from where the fade in begins, which is what it shows
     expect((layer.animation(forKey: "opacity") as? CAKeyframeAnimation)?.values as? [Float]) == [0.25, 0.25, 0]
   }
 
@@ -411,7 +423,7 @@ class PageTransitionTests: XCTestCase {
   func test_catchOpacity_keepsOtherAnimations() throws {
     // given: a layer that fades in, and pulses on its own
     let layer = CALayer()
-    PageTransition.fade(layer, from: 0, to: 1, duration: 0.3, curve: .linear)
+    fade(layer, from: 0, to: 1, duration: 0.3, curve: .linear)
     let pulse = CABasicAnimation(keyPath: "opacity")
     pulse.fromValue = 0.5
     pulse.toValue = 1
@@ -620,7 +632,7 @@ class PageTransitionTests: XCTestCase {
     let (view, window) = makeView()
     defer { window.close() }
     let layer = view.unsafeLayer
-    PageTransition.fade(layer, from: 0.25, to: 1, duration: 1, curve: .linear)
+    fade(layer, from: 0.25, to: 1, duration: 1, curve: .linear)
 
     // when: catch its opacity
     let opacity = PageTransition.catchOpacity(layer)
@@ -642,7 +654,7 @@ class PageTransitionTests: XCTestCase {
     let (view, window) = makeView()
     defer { window.close() }
     let layer = view.unsafeLayer
-    PageTransition.fade(layer, from: 0.25, to: 1, duration: 60, curve: .linear)
+    fade(layer, from: 0.25, to: 1, duration: 60, curve: .linear)
     CATransaction.flush()
     wait(timeout: 0.1)
 
@@ -676,7 +688,7 @@ class PageTransitionTests: XCTestCase {
     changeOpacity(of: layer, to: 0.4, end: 1, velocity: 2)
 
     // when: fade it in
-    PageTransition.fade(layer, from: 0, to: 1, delay: 1, duration: 1, curve: .linear)
+    PageTransition.fade(layer, to: 1, delay: 1, duration: 1, curve: .linear)
 
     // then: it springs from where it was let go, as fast as it changed, without a wait
     expect(layer.opacity) == 1
@@ -765,7 +777,7 @@ class PageTransitionTests: XCTestCase {
     let (view, window) = makeView()
     defer { window.close() }
     let layer = view.unsafeLayer
-    PageTransition.fade(layer, from: 0.25, to: 1, duration: 1, curve: .linear)
+    fade(layer, from: 0.25, to: 1, duration: 1, curve: .linear)
     _ = PageTransition.catchOpacity(layer)
     layer.opacity = 0
 
@@ -781,7 +793,7 @@ class PageTransitionTests: XCTestCase {
     let (view, window) = makeView()
     defer { window.close() }
     let layer = view.unsafeLayer
-    PageTransition.fade(layer, from: 0.25, to: 1, duration: 1, curve: .linear)
+    fade(layer, from: 0.25, to: 1, duration: 1, curve: .linear)
     _ = PageTransition.catchOpacity(layer)
     changeOpacity(of: layer, to: 0.5, end: 1, velocity: 0)
 
@@ -806,7 +818,7 @@ class PageTransitionTests: XCTestCase {
 
     // when: one fades after a delay, and the other slides after the main thread was busy
     let startTime = CACurrentMediaTime()
-    PageTransition.fade(view.unsafeLayer, from: 0, to: 1, delay: 1, duration: 1, curve: .easeOut)
+    fade(view.unsafeLayer, from: 0, to: 1, delay: 1, duration: 1, curve: .easeOut)
     Thread.sleep(forTimeInterval: 0.1)
     PageTransition.slide(otherView.unsafeLayer, from: CGPoint(x: -30, y: 0))
     CATransaction.flush()
@@ -819,6 +831,28 @@ class PageTransitionTests: XCTestCase {
   }
 
   // MARK: - Helpers
+
+  /// Shows a layer at an opacity without animations, and fades it from there.
+  ///
+  /// - Parameters:
+  ///   - layer: The layer.
+  ///   - startOpacity: The opacity to start from.
+  ///   - endOpacity: The opacity to end with.
+  ///   - delay: The time to wait before the fade.
+  ///   - duration: The duration of the fade, without the delay.
+  ///   - curve: The curve of the fade.
+  private func fade(_ layer: CALayer,
+                    from startOpacity: Float,
+                    to endOpacity: Float,
+                    delay: TimeInterval = 0,
+                    duration: TimeInterval,
+                    curve: CAMediaTimingFunctionName)
+  {
+    layer.disableActions(for: "opacity") {
+      layer.opacity = startOpacity
+    }
+    PageTransition.fade(layer, to: endOpacity, delay: delay, duration: duration, curve: curve)
+  }
 
   private func makeView() -> (view: BaseView, window: RouterTestWindow) {
     let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))

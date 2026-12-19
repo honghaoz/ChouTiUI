@@ -157,28 +157,22 @@ enum PageTransition {
 
   // MARK: - Fade
 
-  /// Fades a layer. A caught layer fades from where the swipe let it go instead, with the spring of a slide, so it keeps
-  /// the speed that the swipe moved it with.
+  /// Fades a layer from the opacity that it shows, so a layer that turns around goes on from where it is. A caught layer
+  /// fades from where the swipe let it go instead, with the spring of a slide, so it keeps the speed that the swipe moved
+  /// it with.
   ///
   /// - Parameters:
   ///   - layer: The layer.
-  ///   - startOpacity: The opacity to start from, or `nil` for the one that the layer shows.
   ///   - endOpacity: The opacity to end with.
   ///   - delay: The time to wait before the fade.
   ///   - duration: The duration of the fade, without the delay.
   ///   - curve: The curve of the fade.
-  static func fade(_ layer: CALayer,
-                   from startOpacity: Float? = nil,
-                   to endOpacity: Float,
-                   delay: TimeInterval = 0,
-                   duration: TimeInterval,
-                   curve: CAMediaTimingFunctionName)
-  {
+  static func fade(_ layer: CALayer, to endOpacity: Float, delay: TimeInterval = 0, duration: TimeInterval, curve: CAMediaTimingFunctionName) {
     if releaseOpacity(layer, to: endOpacity) {
       return
     }
 
-    let startOpacity = startOpacity ?? (layer.presentation() ?? layer).opacity
+    let startOpacity = shownOpacity(of: layer)
     layer.opacity = endOpacity
 
     // the delay is a part of the animation, since the begin time of a delayed one isn't when it's on screen

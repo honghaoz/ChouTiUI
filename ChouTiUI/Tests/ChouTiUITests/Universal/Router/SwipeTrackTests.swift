@@ -89,7 +89,10 @@ class SwipeTrackTests: XCTestCase {
     defer { window.close() }
     let layer = view.unsafeLayer
     PageTransition.slide(layer, from: CGPoint(x: -100, y: 0))
-    PageTransition.fade(layer, from: 0, to: 1, duration: 1, curve: .linear)
+    layer.disableActions(for: "opacity") {
+      layer.opacity = 0
+    }
+    PageTransition.fade(layer, to: 1, duration: 1, curve: .linear)
 
     // when: catch it for a transition that brings it in from the left
     let x = layer.position.x
