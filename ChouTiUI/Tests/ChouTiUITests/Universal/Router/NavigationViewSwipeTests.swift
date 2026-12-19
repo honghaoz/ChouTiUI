@@ -954,8 +954,7 @@ class NavigationViewSwipeTests: XCTestCase {
       navigationView.layoutIfNeeded()
       let pageTitle = try title(of: page, in: bar)
       let pageTitleHome = pageTitle.unsafeLayer.position
-      CATransaction.flush()
-      wait(timeout: 0.05)
+      try freeze(navigationView, at: 0.05, into: pageHost.unsafeLayer)
 
       // then: a finger on the page, or on the page below it, can drag it either way, but not down
       expect(navigationView.receiveSwipeTouch(at: point, on: navigationView), name) == true
@@ -980,6 +979,7 @@ class NavigationViewSwipeTests: XCTestCase {
 
       // when: the finger lets go
       navigationView.followSwipe(.ended, translation: translation, velocity: endVelocity, time: 10)
+      unfreeze(navigationView)
 
       // then: the page goes, or comes back, and the pages and their titles end where they belong
       expect(isPushed, name).toEventually(beEqual(to: true))
@@ -1222,8 +1222,7 @@ class NavigationViewSwipeTests: XCTestCase {
     let page = PlainPage()
     navigationView.push(page, animated: false, completion: nil)
     navigationView.pop(animated: true, completion: nil)
-    CATransaction.flush()
-    wait(timeout: 0.1)
+    try freeze(navigationView, at: 0.1, into: hostView(of: page).unsafeLayer)
 
     // then: a finger on the page below swipes it back, to the right only
     expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 20, y: 240), on: navigationView)) == true
@@ -1235,6 +1234,7 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(backCount) == 1
     expect(navigationView.swipe?.slot.page) === pageBelow
     navigationView.followSwipe(.ended, translation: 30, velocity: 1000, time: 10)
+    unfreeze(navigationView)
 
     // then: both pages go away
     expect(navigationView.pages.count) == 1
@@ -1316,6 +1316,52 @@ class NavigationViewSwipeTests: XCTestCase {
     // then: the page stays
     expect(navigationView.pages.last) === pageBelow
     expect(page.superview).toEventually(beNil())
+    expect(pageBelowHost.unsafeLayer.animationKeys()).toEventually(beNil())
+    expect(pageBelowHost.unsafeLayer.position.x) == home
+  }
+
+  func test_swipe_poppingPage_leftOfPlace() throws {
+    // given: a page popped while it slid in from the left, still left of its place
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    navigationView.swipeBack = .full
+    var backCount = 0
+    navigationView.onBack = { [weak navigationView] in
+      backCount += 1
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    let pageBelow = PlainPage()
+    navigationView.push(pageBelow, animated: false, completion: nil)
+    navigationView.push(PlainPage(), animated: false, completion: nil)
+    navigationView.pop(animated: true, completion: nil)
+    let pageBelowHost = try hostView(of: pageBelow)
+    try freeze(navigationView, at: 0.03, into: pageBelowHost.unsafeLayer)
+    navigationView.pop(animated: true, completion: nil)
+    CATransaction.flush()
+    let home = navigationView.bounds.midX
+    expect(PageTransition.shownPosition(of: pageBelowHost.unsafeLayer).x < home) == true
+
+    // when: a finger grabs it, and drags it to the left
+    expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 5, y: 240), on: navigationView)) == true
+    expect(navigationView.shouldBeginSwipe(velocity: CGPoint(x: -100, y: 0))) == true
+    navigationView.followSwipe(.began, translation: 0, velocity: -100, time: 10)
+    expect(navigationView.swipe?.slot.page) === pageBelow
+    let caughtX = pageBelowHost.unsafeLayer.position.x
+    navigationView.followSwipe(.changed, translation: -40, velocity: -100, time: 10)
+
+    // then: it stays where it was caught, also as the time moves on, since it doesn't slide in anymore
+    navigationView.unsafeLayer.timeOffset += 0.05
+    navigationView.swipe?.step()
+    expect(pageBelowHost.unsafeLayer.position.x) == caughtX
+
+    // when: the finger flicks it to the left, and lets go
+    navigationView.followSwipe(.ended, translation: -40, velocity: -1000, time: 10)
+    unfreeze(navigationView)
+
+    // then: it comes back, without going back
+    expect(backCount) == 0
+    expect(navigationView.pages.last) === pageBelow
     expect(pageBelowHost.unsafeLayer.animationKeys()).toEventually(beNil())
     expect(pageBelowHost.unsafeLayer.position.x) == home
   }

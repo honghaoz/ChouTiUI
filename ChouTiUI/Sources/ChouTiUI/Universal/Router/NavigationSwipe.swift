@@ -56,8 +56,9 @@ final class NavigationSwipe {
   /// for one on its way in from the left, such as after the page over it was popped.
   private let caughtProgress: CGFloat
 
-  /// The horizontal position that the top page would show on its way in without the swipe.
-  private let pageArrival: () -> CGFloat
+  /// The horizontal position that the top page would show on its way in without the pop that the swipe started, or
+  /// `nil` for a page that the swipe grabbed as it left.
+  private let pageArrival: (() -> CGFloat)?
 
   /// How far the finger moved to the right since the swipe began.
   private var translation: CGFloat = 0
@@ -69,7 +70,7 @@ final class NavigationSwipe {
   private(set) var progress: CGFloat
 
   /// How fast the progress changes with the finger, per second, which is 0 while a stop holds the page apart from the
-  /// finger.
+  /// finger. A page that the arrival moves on is let go of from rest too, which its short release spring makes up for.
   private(set) var velocity: CGFloat = 0
 
   /// Initialize a swipe.
@@ -79,9 +80,9 @@ final class NavigationSwipe {
   ///   - slot: The slot of the page that the swipe pops.
   ///   - page: The track of the page, which moves to the right.
   ///   - pageArrival: The block that returns the horizontal position that the page would show on its way in without the
-  ///     swipe.
+  ///     pop that the swipe started, or `nil` for a page that the swipe grabbed as it left.
   ///   - tracks: The tracks of the other parts of the pop.
-  init(size: CGSize, slot: PageSlot, page: SwipeTrack, pageArrival: @escaping () -> CGFloat, tracks: [SwipeTrack]) {
+  init(size: CGSize, slot: PageSlot, page: SwipeTrack, pageArrival: (() -> CGFloat)?, tracks: [SwipeTrack]) {
     self.size = size
     self.slot = slot
     self.pageArrival = pageArrival
@@ -107,17 +108,20 @@ final class NavigationSwipe {
   /// Moves the parts on with a page that the swipe caught on its way in from the left, which goes on in under the
   /// finger, at each frame.
   func step() {
-    if progress < 0 {
+    if pageArrival != nil, progress < 0 {
       follow()
     }
   }
 
   /// Moves the parts to where the finger has the page.
   private func follow() {
-    // the page stops at where it's gone, and at where it's shown, or, for a page on its way in from the left, at where it
-    // would be by now
-    let shownX = pageLine.caught < pageLine.start ? min(max(pageArrival(), pageLine.caught), pageLine.start) : pageLine.start
+    // the page stops at where it's gone, and at where it's shown, or where it was caught if that's farther left, which a
+    // page on its way in from the left leaves for where it would be by now
     let fingerX = pageLine.caught + translation
+    var shownX = min(pageLine.caught, pageLine.start)
+    if fingerX < pageLine.start, let pageArrival {
+      shownX = min(max(pageArrival(), shownX), pageLine.start)
+    }
     let x = min(max(fingerX, shownX), pageLine.end)
     progress = (x - pageLine.start) / (pageLine.end - pageLine.start)
     // a page that a stop holds doesn't move with the finger, so it isn't let go of at the finger's speed

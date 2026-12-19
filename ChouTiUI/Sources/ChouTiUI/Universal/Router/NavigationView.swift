@@ -496,7 +496,7 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// - Returns: Whether the swipe starts.
   func beginSwipe() -> Bool {
     if swipe == nil, swipeTouchPage == .popping, let slot = swipeTouchPoppingSlot, slot === poppingSlot {
-      catchPop(of: slot, over: topSlot)
+      catchPop(of: slot, over: topSlot, arrival: nil)
       return true
     }
     guard canBeginSwipe else {
@@ -505,6 +505,8 @@ public final class NavigationView: BaseView, NavigationViewType {
 
     let slot = topSlot
     let slotBelow = stackSlots[stackSlots.count - 2]
+    // where the page would be without the pop, such as on its way in after the page over it was popped
+    let arrival = PageTransition.slidingPosition(of: slot.hostView.unsafeLayer)
     guard onBack?() == true else {
       return false
     }
@@ -516,7 +518,7 @@ public final class NavigationView: BaseView, NavigationViewType {
       // the pop ended without animation, so there is nothing to drag, or a page pushed or popped as it appeared
       return false
     }
-    catchPop(of: slot, over: slotBelow)
+    catchPop(of: slot, over: slotBelow, arrival: arrival)
     return true
   }
 
@@ -525,16 +527,17 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// - Parameters:
   ///   - slot: The slot of the page that the pop takes away.
   ///   - slotBelow: The slot of the page that the pop shows.
-  private func catchPop(of slot: PageSlot, over slotBelow: PageSlot) {
+  ///   - arrival: The block that returns the position that the page would show without the pop that the swipe started, or
+  ///     `nil` for a page that the swipe grabs as it leaves.
+  private func catchPop(of slot: PageSlot, over slotBelow: PageSlot, arrival: (() -> CGPoint)?) {
     // the bar lays out the content that the pages set as they started to appear, so its items are caught where they belong
     barView?.layoutIfNeeded()
 
-    let pageArrival = PageTransition.slidingPosition(of: slot.hostView.unsafeLayer)
     swipe = NavigationSwipe(
       size: bounds.size,
       slot: slot,
       page: catchForSwipe(slot, from: bounds),
-      pageArrival: { pageArrival().x },
+      pageArrival: arrival.map { arrival in { arrival().x } },
       tracks: [catchForSwipe(slotBelow, from: coveredFrame), slot.hostView.catchShadowForSwipe()]
         + (barView?.catchForSwipe(poppedPage: slot.page, onLayout: { [weak self] in self?.swipe?.relayout($0) }) ?? [])
     )

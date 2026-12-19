@@ -157,19 +157,24 @@ class NavigationSwipeTests: XCTestCase {
     expect(slide.initialVelocity).to(beApproximatelyEqual(to: 50 * 75 / 5625.0, within: 1e-9))
   }
 
-  func test_drag_caughtLeftOfPlace() {
+  func test_drag_caughtLeftOfPlace() throws {
     // given: a swipe of a page that is caught left of where it's shown, on its way in
     let (view, window) = makeView()
     defer { window.close() }
     PageTransition.slide(view.unsafeLayer, from: CGPoint(x: -20, y: 0))
     CATransaction.flush()
+
+    // freeze the view's time as the slide begins, so the page is caught where it begins however busy the run loop is
+    let slide = try view.unsafeLayer.animation(forKey: view.unsafeLayer.animationKeys().unwrap().first.unwrap()).unwrap()
+    view.unsafeLayer.speed = 0
+    view.unsafeLayer.timeOffset = slide.beginTime
     let pageArrival = PageTransition.slidingPosition(of: view.unsafeLayer)
     let swipe = makeSwipe(
       page: .catching(view.unsafeLayer, x: (start: view.unsafeLayer.position.x, end: view.unsafeLayer.position.x + 100)),
       pageArrival: { pageArrival().x }
     )
     let caughtProgress = swipe.progress
-    expect(caughtProgress).to(beApproximatelyEqual(to: -0.2, within: 0.01))
+    expect(caughtProgress).to(beApproximatelyEqual(to: -0.2, within: 1e-9))
 
     // when: drag it to the left
     swipe.drag(by: -10, velocity: 0)
@@ -178,8 +183,10 @@ class NavigationSwipeTests: XCTestCase {
     expect(swipe.progress >= caughtProgress) == true
     expect(swipe.progress < 0) == true
 
-    // when: the swipe steps on, until the page would be shown by now
+    // when: the time goes on, and the swipe steps on, until the page would be shown by now
     // then: the page goes on in to where it's shown, with the finger left of it
+    view.unsafeLayer.speed = 1
+    view.unsafeLayer.timeOffset = 0
     func steppedProgress() -> CGFloat {
       swipe.step()
       return swipe.progress
@@ -269,7 +276,7 @@ class NavigationSwipeTests: XCTestCase {
 
   // MARK: - Helpers
 
-  private func makeSwipe(page: SwipeTrack, pageArrival: @escaping () -> CGFloat = { 0 }, tracks: [SwipeTrack] = []) -> NavigationSwipe {
+  private func makeSwipe(page: SwipeTrack, pageArrival: (() -> CGFloat)? = nil, tracks: [SwipeTrack] = []) -> NavigationSwipe {
     NavigationSwipe(size: CGSize(width: 300, height: 480), slot: PageSlot(page: PlainPage(), cornerRadius: 0), page: page, pageArrival: pageArrival, tracks: tracks)
   }
 
