@@ -63,14 +63,15 @@ final class NavigationSwipe {
   /// How far the finger moved to the right since the swipe began.
   private var translation: CGFloat = 0
 
-  /// How fast the finger moves to the right, in progresses per second.
+  /// How fast the finger moves to the right, in progresses per second, whose flick decides whether the pop finishes.
   private var fingerVelocity: CGFloat = 0
 
   /// The progress, from 0 where the page is shown to 1 where it's gone.
   private(set) var progress: CGFloat
 
-  /// How fast the progress changes with the finger, per second, which is 0 while the page's arrival holds it apart from
-  /// the finger. A page that the arrival moves on is let go of from rest, which its short release spring makes up for.
+  /// How fast the page moves with the finger, in progresses per second, which the parts are let go of at. It's 0 while
+  /// the page's arrival holds it apart from the finger, so the page is let go of from rest, which its short release
+  /// spring makes up for.
   private(set) var velocity: CGFloat = 0
 
   /// Initialize a swipe.
@@ -122,12 +123,12 @@ final class NavigationSwipe {
     var isHeldByArrival = false
     if fingerX < pageLine.start, let pageArrival {
       shownX = min(max(pageArrival(), shownX), pageLine.start)
-      isHeldByArrival = fingerX < shownX
+      // a page at rest, or one that its arrival brought in, is at the shown end, and moves with the finger from there
+      isHeldByArrival = fingerX < shownX && shownX < pageLine.start
     }
     let x = min(max(fingerX, shownX), pageLine.end)
     progress = (x - pageLine.start) / (pageLine.end - pageLine.start)
-    // a page that its arrival holds moves apart from the finger, so it isn't let go of at the finger's speed, while at
-    // the ends the finger's flick still decides where the page goes
+    // a page that its arrival holds moves apart from the finger, so it isn't let go of at the finger's speed
     velocity = isHeldByArrival ? 0 : fingerVelocity
     apply()
   }
@@ -159,13 +160,13 @@ final class NavigationSwipe {
   /// Whether the pop finishes when the finger lets go: when it's flicked to the right, or when it isn't flicked to the
   /// left and would coast past the middle.
   var isFinishing: Bool {
-    let speed = velocity * (pageLine.end - pageLine.start)
+    let speed = fingerVelocity * (pageLine.end - pageLine.start)
     if speed > Constants.flickSpeed {
       return true
     } else if speed < -Constants.flickSpeed {
       return false
     } else {
-      return progress + velocity * Constants.coastingTime > 0.5
+      return progress + fingerVelocity * Constants.coastingTime > 0.5
     }
   }
 

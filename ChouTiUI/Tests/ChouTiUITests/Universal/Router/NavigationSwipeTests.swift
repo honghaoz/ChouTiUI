@@ -212,12 +212,39 @@ class NavigationSwipeTests: XCTestCase {
     expect(swipe.velocity) == 0
     expect(swipe.isFinishing) == false
 
+    // when: the finger flicks it to the right, still left of where it's held
+    swipe.drag(by: -25, velocity: 1500)
+
+    // then: the page is let go of from rest, and the flick finishes the pop
+    expect(swipe.progress) == -0.1
+    expect(swipe.velocity) == 0
+    expect(swipe.isFinishing) == true
+
     // when: the finger drags it to the right, past where it's held
     swipe.drag(by: 15, velocity: 500)
 
     // then: the page moves with the finger, at its speed
     expect(swipe.progress).to(beApproximatelyEqual(to: -0.05, within: 1e-9))
     expect(swipe.velocity) == 5
+  }
+
+  func test_isFinishing_atShownEnd() {
+    for caughtOffset in [0.0, -20] {
+      // given: a swipe of a page at rest, or caught on its way in, whose arrival has it where it's shown
+      let (view, window) = makeView()
+      defer { window.close() }
+      let home = view.unsafeLayer.position.x
+      view.unsafeLayer.position.x = home + caughtOffset
+      let swipe = makeSwipe(page: .catching(view.unsafeLayer, x: (start: home, end: home + 100)), pageArrival: { home })
+
+      // when: the finger, left of where the page is shown, flicks it to the right
+      swipe.drag(by: caughtOffset - 20, velocity: 1000)
+
+      // then: the page is where it's shown, and the flick finishes the pop
+      expect(swipe.progress, "\(caughtOffset)") == 0
+      expect(swipe.velocity, "\(caughtOffset)") == 10
+      expect(swipe.isFinishing, "\(caughtOffset)") == true
+    }
   }
 
   func test_isFinishing() {
