@@ -308,10 +308,19 @@ final class NavigationBarItemsView: BaseView {
 
   // MARK: - Animation
 
-  /// Animates the title and the buttons to their places. If they go away, they come back.
+  /// Animates the title and the buttons to their places. New ones fade in from hidden. If they go away, they come back
+  /// from where they show.
   ///
   /// - Parameter transition: The transition.
   func animateIn(_ transition: NavigationBar.Transition) {
+    if !isLeaving {
+      for part in Part.allCases {
+        let layer = view(of: part).unsafeLayer
+        layer.disableActions(for: "opacity") {
+          layer.opacity = 0
+        }
+      }
+    }
     let isPush = transition == .push
     let delay = Constants.fadeDuration * 0.25
     let duration = Constants.fadeDuration * 0.75
@@ -448,7 +457,7 @@ final class NavigationBarItemsView: BaseView {
     }
   }
 
-  /// Moves a part to where it is, and fades it in.
+  /// Moves a part to where it is, and fades it in from what it shows.
   ///
   /// - Parameters:
   ///   - part: The part.
@@ -458,7 +467,7 @@ final class NavigationBarItemsView: BaseView {
   private func animate(_ part: Part, from x: CGFloat, delay: TimeInterval, duration: TimeInterval) {
     let view = view(of: part)
     PageTransition.slide(view.unsafeLayer, from: CGPoint(x: x - view.frame.minX, y: 0))
-    PageTransition.fade(view.unsafeLayer, from: 0, to: 1, delay: delay, duration: duration, curve: .easeOut)
+    PageTransition.fade(view.unsafeLayer, to: 1, delay: delay, duration: duration, curve: .easeOut)
   }
 
   /// Moves a part away, and fades it out.

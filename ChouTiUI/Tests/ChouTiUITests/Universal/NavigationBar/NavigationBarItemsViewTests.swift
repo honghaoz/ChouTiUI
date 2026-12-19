@@ -457,13 +457,13 @@ class NavigationBarItemsViewTests: XCTestCase {
     // when: animate them in again
     view.animateIn(.pop)
 
-    // then: they come back from where they were sent, and fade in from the start
+    // then: they come back from where they were sent, and fade from what they show, as their fade out hasn't shown yet
     for (part, away) in zip(parts, aways) {
       let layer = part.unsafeLayer
       expect(layer.animation(forKey: "page-transition-away")) == nil
       let slides = try layer.animationKeys().unwrap().compactMap { layer.animation(forKey: $0) as? CASpringAnimation }
       expect(slides.map { ($0.fromValue as? CGPoint)?.x }) == [-away, away]
-      expect((layer.animation(forKey: "opacity") as? CAKeyframeAnimation)?.values as? [Float]) == [0, 0, 1]
+      expect((layer.animation(forKey: "opacity") as? CAKeyframeAnimation)?.values as? [Float]) == [1, 1, 1]
     }
 
     // then: they take taps again
@@ -477,6 +477,27 @@ class NavigationBarItemsViewTests: XCTestCase {
     // then: they are still there once all animations end
     expect(parts.allSatisfy { $0.unsafeLayer.animationKeys() == nil }).toEventually(beTrue())
     expect(view.superview) != nil
+  }
+
+  func test_turnAround_whileFadingOut() throws {
+    // given: items in a window that fade out on screen
+    let (view, window) = makeViewInWindow()
+    defer { window.close() }
+    view.animateOut(.push)
+    CATransaction.flush()
+    wait(timeout: 0.05)
+    let parts = try parts(of: view)
+    let shownOpacities = [parts.title, parts.leading, parts.trailing].map { $0.unsafeLayer.presentation()?.opacity ?? $0.unsafeLayer.opacity }
+
+    // when: animate them in again
+    view.animateIn(.pop)
+
+    // then: they fade in from what they show
+    for (part, shownOpacity) in zip([parts.title, parts.leading, parts.trailing], shownOpacities) {
+      let fade = try (part.unsafeLayer.animation(forKey: "opacity") as? CAKeyframeAnimation).unwrap()
+      expect(try (fade.values?.first as? Float).unwrap()).to(beApproximatelyEqual(to: shownOpacity, within: 0.05))
+      expect(fade.values?.last as? Float) == 1
+    }
   }
 
   func test_turnAround_afterPop() throws {

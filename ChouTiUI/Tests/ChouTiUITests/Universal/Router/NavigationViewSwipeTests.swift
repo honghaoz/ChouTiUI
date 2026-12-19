@@ -997,6 +997,53 @@ class NavigationViewSwipeTests: XCTestCase {
     }
   }
 
+  func test_swipe_pushingPage_barFades() throws {
+    // given: a page that slides in under a bar, whose items fade on screen
+    let root = PlainPage()
+    root.navigationBarContent.value.title = "Root"
+    let bar = NavigationBar()
+    let (navigationView, window) = makeNavigationView(rootPage: root, bar: bar)
+    defer { window.close() }
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    let page = PlainPage()
+    page.navigationBarContent.value.title = "Page"
+    navigationView.push(page, animated: true, completion: nil)
+    navigationView.layoutIfNeeded()
+    let rootTitle = try title(of: root, in: bar).unsafeLayer
+    let pageTitle = try title(of: page, in: bar).unsafeLayer
+    CATransaction.flush()
+    wait(timeout: 0.05)
+    let shownRootOpacity = rootTitle.presentation()?.opacity ?? rootTitle.opacity
+
+    // when: a finger catches it
+    navigationView.followSwipe(.began, translation: 0, velocity: 100, time: 10)
+
+    // then: the titles are caught at what they show
+    let swipe = try navigationView.swipe.unwrap()
+    let caughtProgress = swipe.progress
+    let caughtRootOpacity = rootTitle.opacity
+    expect(caughtRootOpacity).to(beApproximatelyEqual(to: shownRootOpacity, within: 0.05))
+
+    // when: the finger drags the page halfway to where it's shown
+    let distance = navigationView.bounds.width * caughtProgress
+    navigationView.followSwipe(.changed, translation: -distance / 2, velocity: -100, time: 10)
+
+    // then: the root's title fades out on the way, along with the page's title fading in
+    expect(swipe.progress).to(beApproximatelyEqual(to: caughtProgress / 2, within: 0.01))
+    expect(rootTitle.opacity).to(beApproximatelyEqual(to: caughtRootOpacity / 2, within: 0.01))
+    expect(pageTitle.opacity > 0) == true
+
+    // when: the finger drags the page to where it's shown
+    navigationView.followSwipe(.changed, translation: -distance, velocity: -100, time: 10)
+
+    // then: only the page's title shows
+    expect(rootTitle.opacity) == 0
+    expect(pageTitle.opacity) == 1
+  }
+
   func test_swipe_pushingPage_refused() throws {
     // given: a page that slides in, and a router that refuses to go back
     let (navigationView, window) = makeNavigationView()
