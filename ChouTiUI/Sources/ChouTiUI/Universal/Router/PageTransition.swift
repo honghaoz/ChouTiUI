@@ -356,9 +356,9 @@ enum PageTransition {
   /// - Parameter layer: The layer.
   /// - Returns: The block that returns the position.
   static func slidingPosition(of layer: CALayer) -> () -> CGPoint {
-    // a layer of its own drops the copies once a transaction commits, as it isn't on screen, so each call makes one
+    // a layer of its own drops the slides once a transaction commits, as it isn't on screen, so each call makes one
     let position = layer.position
-    let slides = transitionSlides(of: layer)
+    let slides = endlessCopies(of: transitionSlides(of: layer))
     return { [weak layer] in
       guard let layer else {
         return position
@@ -388,17 +388,27 @@ enum PageTransition {
     // the position is computed from the animations at this moment: the presentation layer can be a run loop turn away
     // and has none of this turn's animations, and the animation clock is pinned at its first read in this turn, such as
     // by the pop that a swipe starts
-    shownPosition(at: layer.position, with: slides, time: layer.convertTime(CACurrentMediaTime(), from: nil))
+    shownPosition(at: layer.position, with: endlessCopies(of: slides), time: layer.convertTime(CACurrentMediaTime(), from: nil))
   }
 
-  /// The position that a model position and a transition's slides show at a time, without the layer's other animations.
+  /// Copies of a transition's slides without delegates, so the slides don't end when the copies do.
   ///
-  /// The position is computed on a layer of its own with copies of the slides, which have no delegates, so the slides
-  /// don't end.
+  /// - Parameter slides: The keys and the animations of the transition's slides.
+  /// - Returns: The keys and the copies.
+  private static func endlessCopies(of slides: [(key: String, animation: CAPropertyAnimation)]) -> [(key: String, animation: CAPropertyAnimation)] {
+    slides.map { key, animation in
+      let copy = animation.copy() as? CAPropertyAnimation ?? animation
+      copy.delegate = nil
+      return (key, copy)
+    }
+  }
+
+  /// The position that a model position and a transition's slides show at a time, without the layer's other animations,
+  /// computed on a layer of its own.
   ///
   /// - Parameters:
   ///   - position: The model position.
-  ///   - slides: The keys and the animations of the transition's slides, in the order that they apply.
+  ///   - slides: The keys and the animations of the transition's slides, in the order that they apply, without delegates.
   ///   - time: The time in the layer's timeline.
   /// - Returns: The position.
   private static func shownPosition(at position: CGPoint, with slides: [(key: String, animation: CAPropertyAnimation)], time: CFTimeInterval) -> CGPoint {
@@ -407,10 +417,8 @@ enum PageTransition {
     }
     let slidesLayer = CALayer()
     slidesLayer.position = position
-    for (key, animation) in slides {
-      let copy = animation.copy() as? CAAnimation ?? animation
-      copy.delegate = nil
-      slidesLayer.add(copy, forKey: key)
+    for (key, slide) in slides {
+      slidesLayer.add(slide, forKey: key)
     }
     return slidesLayer.shownValue(forKeyPath: Constants.positionKeyPath, at: time) as? CGPoint ?? position
   }

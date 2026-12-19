@@ -1039,8 +1039,9 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(rootTitle.opacity).to(beApproximatelyEqual(to: caughtRootOpacity / 2, within: 0.01))
     expect(pageTitle.opacity > 0) == true
 
-    // when: the finger drags the page to where it's shown
-    navigationView.followSwipe(.changed, translation: -distance, velocity: -100, time: 10)
+    // when: the finger drags the page past where it's shown, which stops it there exactly, where the distance could
+    // round to a hair short of it
+    navigationView.followSwipe(.changed, translation: -distance - 10, velocity: -100, time: 10)
 
     // then: only the page's title shows
     expect(rootTitle.opacity) == 0
@@ -1105,8 +1106,7 @@ class NavigationViewSwipeTests: XCTestCase {
       let pageRecorder = AppearanceRecorder(page)
       var isPopEnded = false
       navigationView.pop(animated: true, completion: { isPopEnded = true })
-      CATransaction.flush()
-      wait(timeout: 0.05)
+      try freeze(navigationView, at: 0.05, into: hostView(of: page).unsafeLayer)
 
       // then: a finger on it can drag it either way, but not down
       expect(navigationView.receiveSwipeTouch(at: CGPoint(x: 280, y: 240), on: navigationView), name) == true
@@ -1116,6 +1116,7 @@ class NavigationViewSwipeTests: XCTestCase {
 
       // when: the finger drags it, and lets go
       end(navigationView)
+      unfreeze(navigationView)
 
       // then: the page goes away or comes back, without asking to go back
       expect(isPopEnded, name).toEventually(beEqual(to: true))
@@ -1972,12 +1973,16 @@ class NavigationViewSwipeTests: XCTestCase {
     CATransaction.flush()
   }
 
-  /// Lets a navigation view's time go on again.
+  /// Lets a navigation view's time go on again from where it was frozen.
   ///
   /// - Parameter navigationView: The navigation view.
   private func unfreeze(_ navigationView: NavigationView) {
-    navigationView.unsafeLayer.speed = 1
-    navigationView.unsafeLayer.timeOffset = 0
+    let layer = navigationView.unsafeLayer
+    let frozenTime = layer.convertTime(CACurrentMediaTime(), from: nil)
+    layer.speed = 1
+    layer.timeOffset = 0
+    layer.beginTime = 0
+    layer.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - frozenTime
   }
 
   /// The host view of a page.

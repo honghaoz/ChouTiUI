@@ -62,10 +62,14 @@ final class NavigationSwipe {
   /// How far the finger moved to the right since the swipe began.
   private var translation: CGFloat = 0
 
+  /// How fast the finger moves to the right, in progresses per second.
+  private var fingerVelocity: CGFloat = 0
+
   /// The progress, from 0 where the page is shown to 1 where it's gone.
   private(set) var progress: CGFloat
 
-  /// How fast the progress changes, per second.
+  /// How fast the progress changes with the finger, per second, which is 0 while a stop holds the page apart from the
+  /// finger.
   private(set) var velocity: CGFloat = 0
 
   /// Initialize a swipe.
@@ -96,7 +100,7 @@ final class NavigationSwipe {
   ///   - velocity: How fast the finger moves to the right, in points per second.
   func drag(by translation: CGFloat, velocity: CGFloat) {
     self.translation = translation
-    self.velocity = velocity / (pageLine.end - pageLine.start)
+    fingerVelocity = velocity / (pageLine.end - pageLine.start)
     follow()
   }
 
@@ -113,8 +117,11 @@ final class NavigationSwipe {
     // the page stops at where it's gone, and at where it's shown, or, for a page on its way in from the left, at where it
     // would be by now
     let shownX = pageLine.caught < pageLine.start ? min(max(pageArrival(), pageLine.caught), pageLine.start) : pageLine.start
-    let x = min(max(pageLine.caught + translation, shownX), pageLine.end)
+    let fingerX = pageLine.caught + translation
+    let x = min(max(fingerX, shownX), pageLine.end)
     progress = (x - pageLine.start) / (pageLine.end - pageLine.start)
+    // a page that a stop holds doesn't move with the finger, so it isn't let go of at the finger's speed
+    velocity = x == fingerX ? fingerVelocity : 0
     apply()
   }
 

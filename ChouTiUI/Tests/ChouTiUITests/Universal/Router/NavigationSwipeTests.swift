@@ -189,6 +189,30 @@ class NavigationSwipeTests: XCTestCase {
     expect(swipe.progress) == 0
   }
 
+  func test_drag_heldByArrival() {
+    // given: a swipe of a page that is caught left of where it's shown, on its way in, held at where it would be now
+    let (view, window) = makeView()
+    defer { window.close() }
+    let home = view.unsafeLayer.position.x
+    view.unsafeLayer.position.x = home - 20
+    let swipe = makeSwipe(page: .catching(view.unsafeLayer, x: (start: home, end: home + 100)), pageArrival: { home - 10 })
+
+    // when: the finger flicks it to the left
+    swipe.drag(by: -30, velocity: -1500)
+
+    // then: the page stays where it would be now, without the finger's speed, and the pop doesn't finish
+    expect(swipe.progress) == -0.1
+    expect(swipe.velocity) == 0
+    expect(swipe.isFinishing) == false
+
+    // when: the finger drags it to the right, past where it's held
+    swipe.drag(by: 15, velocity: 500)
+
+    // then: the page moves with the finger, at its speed
+    expect(swipe.progress).to(beApproximatelyEqual(to: -0.05, within: 1e-9))
+    expect(swipe.velocity) == 5
+  }
+
   func test_isFinishing() {
     // given: a swipe of a page that goes 100 points
     let (view, window) = makeView()
