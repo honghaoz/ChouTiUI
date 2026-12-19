@@ -634,8 +634,7 @@ class NavigationBarItemsViewTests: XCTestCase {
     let (view, window) = makeViewInWindow()
     defer { window.close() }
     let (_, _, trailing) = try parts(of: view)
-    (trailing as? ComposeView)?.refresh(animated: false)
-    let button = try allSubviews(of: trailing).compactMap { $0 as? ButtonView }.first.unwrap()
+    let button = try button(in: trailing)
     let buttonCenter = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: view)
 
     // when: animate them in
@@ -644,25 +643,72 @@ class NavigationBarItemsViewTests: XCTestCase {
     // then: the button doesn't take a tap while it's transparent, also where it ends
     expect(isInButton(view.hitTest(buttonCenter, with: nil), button)) == false
 
-    // when: the button shows enough, on its way in
+    // when: the button shows enough, near its place on its way in, with the items' time frozen there
     let layer = trailing.unsafeLayer
-    let deadline = Date(timeIntervalSinceNow: 1)
-    while PageTransition.shownOpacity(of: layer) < 0.6, Date() < deadline {
-      wait(timeout: 0.005)
-    }
+    try freeze(view, at: 0.2, into: layer)
     let shownPosition = PageTransition.shownPosition(of: layer)
     let shownCenter = CGPoint(x: buttonCenter.x + shownPosition.x - layer.position.x, y: buttonCenter.y)
-    let shownHit = view.hitTest(shownCenter, with: nil)
 
     // then: it takes a tap where it shows
+    expect(PageTransition.shownOpacity(of: layer) > 0.5) == true
     expect(shownPosition.x > layer.position.x) == true
-    expect(isInButton(shownHit, button)) == true
+    expect(isInButton(view.hitTest(shownCenter, with: nil), button)) == true
 
     // when: the button is in place
-    expect(layer.animationKeys()).toEventually(beNil())
+    try freeze(view, at: 2, into: layer)
 
     // then: it takes a tap where it is
     expect(isInButton(view.hitTest(buttonCenter, with: nil), button)) == true
+  }
+
+  func test_hitTest_arriving_farFromPlace() throws {
+    // given: items in a wide bar, whose back button comes in from far away
+    let (view, window) = makeViewInWindow(width: 1024)
+    defer { window.close() }
+    let (_, leading, _) = try parts(of: view)
+    let button = try button(in: leading)
+    let buttonCenter = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: view)
+
+    // when: animate them in, and freeze the items' time when the back button shows enough, still far from its place
+    view.animateIn(.push)
+    let layer = leading.unsafeLayer
+    try freeze(view, at: 0.17, into: layer)
+    let shownPosition = PageTransition.shownPosition(of: layer)
+    let shownCenter = CGPoint(x: buttonCenter.x + shownPosition.x - layer.position.x, y: buttonCenter.y)
+
+    // then: it doesn't take a tap where it shows, which the button would drop as the press ends
+    expect(PageTransition.shownOpacity(of: layer) > 0.5) == true
+    expect(shownPosition.x - layer.position.x > 60) == true
+    expect(isInButton(view.hitTest(shownCenter, with: nil), button)) == false
+
+    // when: the button is in place
+    try freeze(view, at: 2, into: layer)
+
+    // then: it takes a tap where it is
+    expect(isInButton(view.hitTest(buttonCenter, with: nil), button)) == true
+  }
+
+  /// The button in a part.
+  ///
+  /// - Parameter part: The part.
+  /// - Returns: The button.
+  private func button(in part: View) throws -> ButtonView {
+    (part as? ComposeView)?.refresh(animated: false)
+    return try allSubviews(of: part).compactMap { $0 as? ButtonView }.first.unwrap()
+  }
+
+  /// Freezes the items' time at a moment into a part's slide, so the slide shows there however busy the run loop is.
+  ///
+  /// - Parameters:
+  ///   - view: The items.
+  ///   - time: The time into the slide.
+  ///   - layer: The part's layer.
+  private func freeze(_ view: View, at time: CFTimeInterval, into layer: CALayer) throws {
+    CATransaction.flush()
+    let slide = try layer.animation(forKey: layer.animationKeys().unwrap().first { $0 != "opacity" }.unwrap()).unwrap()
+    view.unsafeLayer.speed = 0
+    view.unsafeLayer.timeOffset = slide.beginTime + time
+    CATransaction.flush()
   }
 
   /// Returns whether a view is a button or in it.
@@ -778,10 +824,12 @@ class NavigationBarItemsViewTests: XCTestCase {
     return view
   }
 
-  private func makeViewInWindow(onTap: @escaping () -> Void = {}, onBack: @escaping () -> Void = {}) -> (view: NavigationBarItemsView, window: RouterTestWindow) {
-    let container = BaseView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+  private func makeViewInWindow(width: CGFloat = 320, onTap: @escaping () -> Void = {}, onBack: @escaping () -> Void = {}) -> (view: NavigationBarItemsView, window: RouterTestWindow) {
+    let container = BaseView(frame: CGRect(x: 0, y: 0, width: width, height: 480))
     let window = RouterTestWindow(view: container)
     let view = makeView(NavigationBarContent(title: "Settings", trailingItems: [.title("Done", action: onTap)]), backTitle: "Home", onBack: onBack)
+    view.frame.size.width = width
+    view.layoutIfNeeded()
     container.addSubview(view)
     return (view, window)
   }

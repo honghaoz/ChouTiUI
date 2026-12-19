@@ -392,7 +392,9 @@ final class NavigationBarItemsView: BaseView {
 
   #if canImport(UIKit)
   /// Takes a tap on a part where it shows, while a transition slides it in, and not on a part that is still mostly
-  /// transparent. The parts' frames are where the transition ends.
+  /// transparent or far from its place. The parts' frames are where the transition ends.
+  ///
+  /// A button tracks a press by its frame, so a part far from its place would drop the tap as it ends.
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
     guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else {
       return nil
@@ -403,6 +405,9 @@ final class NavigationBarItemsView: BaseView {
         continue
       }
       let shownPosition = PageTransition.shownPosition(of: layer)
+      guard abs(shownPosition.x - layer.position.x) <= Constants.maximumTappableOffset else {
+        continue
+      }
       let shownPoint = CGPoint(x: point.x - shownPosition.x + layer.position.x, y: point.y - shownPosition.y + layer.position.y)
       if let hitView = view.hitTest(convert(shownPoint, to: view), with: event) {
         return hitView
@@ -525,6 +530,10 @@ final class NavigationBarItemsView: BaseView {
     #if canImport(UIKit)
     /// The opacity below which a part that fades in doesn't take taps yet.
     static let minimumTappableOpacity: Float = 0.5
+
+    /// The distance from its place beyond which a part that slides in doesn't take taps yet, well inside how far past its
+    /// frame a button keeps a press.
+    static let maximumTappableOffset: CGFloat = 30
     #endif
 
     #if os(macOS)

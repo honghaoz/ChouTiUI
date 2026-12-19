@@ -162,18 +162,20 @@ class NavigationSwipeTests: XCTestCase {
     let (view, window) = makeView()
     defer { window.close() }
     PageTransition.slide(view.unsafeLayer, from: CGPoint(x: -20, y: 0))
+    CATransaction.flush()
     let pageArrival = PageTransition.slidingPosition(of: view.unsafeLayer)
     let swipe = makeSwipe(
       page: .catching(view.unsafeLayer, x: (start: view.unsafeLayer.position.x, end: view.unsafeLayer.position.x + 100)),
       pageArrival: { pageArrival().x }
     )
-    expect(swipe.progress) == -0.2
+    let caughtProgress = swipe.progress
+    expect(caughtProgress).to(beApproximatelyEqual(to: -0.2, within: 0.01))
 
     // when: drag it to the left
     swipe.drag(by: -10, velocity: 0)
 
     // then: it stays left of where it's shown, but not left of where it would be by now
-    expect(swipe.progress >= -0.2) == true
+    expect(swipe.progress >= caughtProgress) == true
     expect(swipe.progress < 0) == true
 
     // when: the swipe steps on, until the page would be shown by now
