@@ -158,17 +158,33 @@ class NavigationSwipeTests: XCTestCase {
   }
 
   func test_drag_caughtLeftOfPlace() {
-    // given: a swipe of a page that is caught left of where it's shown
+    // given: a swipe of a page that is caught left of where it's shown, on its way in
     let (view, window) = makeView()
     defer { window.close() }
     PageTransition.slide(view.unsafeLayer, from: CGPoint(x: -20, y: 0))
-    let swipe = makeSwipe(page: .catching(view.unsafeLayer, x: (start: view.unsafeLayer.position.x, end: view.unsafeLayer.position.x + 100)))
+    let pageArrival = PageTransition.slidingPosition(of: view.unsafeLayer)
+    let swipe = makeSwipe(
+      page: .catching(view.unsafeLayer, x: (start: view.unsafeLayer.position.x, end: view.unsafeLayer.position.x + 100)),
+      pageArrival: { pageArrival().x }
+    )
+    expect(swipe.progress) == -0.2
 
     // when: drag it to the left
     swipe.drag(by: -10, velocity: 0)
 
-    // then: it stays where it was caught
-    expect(swipe.progress) == -0.2
+    // then: it stays left of where it's shown, but not left of where it would be by now
+    expect(swipe.progress >= -0.2) == true
+    expect(swipe.progress < 0) == true
+
+    // when: the swipe steps on, until the page would be shown by now
+    // then: the page goes on in to where it's shown, with the finger left of it
+    func steppedProgress() -> CGFloat {
+      swipe.step()
+      return swipe.progress
+    }
+    expect(steppedProgress()).toEventually(beEqual(to: 0))
+    swipe.drag(by: -10, velocity: 0)
+    expect(swipe.progress) == 0
   }
 
   func test_isFinishing() {
@@ -227,8 +243,8 @@ class NavigationSwipeTests: XCTestCase {
 
   // MARK: - Helpers
 
-  private func makeSwipe(page: SwipeTrack, tracks: [SwipeTrack] = []) -> NavigationSwipe {
-    NavigationSwipe(size: CGSize(width: 300, height: 480), slot: PageSlot(page: PlainPage(), cornerRadius: 0), page: page, tracks: tracks)
+  private func makeSwipe(page: SwipeTrack, pageArrival: @escaping () -> CGFloat = { 0 }, tracks: [SwipeTrack] = []) -> NavigationSwipe {
+    NavigationSwipe(size: CGSize(width: 300, height: 480), slot: PageSlot(page: PlainPage(), cornerRadius: 0), page: page, pageArrival: pageArrival, tracks: tracks)
   }
 
   private func makeView() -> (view: BaseView, window: RouterTestWindow) {

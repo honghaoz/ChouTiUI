@@ -350,6 +350,21 @@ enum PageTransition {
     shownPosition(of: layer, with: transitionSlides(of: layer))
   }
 
+  /// Returns the position that a layer shows with its transition's slides as they are now, at the moment that it's
+  /// called, also once a catch took the slides away.
+  ///
+  /// - Parameter layer: The layer.
+  /// - Returns: The block that returns the position.
+  static func slidingPosition(of layer: CALayer) -> () -> CGPoint {
+    let slidesLayer = slidesLayer(of: layer, with: transitionSlides(of: layer))
+    return { [weak layer] in
+      guard let layer else {
+        return slidesLayer.position
+      }
+      return slidesLayer.shownValue(forKeyPath: Constants.positionKeyPath, at: layer.convertTime(CACurrentMediaTime(), from: nil)) as? CGPoint ?? slidesLayer.position
+    }
+  }
+
   /// The keys and the animations of a layer's transition slides, in the order that they apply.
   ///
   /// - Parameter layer: The layer.
@@ -372,8 +387,17 @@ enum PageTransition {
     // and has none of this turn's animations, and the animation clock is pinned at its first read in this turn, such as
     // by the pop that a swipe starts
     let time = layer.convertTime(CACurrentMediaTime(), from: nil)
-    // a layer of its own with only the slides computes the position without the other animations, and the copies have no
-    // delegates, so the slides don't end
+    return slidesLayer(of: layer, with: slides).shownValue(forKeyPath: Constants.positionKeyPath, at: time) as? CGPoint ?? layer.position
+  }
+
+  /// Makes a layer of its own with a layer's position and copies of its transition's slides, which computes the position
+  /// without the layer's other animations. The copies have no delegates, so the slides don't end.
+  ///
+  /// - Parameters:
+  ///   - layer: The layer.
+  ///   - slides: The keys and the animations of the transition's slides, in the order that they apply.
+  /// - Returns: The layer with the slides.
+  private static func slidesLayer(of layer: CALayer, with slides: [(key: String, animation: CAPropertyAnimation)]) -> CALayer {
     let slidesLayer = CALayer()
     slidesLayer.position = layer.position
     for (key, animation) in slides {
@@ -381,7 +405,7 @@ enum PageTransition {
       copy.delegate = nil
       slidesLayer.add(copy, forKey: key)
     }
-    return slidesLayer.shownValue(forKeyPath: Constants.positionKeyPath, at: time) as? CGPoint ?? layer.position
+    return slidesLayer
   }
 
   /// The opacity that a layer's fade shows, or shows once it's on screen, which is the layer's opacity without a fade.

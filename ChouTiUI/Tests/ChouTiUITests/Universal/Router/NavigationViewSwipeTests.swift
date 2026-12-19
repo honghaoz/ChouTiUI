@@ -1241,6 +1241,70 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(pageBelow.superview).toEventually(beNil())
   }
 
+  func test_swipe_poppingPage_pageBelowOnItsWay() throws {
+    // given: a page that slides out after a pop, over a page that slides in from the left, under a bar
+    let root = PlainPage()
+    root.navigationBarContent.value.title = "Root"
+    let bar = NavigationBar()
+    let (navigationView, window) = makeNavigationView(rootPage: root, bar: bar)
+    defer { window.close() }
+    navigationView.swipeBack = .full
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    let pageBelow = PlainPage()
+    pageBelow.navigationBarContent.value.title = "Below"
+    navigationView.push(pageBelow, animated: false, completion: nil)
+    let page = PlainPage()
+    page.navigationBarContent.value.title = "Page"
+    navigationView.push(page, animated: false, completion: nil)
+    navigationView.pop(animated: true, completion: nil)
+    navigationView.layoutIfNeeded()
+    let pageBelowHost = try hostView(of: pageBelow)
+    let pageHost = try hostView(of: page)
+    let pageBelowTitle = try title(of: pageBelow, in: bar).unsafeLayer
+    let home = pageBelowHost.unsafeLayer.position.x
+    CATransaction.flush()
+
+    // when: a finger lands on the page below as soon as the page over it is out of the way there, and drags it to the
+    // right and back to the left, which the checks read before the expectations, since the pages move on
+    var pageX = -CGFloat.infinity
+    let deadline = Date(timeIntervalSinceNow: 1)
+    while pageX < 60, Date() < deadline {
+      wait(timeout: 0.005)
+      pageX = PageTransition.shownPosition(of: pageHost.unsafeLayer).x - pageHost.bounds.width / 2
+    }
+    let isReceived = navigationView.receiveSwipeTouch(at: CGPoint(x: 20, y: 240), on: navigationView)
+    let canBegin = navigationView.shouldBeginSwipe(velocity: CGPoint(x: 100, y: 0))
+    navigationView.followSwipe(.began, translation: 0, velocity: 100, time: 10)
+    let caughtX = pageBelowHost.unsafeLayer.position.x
+    navigationView.followSwipe(.changed, translation: 30, velocity: 100, time: 10)
+    navigationView.followSwipe(.changed, translation: -60, velocity: -100, time: 10)
+    let draggedBackX = pageBelowHost.unsafeLayer.position.x
+
+    // then: the page below is caught on its way in, and isn't dragged back left of where it was caught
+    expect(isReceived) == true
+    expect(canBegin) == true
+    expect(navigationView.swipe?.slot.page) === pageBelow
+    expect(caughtX < home) == true
+    expect(draggedBackX >= caughtX) == true
+
+    // then: it goes on in under the finger to where it's shown, and so does its title
+    expect(pageBelowHost.unsafeLayer.position.x).toEventually(beEqual(to: home))
+    expect(pageBelowTitle.opacity).toEventually(beEqual(to: 1))
+    expect(navigationView.swipe) != nil
+
+    // when: the finger lets go
+    navigationView.followSwipe(.ended, translation: -60, velocity: -1000, time: 10)
+
+    // then: the page stays
+    expect(navigationView.pages.last) === pageBelow
+    expect(page.superview).toEventually(beNil())
+    expect(pageBelowHost.unsafeLayer.animationKeys()).toEventually(beNil())
+    expect(pageBelowHost.unsafeLayer.position.x) == home
+  }
+
   func test_swipe_twoPops() throws {
     // given: two pages that slide out after two pops from code, the one popped last under the other one
     let (navigationView, window) = makeNavigationView()

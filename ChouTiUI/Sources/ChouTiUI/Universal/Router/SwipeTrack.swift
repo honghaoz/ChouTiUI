@@ -57,6 +57,14 @@ struct SwipeTrack {
     ///   - caughtProgress: The progress where the swipe caught the layer.
     /// - Returns: The value, and its change for a change of 1 in the progress.
     func value(at progress: CGFloat, caughtAt caughtProgress: CGFloat) -> (value: CGFloat, rate: CGFloat) {
+      if caughtProgress < 0 {
+        // the layer was caught before the transition's start, on its way there
+        if progress < 0 {
+          let rate = (start - caught) / -caughtProgress
+          return (caught + rate * (progress - caughtProgress), rate)
+        }
+        return (start + (end - start) * progress, end - start)
+      }
       if progress >= caughtProgress {
         let span = 1 - caughtProgress
         guard span > 0 else {

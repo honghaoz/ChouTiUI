@@ -100,7 +100,7 @@ public final class NavigationView: BaseView, NavigationViewType {
 
   /// The display link that asks for the frame rate of ComposeUI's animations while a swipe follows the finger, see
   /// `Animations.preferredFrameRateRange`. The swipe moves the pages without animations, so nothing else asks for it.
-  /// The display link drives nothing.
+  /// The display link also moves the swipe's parts on with a page that the swipe caught on its way in from the left.
   private(set) var swipeDisplayLink: CADisplayLink?
 
   /// When the swipe recognizer last saw the finger move.
@@ -522,10 +522,12 @@ public final class NavigationView: BaseView, NavigationViewType {
     // the bar lays out the content that the pages set as they started to appear, so its items are caught where they belong
     barView?.layoutIfNeeded()
 
+    let pageArrival = PageTransition.slidingPosition(of: slot.hostView.unsafeLayer)
     swipe = NavigationSwipe(
       size: bounds.size,
       slot: slot,
       page: catchForSwipe(slot, from: bounds),
+      pageArrival: { pageArrival().x },
       tracks: [catchForSwipe(slotBelow, from: coveredFrame), slot.hostView.catchShadowForSwipe()]
         + (barView?.catchForSwipe(poppedPage: slot.page, onLayout: { [weak self] in self?.swipe?.relayout($0) }) ?? [])
     )
@@ -909,7 +911,9 @@ public final class NavigationView: BaseView, NavigationViewType {
 }
 
 #if os(iOS)
-/// The target of a swipe's display link, which only asks for a frame rate.
+/// The target of a swipe's display link, which asks for a frame rate, and moves the swipe on with a page that it caught on
+/// its way in.
+@MainActor
 private final class SwipeDisplayLinkTarget: NSObject {
 
   /// The navigation view whose swipe the display link runs for.
@@ -922,13 +926,16 @@ private final class SwipeDisplayLinkTarget: NSObject {
     self.navigationView = navigationView
   }
 
-  /// Stops the display link once the navigation view is gone, as its swipe then never ends. Does nothing else.
+  /// Moves the swipe's parts on with a page that it caught on its way in, or stops the display link once the navigation
+  /// view is gone, as its swipe then never ends.
   ///
   /// - Parameter displayLink: The display link.
   @objc func step(_ displayLink: CADisplayLink) {
-    if navigationView == nil {
+    guard let navigationView else {
       displayLink.invalidate()
+      return
     }
+    navigationView.swipe?.step()
   }
 }
 

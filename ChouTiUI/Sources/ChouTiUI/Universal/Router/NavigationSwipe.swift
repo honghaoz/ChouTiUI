@@ -52,8 +52,15 @@ final class NavigationSwipe {
   /// How the top page moves with the progress.
   private let pageLine: SwipeTrack.Line
 
-  /// The progress where the swipe caught the page, which is above 0 for a page that hasn't slid all the way in.
+  /// The progress where the swipe caught the page, which is above 0 for a page on its way in from the right, and below 0
+  /// for one on its way in from the left, such as after the page over it was popped.
   private let caughtProgress: CGFloat
+
+  /// The horizontal position that the top page would show on its way in without the swipe.
+  private let pageArrival: () -> CGFloat
+
+  /// How far the finger moved to the right since the swipe began.
+  private var translation: CGFloat = 0
 
   /// The progress, from 0 where the page is shown to 1 where it's gone.
   private(set) var progress: CGFloat
@@ -67,10 +74,13 @@ final class NavigationSwipe {
   ///   - size: The size of the navigation view that the swipe's tracks are for.
   ///   - slot: The slot of the page that the swipe pops.
   ///   - page: The track of the page, which moves to the right.
+  ///   - pageArrival: The block that returns the horizontal position that the page would show on its way in without the
+  ///     swipe.
   ///   - tracks: The tracks of the other parts of the pop.
-  init(size: CGSize, slot: PageSlot, page: SwipeTrack, tracks: [SwipeTrack]) {
+  init(size: CGSize, slot: PageSlot, page: SwipeTrack, pageArrival: @escaping () -> CGFloat, tracks: [SwipeTrack]) {
     self.size = size
     self.slot = slot
+    self.pageArrival = pageArrival
     self.tracks = [page] + tracks
     let pageLine = page.x ?? SwipeTrack.Line(start: 0, caught: 0, end: 1)
     ChouTi.assert(page.x != nil && pageLine.end > pageLine.start, "the page must move to the right")
@@ -85,11 +95,26 @@ final class NavigationSwipe {
   ///   - translation: How far the finger moved to the right since the swipe began.
   ///   - velocity: How fast the finger moves to the right, in points per second.
   func drag(by translation: CGFloat, velocity: CGFloat) {
-    let distance = pageLine.end - pageLine.start
-    // the page stops at where it's shown, or at where it was caught if that's farther left, and at where it's gone
-    let x = min(max(pageLine.caught + translation, min(pageLine.caught, pageLine.start)), pageLine.end)
-    progress = (x - pageLine.start) / distance
-    self.velocity = velocity / distance
+    self.translation = translation
+    self.velocity = velocity / (pageLine.end - pageLine.start)
+    follow()
+  }
+
+  /// Moves the parts on with a page that the swipe caught on its way in from the left, which goes on in under the
+  /// finger, at each frame.
+  func step() {
+    if progress < 0 {
+      follow()
+    }
+  }
+
+  /// Moves the parts to where the finger has the page.
+  private func follow() {
+    // the page stops at where it's gone, and at where it's shown, or, for a page on its way in from the left, at where it
+    // would be by now
+    let shownX = pageLine.caught < pageLine.start ? min(max(pageArrival(), pageLine.caught), pageLine.start) : pageLine.start
+    let x = min(max(pageLine.caught + translation, shownX), pageLine.end)
+    progress = (x - pageLine.start) / (pageLine.end - pageLine.start)
     apply()
   }
 
