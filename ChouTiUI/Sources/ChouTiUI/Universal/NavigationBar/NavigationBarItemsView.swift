@@ -390,6 +390,28 @@ final class NavigationBarItemsView: BaseView {
     #endif
   }
 
+  #if canImport(UIKit)
+  /// Takes a tap on a part where it shows, while a transition slides it in, and not on a part that is still mostly
+  /// transparent. The parts' frames are where the transition ends.
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    guard isUserInteractionEnabled, !isHidden, alpha > 0.01 else {
+      return nil
+    }
+    for view in subviews.reversed() {
+      let layer = view.unsafeLayer
+      guard !view.isHidden, PageTransition.shownOpacity(of: layer) >= Constants.minimumTappableOpacity else {
+        continue
+      }
+      let shownPosition = PageTransition.shownPosition(of: layer)
+      let shownPoint = CGPoint(x: point.x - shownPosition.x + layer.position.x, y: point.y - shownPosition.y + layer.position.y)
+      if let hitView = view.hitTest(convert(shownPoint, to: view), with: event) {
+        return hitView
+      }
+    }
+    return self.point(inside: point, with: event) ? self : nil
+  }
+  #endif
+
   #if canImport(AppKit)
   /// Takes no clicks while the title and the buttons go away, so a click goes to the buttons that come in under them.
   ///
@@ -499,6 +521,11 @@ final class NavigationBarItemsView: BaseView {
     static let titlePadding: CGFloat = 8
     static let shortBackTitle = "Back"
     static let fadeDuration: TimeInterval = 0.3
+
+    #if canImport(UIKit)
+    /// The opacity below which a part that fades in doesn't take taps yet.
+    static let minimumTappableOpacity: Float = 0.5
+    #endif
 
     #if os(macOS)
     /// The height of the window's title bar, which the bar covers too.

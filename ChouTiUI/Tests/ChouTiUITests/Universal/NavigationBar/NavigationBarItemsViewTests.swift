@@ -628,6 +628,54 @@ class NavigationBarItemsViewTests: XCTestCase {
     expect(weakView) == nil
   }
 
+  #if canImport(UIKit)
+  func test_hitTest_arriving() throws {
+    // given: items in a window, with a button
+    let (view, window) = makeViewInWindow()
+    defer { window.close() }
+    let (_, _, trailing) = try parts(of: view)
+    (trailing as? ComposeView)?.refresh(animated: false)
+    let button = try allSubviews(of: trailing).compactMap { $0 as? ButtonView }.first.unwrap()
+    let buttonCenter = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: view)
+
+    // when: animate them in
+    view.animateIn(.push)
+
+    // then: the button doesn't take a tap while it's transparent, also where it ends
+    expect(isInButton(view.hitTest(buttonCenter, with: nil), button)) == false
+
+    // when: the button shows enough, on its way in
+    let layer = trailing.unsafeLayer
+    let deadline = Date(timeIntervalSinceNow: 1)
+    while PageTransition.shownOpacity(of: layer) < 0.6, Date() < deadline {
+      wait(timeout: 0.005)
+    }
+    let shownPosition = PageTransition.shownPosition(of: layer)
+    let shownCenter = CGPoint(x: buttonCenter.x + shownPosition.x - layer.position.x, y: buttonCenter.y)
+    let shownHit = view.hitTest(shownCenter, with: nil)
+
+    // then: it takes a tap where it shows
+    expect(shownPosition.x > layer.position.x) == true
+    expect(isInButton(shownHit, button)) == true
+
+    // when: the button is in place
+    expect(layer.animationKeys()).toEventually(beNil())
+
+    // then: it takes a tap where it is
+    expect(isInButton(view.hitTest(buttonCenter, with: nil), button)) == true
+  }
+
+  /// Returns whether a view is a button or in it.
+  ///
+  /// - Parameters:
+  ///   - view: The view.
+  ///   - button: The button.
+  /// - Returns: Whether the view is the button or in it.
+  private func isInButton(_ view: View?, _ button: View) -> Bool {
+    view?.isDescendant(of: button) == true
+  }
+  #endif
+
   #if canImport(AppKit)
   func test_tap() throws {
     for isLeaving in [false, true] {

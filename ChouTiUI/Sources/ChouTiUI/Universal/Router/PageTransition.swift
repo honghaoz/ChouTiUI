@@ -415,7 +415,7 @@ enum PageTransition {
   ///
   /// - Parameter layer: The layer.
   /// - Returns: The opacity.
-  private static func shownOpacity(of layer: CALayer) -> Float {
+  static func shownOpacity(of layer: CALayer) -> Float {
     guard let fade = layer.animation(forKey: Constants.opacityKeyPath) as? CAPropertyAnimation else {
       return layer.opacity
     }

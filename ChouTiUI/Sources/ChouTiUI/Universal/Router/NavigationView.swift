@@ -314,9 +314,16 @@ public final class NavigationView: BaseView, NavigationViewType {
 
   override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
     let view = super.hitTest(point, with: event)
-    // while a page moves, a touch is the navigation view's, whose swipe can catch the page, and the bar and the pages'
+    guard let view, isMoving else {
+      return view
+    }
+    // the bar's buttons take taps where they show, also while a page slides, unless a swipe drags the pages
+    if swipe == nil, let barView, view.isDescendant(of: barView) {
+      return view
+    }
+    // while a page moves, a touch on the pages is the navigation view's, whose swipe can catch the page, and the pages'
     // controls don't get it, so a tap that follows another one doesn't go to the page that slides away
-    return view != nil && isMoving ? self : view
+    return self
   }
 
   /// Returns whether a touch can start a swipe: one on the pages, and near the left edge for `.edge`, unless it lands on

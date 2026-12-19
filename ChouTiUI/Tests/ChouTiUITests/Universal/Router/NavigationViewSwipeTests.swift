@@ -819,9 +819,9 @@ class NavigationViewSwipeTests: XCTestCase {
       navigationView.push(page, animated: true, completion: { isPushed = true })
       navigationView.layoutIfNeeded()
 
-      // then: the navigation view takes a touch on the page and on the bar, and none outside it
+      // then: the navigation view takes a touch on the page, the bar takes one on it, and none outside it is taken
       expect(navigationView.hitTest(CGPoint(x: 120, y: 220), with: nil), "\(swipeBack)") === navigationView
-      expect(navigationView.hitTest(CGPoint(x: 150, y: 20), with: nil), "\(swipeBack)") === navigationView
+      expect(isInBar(navigationView.hitTest(CGPoint(x: 150, y: 20), with: nil), bar), "\(swipeBack)") == true
       expect(navigationView.hitTest(CGPoint(x: 150, y: 600), with: nil), "\(swipeBack)") == nil
 
       // when: the push ends
