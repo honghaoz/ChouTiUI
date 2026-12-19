@@ -231,14 +231,8 @@ enum PageTransition {
   /// - Parameter layer: The layer.
   /// - Returns: The position that the layer shows.
   static func catchPosition(_ layer: CALayer) -> CGPoint {
-    // the position is computed from the animations at this moment: the presentation layer can be a run loop turn away
-    // and has none of this turn's animations, and the animation clock is pinned at its first read in this turn, such as
-    // by the pop that the swipe starts
-    let time = layer.convertTime(CACurrentMediaTime(), from: nil)
-    let slides = (layer.animationKeys() ?? []).compactMap { key in
-      (layer.animation(forKey: key) as? CAPropertyAnimation).flatMap { $0.value(forKey: Constants.transitionKey) == nil ? nil : (key, $0) }
-    }
-    let position = shownPosition(of: layer, with: slides, at: time)
+    let slides = transitionSlides(of: layer)
+    let position = shownPosition(of: layer, with: slides)
     let state = state(of: layer)
     var ends = state.positionCatch?.ends ?? []
     for (key, slide) in slides {
@@ -348,15 +342,36 @@ enum PageTransition {
 
   // MARK: - Shown Values
 
-  /// The position that a layer shows with its model value and a transition's slides, at a time. The layer's other
+  /// The position that a layer shows on screen with its transition's slides, where a catch would catch it.
+  ///
+  /// - Parameter layer: The layer.
+  /// - Returns: The position.
+  static func shownPosition(of layer: CALayer) -> CGPoint {
+    shownPosition(of: layer, with: transitionSlides(of: layer))
+  }
+
+  /// The keys and the animations of a layer's transition slides, in the order that they apply.
+  ///
+  /// - Parameter layer: The layer.
+  /// - Returns: The keys and the slides.
+  private static func transitionSlides(of layer: CALayer) -> [(key: String, animation: CAPropertyAnimation)] {
+    (layer.animationKeys() ?? []).compactMap { key in
+      (layer.animation(forKey: key) as? CAPropertyAnimation).flatMap { $0.value(forKey: Constants.transitionKey) == nil ? nil : (key, $0) }
+    }
+  }
+
+  /// The position that a layer shows with its model value and a transition's slides, at this moment. The layer's other
   /// animations, which a catch leaves running, aren't a part of it.
   ///
   /// - Parameters:
   ///   - layer: The layer.
   ///   - slides: The keys and the animations of the transition's slides, in the order that they apply.
-  ///   - time: The time in the layer's time space.
   /// - Returns: The position.
-  private static func shownPosition(of layer: CALayer, with slides: [(key: String, animation: CAPropertyAnimation)], at time: TimeInterval) -> CGPoint {
+  private static func shownPosition(of layer: CALayer, with slides: [(key: String, animation: CAPropertyAnimation)]) -> CGPoint {
+    // the position is computed from the animations at this moment: the presentation layer can be a run loop turn away
+    // and has none of this turn's animations, and the animation clock is pinned at its first read in this turn, such as
+    // by the pop that a swipe starts
+    let time = layer.convertTime(CACurrentMediaTime(), from: nil)
     // a layer of its own with only the slides computes the position without the other animations, and the copies have no
     // delegates, so the slides don't end
     let slidesLayer = CALayer()

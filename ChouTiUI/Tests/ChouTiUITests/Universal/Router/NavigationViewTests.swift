@@ -361,6 +361,33 @@ class NavigationViewTests: XCTestCase {
     expect(secondRecorder.events) == [.viewWillAppear, .viewDidAppear]
   }
 
+  func test_push_poppingPage_underPushedPage() throws {
+    // given: a visible navigation view in a window, with a page that slides out under a page pushed after the pop
+    let root = PlainPage()
+    let navigationView = makeNavigationView(rootPage: root)
+    let window = RouterTestWindow(view: navigationView)
+    defer { window.close() }
+    navigationView.updateViewAppearance(to: .viewDidAppear)
+    let first = PlainPage()
+    navigationView.push(first, animated: false, completion: nil)
+    navigationView.pop(animated: true, completion: nil)
+    let second = PlainPage()
+    navigationView.push(second, animated: true, completion: nil)
+
+    // when: push the page that slides out
+    var isPushed = false
+    navigationView.push(first, animated: true, completion: { isPushed = true })
+
+    // then: it turns around over the page pushed after the pop
+    expect(navigationView.pages.count) == 3
+    expect(navigationView.pages[1]) === second
+    expect(navigationView.pages[2]) === first
+    expect(try first.isDescendant(of: navigationView.subviews.last.unwrap())) == true
+    expect(isPushed).toEventually(beTrue())
+    expect(navigationView.subviews.count) == 1
+    expect(first.isDescendant(of: navigationView)) == true
+  }
+
   func test_push_twice_animated() {
     // given: a visible navigation view in a window
     let root = PlainPage()
