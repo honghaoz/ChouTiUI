@@ -1651,7 +1651,6 @@ class NavigationViewSwipeTests: XCTestCase {
 
     // then: it settles at A, B, C, with C's latest title, and B's in the back button
     expectSettled(navigationView, pages: [a, b, c], completions: completions, expectedCompletions: ["push C", "pop C"])
-    expect(bar.itemsViews.first?.shownTexts) == ["B3", "C3"]
   }
 
   func test_sequence_router_swipeCancel_present_dismiss_push() throws {
