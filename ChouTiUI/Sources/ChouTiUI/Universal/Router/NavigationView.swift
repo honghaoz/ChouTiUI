@@ -60,8 +60,8 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// The navigation bar, over the top of the pages.
   private let barView: NavigationBar?
 
-  /// Observe the bar content of the top page, and of the previous page for the back button's title.
-  private var barContentObservations: [BindingObservation] = []
+  /// Keeps the bar in sync with the top two pages, if there is a bar.
+  private let barCoordinator: NavigationBarCoordinator?
 
   #if os(iOS)
   /// How the user swipes back to the previous page.
@@ -117,6 +117,7 @@ public final class NavigationView: BaseView, NavigationViewType {
   ///   - swipeBack: How the user swipes back to the previous page.
   public init(rootPage: NavigationPageType, bar: NavigationBar? = nil, swipeBack: SwipeBack = .edge) {
     self.barView = bar
+    barCoordinator = bar.map { NavigationBarCoordinator(bar: $0) }
     swipeGesture = NavigationSwipeGesture(mode: swipeBack)
 
     super.init(frame: .zero)
@@ -133,6 +134,7 @@ public final class NavigationView: BaseView, NavigationViewType {
   ///     and its back button calls `onBack`. It can't be hidden.
   public init(rootPage: NavigationPageType, bar: NavigationBar? = nil) {
     self.barView = bar
+    barCoordinator = bar.map { NavigationBarCoordinator(bar: $0) }
 
     super.init(frame: .zero)
 
@@ -565,54 +567,11 @@ public final class NavigationView: BaseView, NavigationViewType {
   ///
   /// - Parameter transition: How the bar goes to the content.
   private func updateBar(_ transition: NavigationBar.Transition) {
-    guard let barView else {
+    guard let barView, let barCoordinator else {
       return
     }
-
-    let slot = topSlot
-    let content = barContent(of: slot)
-    let previousSlot = stackSlots.dropLast().last
-    let previousContent = previousSlot.flatMap { barContent(of: $0) }
-    let backTitle = previousSlot.map { _ in previousContent?.value.title ?? "" }
-    let shownContent = content?.value ?? NavigationBarContent()
     barView.frame = barFrame // the bar animates at its size, even before the first layout
-    barView.show(shownContent, of: slot.page, backTitle: backTitle, transition: transition)
-    showBarShadow(shownContent, over: slot)
-    if let previousSlot, let previousContent {
-      showBarShadow(previousContent.value, over: previousSlot)
-    }
-    barContentObservations = [
-      content?.observe { [weak self, weak barView, weak slot] content in
-        barView?.update(content)
-        if let self, let slot {
-          showBarShadow(content, over: slot)
-        }
-      },
-      previousContent?.observe { [weak self, weak barView, weak previousSlot] content in
-        barView?.update(backTitle: content.title)
-        if let self, let previousSlot {
-          showBarShadow(content, over: previousSlot)
-        }
-      },
-    ].compactMap { $0 }
-  }
-
-  /// Shows the bar's shadow over the top of a page while the page's bar content has one, so the shadow slides along
-  /// with the page.
-  ///
-  /// - Parameters:
-  ///   - content: The bar's content for the page.
-  ///   - slot: The page's slot.
-  private func showBarShadow(_ content: NavigationBarContent, over slot: PageSlot) {
-    slot.hostView.barShadowHeight = content.hasShadow ? barFrame.height : nil
-  }
-
-  /// The bar content of a slot's page.
-  ///
-  /// - Parameter slot: The slot.
-  /// - Returns: The bar content, or `nil` if the page isn't a navigation page.
-  private func barContent(of slot: PageSlot) -> Binding<NavigationBarContent>? {
-    (slot.page as? NavigationPageType)?.navigationBarContent
+    barCoordinator.show(top: topSlot, previous: stackSlots.dropLast().last, transition: transition)
   }
 
   // MARK: - Hierarchy
