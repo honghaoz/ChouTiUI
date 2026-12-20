@@ -157,12 +157,12 @@ class NavigationBarCoordinatorTests: XCTestCase {
   // MARK: - Lifetime
 
   func test_lifetime() {
-    // given: bindings that the test keeps, of pages that a coordinator shows
+    // given: a coordinator that shows B over A, whose bindings the test keeps
     let bar = NavigationBar()
     bar.frame = CGRect(x: 0, y: 0, width: 320, height: NavigationBar.defaultHeight)
     weak var weakCoordinator: NavigationBarCoordinator?
-    weak var weakSlot: PageSlot?
-    weak var weakPage: View?
+    var weakSlots: [WeakBox<PageSlot>] = []
+    var weakPages: [WeakBox<View>] = []
     var bindings: [Binding<NavigationBarContent>] = []
     autoreleasepool {
       let coordinator = NavigationBarCoordinator(bar: bar)
@@ -170,26 +170,57 @@ class NavigationBarCoordinatorTests: XCTestCase {
       let (aPage, bPage) = (OwnContentPage(title: "A"), OwnContentPage(title: "B"))
       bindings = [aPage.navigationBarContent, bPage.navigationBarContent]
       let (a, b) = (PageSlot(page: aPage, cornerRadius: 0), PageSlot(page: bPage, cornerRadius: 0))
-      weakSlot = b
-      weakPage = bPage
+      weakSlots = [WeakBox(a), WeakBox(b)]
+      weakPages = [WeakBox(aPage), WeakBox(bPage)]
       coordinator.show(top: b, previous: a, transition: .none)
 
-      // when: show another page instead, then let the coordinator go
-      coordinator.show(top: a, previous: nil, transition: .none)
+      // when: let the coordinator go
     }
 
     // then: the coordinator, the slots and the pages go away
     expect(weakCoordinator) == nil
-    expect(weakSlot) == nil
-    expect(weakPage) == nil
+    expect(weakSlots.map { $0.object == nil }) == [true, true]
+    expect(weakPages.map { $0.object == nil }) == [true, true]
+  }
 
-    // when: the kept bindings change, and the bar lays out
-    bindings[0].value.title = "A2"
-    bindings[1].value.title = "B2"
-    bar.layoutIfNeeded()
+  func test_removedPageReleasedWhileCoordinatorAlive() {
+    // given: a coordinator that shows A
+    let (bar, coordinator) = makeCoordinator()
+    let aPage = OwnContentPage(title: "A")
+    let a = PageSlot(page: aPage, cornerRadius: 0)
+    weak var weakSlot: PageSlot?
+    weak var weakPage: View?
+    var bBinding: Binding<NavigationBarContent>?
+    autoreleasepool {
+      // when: show B over A, keep B's binding, then show A alone
+      let bPage = OwnContentPage(title: "B")
+      let b = PageSlot(page: bPage, cornerRadius: 0)
+      weakSlot = b
+      weakPage = bPage
+      bBinding = bPage.navigationBarContent
+      coordinator.show(top: b, previous: a, transition: .none)
+      coordinator.show(top: a, previous: nil, transition: .none)
+    }
 
-    // then: nothing reaches the bar
-    expect(bar.itemsViews.last?.shownTexts).toEventually(beEqual(to: ["A"]))
+    withExtendedLifetime(coordinator) {
+      // then: B's slot and page go away while the coordinator stays
+      expect(weakSlot) == nil
+      expect(weakPage) == nil
+
+      // when: B's kept binding changes, and the bar lays out
+      bBinding?.value.title = "B2"
+      bar.layoutIfNeeded()
+
+      // then: the bar still shows A
+      expect(bar.itemsViews.last?.shownTexts).toEventually(beEqual(to: ["A"]))
+
+      // when: A's title changes, and the bar lays out
+      aPage.navigationTitle = "A2"
+      bar.layoutIfNeeded()
+
+      // then: the bar shows it
+      expect(bar.itemsViews.last?.shownTexts).toEventually(beEqual(to: ["A2"]))
+    }
   }
 
   // MARK: - Helpers
