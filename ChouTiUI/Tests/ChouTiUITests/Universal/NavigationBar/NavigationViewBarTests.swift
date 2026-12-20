@@ -169,10 +169,10 @@ class NavigationViewBarTests: XCTestCase {
     let away = try ((title.unsafeLayer.animation(forKey: "page-transition-away") as? CABasicAnimation)?.toValue as? CGPoint).unwrap().x
     expect(title.frame.minX + away) == Sizing.iOS.navigationBarButtonEdgeInsets + 8
 
-    // then: the new title slides in from the right edge
+    // then: the new title slides in from past the right edge
     let newTitle = try itemsViews(in: bar).first.unwrap().subviews[2]
     let slide = try ((newTitle.unsafeLayer.animation(forKey: "position") as? CABasicAnimation)?.fromValue as? CGPoint).unwrap().x
-    expect(newTitle.frame.minX + slide) == 320
+    expect(newTitle.frame.minX + slide) == 320 + 24
   }
 
   func test_previousPageTitleChanges() throws {
