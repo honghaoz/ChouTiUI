@@ -141,7 +141,7 @@ class NavigationViewSwipeTests: XCTestCase {
     // when: a finger lands at the left edge, and moves to the right, and a swipe begins
     expect(navigationView.swipeGesture.receiveTouch(at: CGPoint(x: 5, y: 300), on: navigationView)) == true
     let shouldBegin = navigationView.swipeGesture.shouldBegin(velocity: CGPoint(x: 100, y: 0))
-    let isBegun = navigationView.beginSwipe(.top)
+    let isBegun = beginSwipe(navigationView)
 
     // then: neither the recognizer nor the swipe begins, and nothing goes back
     expect(shouldBegin) == false
@@ -166,7 +166,7 @@ class NavigationViewSwipeTests: XCTestCase {
     // when: a finger lands at the left edge, and moves to the right, and a swipe begins
     expect(navigationView.swipeGesture.receiveTouch(at: CGPoint(x: 5, y: 300), on: navigationView)) == true
     let shouldBegin = navigationView.swipeGesture.shouldBegin(velocity: CGPoint(x: 100, y: 0))
-    let isBegun = navigationView.beginSwipe(.top)
+    let isBegun = beginSwipe(navigationView)
 
     // then: neither the recognizer nor the swipe begins, and nothing goes back
     expect(shouldBegin) == false
@@ -184,7 +184,7 @@ class NavigationViewSwipeTests: XCTestCase {
     let pageRecorder = AppearanceRecorder(page)
 
     // when: begin a swipe
-    let isBegun = navigationView.beginSwipe(.top)
+    let isBegun = beginSwipe(navigationView)
 
     // then: it doesn't begin, and nothing moves
     expect(isBegun) == false
@@ -200,7 +200,7 @@ class NavigationViewSwipeTests: XCTestCase {
     navigationView.push(PlainPage(), animated: false, completion: nil)
 
     // then: a swipe doesn't begin
-    expect(navigationView.beginSwipe(.top)) == false
+    expect(beginSwipe(navigationView)) == false
   }
 
   func test_beginSwipe_onBackDoesNotPop() {
@@ -216,7 +216,7 @@ class NavigationViewSwipeTests: XCTestCase {
     defer { Assert.resetTestAssertionFailureHandler() }
 
     // when: begin a swipe
-    let isBegun = navigationView.beginSwipe(.top)
+    let isBegun = beginSwipe(navigationView)
 
     // then: it asserts, and doesn't begin
     expect(message) == "onBack returned true without popping"
@@ -235,7 +235,7 @@ class NavigationViewSwipeTests: XCTestCase {
     navigationView.push(page, animated: false, completion: nil)
 
     // when: begin a swipe
-    let isBegun = navigationView.beginSwipe(.top)
+    let isBegun = beginSwipe(navigationView)
 
     // then: it doesn't begin, and the page is popped
     expect(isBegun) == false
@@ -256,7 +256,8 @@ class NavigationViewSwipeTests: XCTestCase {
     navigationView.push(page, animated: false, completion: nil)
 
     // then: a touch on the page at rest acts on the top page, and one on the bar or outside on none
-    expect(isTop(navigationView.swipeTarget(at: CGPoint(x: 150, y: 300)))) == true
+    expect(navigationView.swipeTarget(at: CGPoint(x: 150, y: 300))?.kind) == .top
+    expect(navigationView.swipeTarget(at: CGPoint(x: 150, y: 300))?.slot?.page) === page
     expect(navigationView.swipeTarget(at: CGPoint(x: 150, y: 20))) == nil
     expect(navigationView.swipeTarget(at: CGPoint(x: 150, y: 600))) == nil
 
@@ -266,7 +267,8 @@ class NavigationViewSwipeTests: XCTestCase {
     navigationView.push(other, animated: true, completion: { isPushed = true })
 
     // then: a touch anywhere on the pages acts on the page that slides in
-    expect(isPushing(navigationView.swipeTarget(at: CGPoint(x: 5, y: 300)))) == true
+    expect(navigationView.swipeTarget(at: CGPoint(x: 5, y: 300))?.kind) == .pushing
+    expect(navigationView.swipeTarget(at: CGPoint(x: 5, y: 300))?.slot?.page) === other
 
     // when: it's popped once it's in place, and slides out
     expect(isPushed).toEventually(beTrue())
@@ -274,8 +276,10 @@ class NavigationViewSwipeTests: XCTestCase {
     try freeze(navigationView, at: 0.05, into: hostView(of: other).unsafeLayer)
 
     // then: a touch where it shows acts on it, and one on the page under it acts on the top page
-    expect(poppingPage(navigationView.swipeTarget(at: CGPoint(x: 290, y: 300)))) === other
-    expect(isTop(navigationView.swipeTarget(at: CGPoint(x: 5, y: 300)))) == true
+    expect(navigationView.swipeTarget(at: CGPoint(x: 290, y: 300))?.kind) == .popping
+    expect(navigationView.swipeTarget(at: CGPoint(x: 290, y: 300))?.slot?.page) === other
+    expect(navigationView.swipeTarget(at: CGPoint(x: 5, y: 300))?.kind) == .top
+    expect(navigationView.swipeTarget(at: CGPoint(x: 5, y: 300))?.slot?.page) === page
     unfreeze(navigationView)
   }
 
@@ -370,6 +374,57 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(navigationView.pages.count) == 2
   }
 
+  func test_swipe_topPage_pushBeforeShouldBegin() throws {
+    // given: a finger near the left edge of a page at rest
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    var backCount = 0
+    navigationView.onBack = { [weak navigationView] in
+      backCount += 1
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    navigationView.push(PlainPage(), animated: false, completion: nil)
+    expect(navigationView.swipeGesture.receiveTouch(at: CGPoint(x: 5, y: 300), on: navigationView)) == true
+
+    // when: another page is pushed from code before the recognizer asks to begin
+    let other = PlainPage()
+    navigationView.push(other, animated: true, completion: nil)
+    let shouldBegin = navigationView.swipeGesture.shouldBegin(velocity: CGPoint(x: 100, y: 0))
+
+    // then: the recognizer doesn't begin, so the new page isn't swiped back
+    expect(shouldBegin) == false
+    expect(navigationView.swipe) == nil
+    expect(backCount) == 0
+    expect(navigationView.pages.last) === other
+  }
+
+  func test_swipe_pushingPage_pushBeforeBegan() throws {
+    // given: a finger on a page that slides in, whose recognizer may begin
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    var backCount = 0
+    navigationView.onBack = { [weak navigationView] in
+      backCount += 1
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    navigationView.push(PlainPage(), animated: true, completion: nil)
+    expect(navigationView.swipeGesture.receiveTouch(at: CGPoint(x: 150, y: 300), on: navigationView)) == true
+    expect(navigationView.swipeGesture.shouldBegin(velocity: CGPoint(x: 100, y: 0))) == true
+
+    // when: another page is pushed from code before the recognizer begins, and slides in
+    let other = PlainPage()
+    navigationView.push(other, animated: true, completion: nil)
+    navigationView.swipeGesture.follow(.began, translation: 0, velocity: 100, time: 10)
+
+    // then: the swipe doesn't start on the new page, although it slides in too
+    expect(navigationView.swipe) == nil
+    expect(backCount) == 0
+    expect(navigationView.pages.last) === other
+    expect(navigationView.swipeTarget(at: CGPoint(x: 150, y: 300))?.kind) == .pushing
+  }
+
   // MARK: - Finish and Cancel
 
   func test_swipe_finish() throws {
@@ -390,7 +445,7 @@ class NavigationViewSwipeTests: XCTestCase {
     let pageRecorder = AppearanceRecorder(page)
 
     // when: begin a swipe
-    expect(navigationView.beginSwipe(.top)) == true
+    expect(beginSwipe(navigationView)) == true
 
     // then: the pages show where they are, without animations, and the page under it appears
     let parts = try barParts(of: bar)
@@ -440,7 +495,7 @@ class NavigationViewSwipeTests: XCTestCase {
     navigationView.push(page, animated: false, completion: nil)
     let rootRecorder = AppearanceRecorder(root)
     let pageRecorder = AppearanceRecorder(page)
-    expect(navigationView.beginSwipe(.top)) == true
+    expect(beginSwipe(navigationView)) == true
     navigationView.dragSwipe(by: 60, velocity: 0)
 
     // when: let go before the middle
@@ -468,7 +523,7 @@ class NavigationViewSwipeTests: XCTestCase {
     let page = PlainPage()
     navigationView.push(page, animated: false, completion: nil)
     let pageRecorder = AppearanceRecorder(page)
-    expect(navigationView.beginSwipe(.top)) == true
+    expect(beginSwipe(navigationView)) == true
     navigationView.dragSwipe(by: 250, velocity: 0)
 
     // when: the system cancels the swipe past the middle
@@ -490,7 +545,7 @@ class NavigationViewSwipeTests: XCTestCase {
     }
     let page = PlainPage()
     navigationView.push(page, animated: false, completion: nil)
-    expect(navigationView.beginSwipe(.top)) == true
+    expect(beginSwipe(navigationView)) == true
     navigationView.dragSwipe(by: -100, velocity: 0)
     let pageHostView = try hostView(of: page)
 
@@ -515,7 +570,7 @@ class NavigationViewSwipeTests: XCTestCase {
       let page = PlainPage()
       navigationView.push(page, animated: false, completion: nil)
       let pageHost = try hostView(of: page)
-      expect(navigationView.beginSwipe(.top)) == true
+      expect(beginSwipe(navigationView)) == true
 
       // when: let go while it moves
       navigationView.endSwipe(by: translation, velocity: velocity)
@@ -548,7 +603,7 @@ class NavigationViewSwipeTests: XCTestCase {
     let pageHost = try hostView(of: page)
 
     // when: begin a swipe before the page moves
-    expect(navigationView.beginSwipe(.top)) == true
+    expect(beginSwipe(navigationView)) == true
 
     // then: the page shows where the push starts it, all the way out
     expect(pageHost.frame.minX) == 300
@@ -624,7 +679,7 @@ class NavigationViewSwipeTests: XCTestCase {
       return true
     }
     navigationView.push(PlainPage(), animated: false, completion: nil)
-    expect(navigationView.beginSwipe(.top)) == true
+    expect(beginSwipe(navigationView)) == true
 
     // then: the navigation view takes a touch on the page and on the bar
     expect(navigationView.hitTest(CGPoint(x: 120, y: 220), with: nil)) === navigationView
@@ -1265,7 +1320,7 @@ class NavigationViewSwipeTests: XCTestCase {
     }
     let page = PlainPage()
     navigationView.push(page, animated: false, completion: nil)
-    expect(navigationView.beginSwipe(.top)) == true
+    expect(beginSwipe(navigationView)) == true
     navigationView.dragSwipe(by: 30, velocity: 0)
 
     // when: push another page from code
@@ -1293,7 +1348,7 @@ class NavigationViewSwipeTests: XCTestCase {
     let second = PlainPage()
     navigationView.push(first, animated: false, completion: nil)
     navigationView.push(second, animated: false, completion: nil)
-    expect(navigationView.beginSwipe(.top)) == true
+    expect(beginSwipe(navigationView)) == true
     navigationView.dragSwipe(by: 30, velocity: 0)
 
     // when: pop from code
@@ -1335,12 +1390,12 @@ class NavigationViewSwipeTests: XCTestCase {
     }
     navigationView.push(PlainPage(), animated: false, completion: nil)
     navigationView.push(PlainPage(), animated: false, completion: nil)
-    expect(navigationView.beginSwipe(.top)) == true
+    expect(beginSwipe(navigationView)) == true
 
     // when: a finger lands at the left edge again, moves to the right, and another swipe begins
     expect(navigationView.swipeGesture.receiveTouch(at: CGPoint(x: 5, y: 300), on: navigationView)) == true
     let shouldBegin = navigationView.swipeGesture.shouldBegin(velocity: CGPoint(x: 100, y: 0))
-    let isBegun = navigationView.beginSwipe(.top)
+    let isBegun = beginSwipe(navigationView)
 
     // then: neither begins
     expect(shouldBegin) == false
@@ -1524,7 +1579,7 @@ class NavigationViewSwipeTests: XCTestCase {
     defer { observation.cancel() }
 
     // when: begin a swipe
-    let didBegin = navigationView.beginSwipe(.top)
+    let didBegin = beginSwipe(navigationView)
 
     // then: the swipe doesn't start, and the page that the root page pushed stays where it is
     expect(didBegin) == false
@@ -1544,7 +1599,7 @@ class NavigationViewSwipeTests: XCTestCase {
     }
     let page = PlainPage()
     navigationView.push(page, animated: false, completion: nil)
-    expect(navigationView.beginSwipe(.top)) == true
+    expect(beginSwipe(navigationView)) == true
     navigationView.dragSwipe(by: 50, velocity: 0)
     let width = navigationView.bounds.width
 
@@ -1578,7 +1633,7 @@ class NavigationViewSwipeTests: XCTestCase {
       expect(navigationView.swipeDisplayLink) == nil
 
       // when: begin a swipe, and drag it
-      expect(navigationView.beginSwipe(.top)) == true
+      expect(beginSwipe(navigationView)) == true
       navigationView.dragSwipe(by: 60, velocity: 0)
 
       // then: a display link runs, and asks for the frame rate of ComposeUI's animations
@@ -1618,7 +1673,7 @@ class NavigationViewSwipeTests: XCTestCase {
     }
     let page = PlainPage()
     navigationView.push(page, animated: false, completion: nil)
-    expect(navigationView.beginSwipe(.top)) == true
+    expect(beginSwipe(navigationView)) == true
     navigationView.dragSwipe(by: 120, velocity: 0)
 
     // when: the navigation view lays out again at the same size
@@ -1651,7 +1706,7 @@ class NavigationViewSwipeTests: XCTestCase {
       }
       let page = PlainPage()
       navigationView.push(page, animated: false, completion: nil)
-      expect(navigationView.beginSwipe(.top)) == true
+      expect(beginSwipe(navigationView)) == true
       navigationView.dragSwipe(by: 60, velocity: 0)
       displayLink = navigationView.swipeDisplayLink
       weakPageHostView = page.superview?.superview
@@ -1681,7 +1736,7 @@ class NavigationViewSwipeTests: XCTestCase {
       return true
     }
     navigationView.push(PlainPage(), animated: false, completion: nil)
-    expect(navigationView.beginSwipe(.top)) == true
+    expect(beginSwipe(navigationView)) == true
     navigationView.dragSwipe(by: 150, velocity: 0)
     let rootTitle = try title(of: root, in: bar)
 
@@ -1724,7 +1779,7 @@ class NavigationViewSwipeTests: XCTestCase {
         return true
       }
       navigationView.push(PlainPage(), animated: false, completion: nil)
-      expect(navigationView.beginSwipe(.top)) == true
+      expect(beginSwipe(navigationView)) == true
       navigationView.dragSwipe(by: 60, velocity: 0)
       let itemsViews = bar.subviews.compactMap { $0 as? NavigationBarItemsView }
       expect(itemsViews.count) == 2
@@ -1758,7 +1813,7 @@ class NavigationViewSwipeTests: XCTestCase {
     defer { observation.cancel() }
 
     // when: swipe the page all the way out
-    expect(navigationView.beginSwipe(.top)) == true
+    expect(beginSwipe(navigationView)) == true
     navigationView.dragSwipe(by: 300, velocity: 0)
     let rootTitle = try title(of: root, in: bar)
     let draggedFrame = rootTitle.frame
@@ -1840,7 +1895,7 @@ class NavigationViewSwipeTests: XCTestCase {
       }
       let page = PlainPage()
       navigationView.push(page, animated: false, completion: nil)
-      expect(navigationView.beginSwipe(.top)) == true
+      expect(beginSwipe(navigationView)) == true
       navigationView.swipeGesture.follow(.changed, translation: 250, velocity: 0, time: 10)
 
       // when: the recognizer is cancelled
@@ -1898,37 +1953,15 @@ class NavigationViewSwipeTests: XCTestCase {
     layer.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) - frozenTime
   }
 
-  /// Returns whether a touch acts on the top page.
+  /// Begins a swipe with a touch near the left edge, which acts on the top page, or the page that slides in.
   ///
-  /// - Parameter target: The page that the touch acts on.
-  /// - Returns: Whether it's the top page.
-  private func isTop(_ target: NavigationSwipeGesture.Target?) -> Bool {
-    guard case .top = target else {
+  /// - Parameter navigationView: The navigation view.
+  /// - Returns: Whether the swipe begins.
+  private func beginSwipe(_ navigationView: NavigationView) -> Bool {
+    guard let target = navigationView.swipeTarget(at: CGPoint(x: 5, y: 300)) else {
       return false
     }
-    return true
-  }
-
-  /// Returns whether a touch acts on the top page as it slides in.
-  ///
-  /// - Parameter target: The page that the touch acts on.
-  /// - Returns: Whether it's the page that slides in.
-  private func isPushing(_ target: NavigationSwipeGesture.Target?) -> Bool {
-    guard case .pushing = target else {
-      return false
-    }
-    return true
-  }
-
-  /// The page popped last that a touch acts on.
-  ///
-  /// - Parameter target: The page that the touch acts on.
-  /// - Returns: The page, or `nil` if the touch acts on another page.
-  private func poppingPage(_ target: NavigationSwipeGesture.Target?) -> RouterPageType? {
-    guard case .popping(let slot) = target else {
-      return nil
-    }
-    return slot.object?.page
+    return navigationView.beginSwipe(target)
   }
 
   /// The host view of a page.

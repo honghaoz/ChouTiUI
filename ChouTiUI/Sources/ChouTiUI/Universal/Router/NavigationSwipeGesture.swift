@@ -32,8 +32,6 @@
 
 import UIKit
 
-import ChouTi
-
 /// The view whose pages a swipe gesture moves, such as a navigation view.
 ///
 /// The view decides which page a touch acts on, from where the pages show, and whether that page can still be swiped,
@@ -47,7 +45,8 @@ protocol NavigationSwipeContainer: UIView {
   /// - Returns: The page that the touch acts on.
   func swipeTarget(at point: CGPoint) -> NavigationSwipeGesture.Target?
 
-  /// Returns whether a swipe can start on a page that a touch acted on, now.
+  /// Returns whether a swipe can start on a page that a touch acted on, now: the page must still be where the touch
+  /// found it, and still be swipeable.
   ///
   /// - Parameter target: The page that the touch acted on.
   /// - Returns: Whether a swipe can start.
@@ -86,17 +85,27 @@ protocol NavigationSwipeContainer: UIView {
 final class NavigationSwipeGesture: NSObject, UIGestureRecognizerDelegate {
 
   /// The page that a touch acts on.
-  enum Target {
+  struct Target {
 
-    /// The top page at rest, or the page under the pages that slide out, which a drag to the right pops.
-    case top
+    /// What the page does as the touch lands.
+    enum Kind {
 
-    /// The top page as it slides in, which a sideways drag catches, either way.
-    case pushing
+      /// The top page at rest, or the page under the pages that slide out, which a drag to the right pops.
+      case top
 
-    /// The page popped last, where it shows over the other pages, which a sideways drag grabs, either way, without
-    /// going back.
-    case popping(WeakBox<PageSlot>)
+      /// The top page as it slides in, which a sideways drag catches, either way.
+      case pushing
+
+      /// The page popped last, where it shows over the other pages, which a sideways drag grabs, either way, without
+      /// going back.
+      case popping
+    }
+
+    /// What the page does as the touch lands.
+    let kind: Kind
+
+    /// The slot of the page, which a swipe only starts on while the page is still where the touch found it.
+    weak var slot: PageSlot?
   }
 
   /// How the user swipes back.
@@ -156,7 +165,7 @@ final class NavigationSwipeGesture: NSObject, UIGestureRecognizerDelegate {
     guard mode != .off, let container, let target = container.swipeTarget(at: point) else {
       return false
     }
-    if case .top = target, mode == .edge, point.x - container.bounds.minX > Constants.edgeWidth {
+    if target.kind == .top, mode == .edge, point.x - container.bounds.minX > Constants.edgeWidth {
       return false
     }
     if mode == .full, hasView(from: view, in: container, where: Self.keepsTouch) {
@@ -181,7 +190,7 @@ final class NavigationSwipeGesture: NSObject, UIGestureRecognizerDelegate {
     guard let container, let touchTarget, container.canSwipe(touchTarget) else {
       return false
     }
-    switch touchTarget {
+    switch touchTarget.kind {
     case .top:
       return velocity.x > abs(velocity.y) && (mode != .full || !scrollViewCanScrollBack(from: touchView, in: container))
     case .pushing,

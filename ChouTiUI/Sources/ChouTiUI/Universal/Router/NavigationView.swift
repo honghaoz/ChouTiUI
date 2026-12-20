@@ -316,30 +316,31 @@ public final class NavigationView: BaseView, NavigationViewType {
       return nil
     }
     if let slot = poppingSlot(at: point) {
-      return .popping(WeakBox(slot))
+      return NavigationSwipeGesture.Target(kind: .popping, slot: slot)
     }
-    return isPushing ? .pushing : .top
+    return NavigationSwipeGesture.Target(kind: isPushing ? .pushing : .top, slot: topSlot)
   }
 
   /// Returns whether a swipe can start on a page that a touch acted on, now: the page popped last must still be the
-  /// one that slides out, and the top page must still slide in for `.pushing`, and be able to swipe back.
+  /// one that slides out, and any other page must still be the top page, still slide in for `.pushing`, and be able to
+  /// swipe back.
   ///
-  /// A page can stop moving, and another one can be popped, between the touch and the drag, so the swipe never grabs
-  /// a page the touch didn't act on.
+  /// A page can stop moving, and another one can be pushed or popped, between the touch and the drag, so the swipe never
+  /// grabs or pops a page the touch didn't act on.
   ///
   /// - Parameter target: The page that the touch acted on.
   /// - Returns: Whether a swipe can start.
   func canSwipe(_ target: NavigationSwipeGesture.Target) -> Bool {
-    guard swipe == nil else {
+    guard swipe == nil, let slot = target.slot else {
       return false
     }
-    switch target {
+    switch target.kind {
     case .top:
-      return canSwipeBack
+      return slot === topSlot && canSwipeBack
     case .pushing:
-      return isPushing && canSwipeBack
-    case .popping(let slot):
-      return slot.object != nil && slot.object === poppingSlot
+      return slot === topSlot && isPushing && canSwipeBack
+    case .popping:
+      return slot === poppingSlot
     }
   }
 
@@ -396,7 +397,7 @@ public final class NavigationView: BaseView, NavigationViewType {
     guard canSwipe(target) else {
       return false
     }
-    if case .popping(let slot) = target, let slot = slot.object {
+    if target.kind == .popping, let slot = target.slot {
       catchPop(of: slot, over: topSlot, arrival: nil)
       return true
     }

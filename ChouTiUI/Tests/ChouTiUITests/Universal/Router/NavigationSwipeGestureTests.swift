@@ -122,10 +122,10 @@ class NavigationSwipeGestureTests: XCTestCase {
     expect(gesture.receiveTouch(at: CGPoint(x: 21, y: 300), on: container)) == false
 
     // when: the touch lands on a page that slides in, or on the page popped last
-    container.target = .pushing
+    container.target = NavigationSwipeGesture.Target(kind: .pushing)
     let onPushing = gesture.receiveTouch(at: CGPoint(x: 250, y: 300), on: container)
     let slot = PageSlot(page: PlainPage(), cornerRadius: 0)
-    container.target = .popping(WeakBox(slot))
+    container.target = NavigationSwipeGesture.Target(kind: .popping, slot: slot)
     let onPopping = gesture.receiveTouch(at: CGPoint(x: 250, y: 300), on: container)
 
     // then: it starts anywhere
@@ -235,7 +235,7 @@ class NavigationSwipeGestureTests: XCTestCase {
     // when: a second touch lands where it acts on no page, such as on the bar, then the first one moves to the right
     container.target = nil
     expect(gesture.receiveTouch(at: CGPoint(x: 150, y: 20), on: container)) == false
-    container.target = .top
+    container.target = NavigationSwipeGesture.Target(kind: .top)
     let began = gesture.shouldBegin(velocity: CGPoint(x: 100, y: 0))
 
     // then: the scroll view under the first touch still scrolls instead
@@ -267,7 +267,7 @@ class NavigationSwipeGestureTests: XCTestCase {
 
   func test_shouldBegin_movingPage() throws {
     let slot = PageSlot(page: PlainPage(), cornerRadius: 0)
-    for target in [NavigationSwipeGesture.Target.pushing, .popping(WeakBox(slot))] {
+    for target in [NavigationSwipeGesture.Target(kind: .pushing), NavigationSwipeGesture.Target(kind: .popping, slot: slot)] {
       // given: a gesture with a touch on a page that moves
       let (gesture, container, window) = makeGesture(mode: .edge)
       defer { window.close() }
@@ -337,7 +337,7 @@ class NavigationSwipeGestureTests: XCTestCase {
 
     // when: the scroll view scrolls again, and the touch is on a page that slides in
     scrollView.isScrollEnabled = true
-    container.target = .pushing
+    container.target = NavigationSwipeGesture.Target(kind: .pushing)
     expect(gesture.receiveTouch(at: CGPoint(x: 150, y: 240), on: tile)) == true
 
     // then: the page is caught, since the scroll view doesn't move with it
@@ -581,11 +581,11 @@ class NavigationSwipeGestureTests: XCTestCase {
     // given: a gesture with a touch on a page that slides in
     let (gesture, container, window) = makeGesture(mode: .edge)
     defer { window.close() }
-    container.target = .pushing
+    container.target = NavigationSwipeGesture.Target(kind: .pushing)
     expect(gesture.receiveTouch(at: CGPoint(x: 250, y: 300), on: container)) == true
 
     // when: the recognizer begins
-    container.target = .top
+    container.target = NavigationSwipeGesture.Target(kind: .top)
     gesture.follow(.began, translation: 0, velocity: -100, time: 10)
 
     // then: the swipe begins on the page that the touch acted on
@@ -651,7 +651,7 @@ class NavigationSwipeGestureTests: XCTestCase {
 private final class MockContainer: UIView, NavigationSwipeContainer {
 
   /// The page that a touch acts on.
-  var target: NavigationSwipeGesture.Target? = .top
+  var target: NavigationSwipeGesture.Target? = NavigationSwipeGesture.Target(kind: .top)
 
   /// Whether a swipe can start.
   var isSwipeable = true
@@ -680,7 +680,7 @@ private final class MockContainer: UIView, NavigationSwipeContainer {
   }
 
   func beginSwipe(_ target: NavigationSwipeGesture.Target) -> Bool {
-    switch target {
+    switch target.kind {
     case .top:
       events.append("begin top")
     case .pushing:
