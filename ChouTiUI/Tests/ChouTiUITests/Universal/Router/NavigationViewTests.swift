@@ -796,7 +796,7 @@ class NavigationViewTests: XCTestCase {
     bar?.layoutIfNeeded()
 
     // then: the bar still shows D, with A in the back button
-    expect(bar?.itemsViews.first?.shownTexts) == ["A", "D"]
+    expectSettled(navigationView, pages: [a, d], completions: completions, expectedCompletions: ["pop C", "pop B", "push D"])
   }
 
   func test_sequence_pushPop_settlesWhileHidden() {

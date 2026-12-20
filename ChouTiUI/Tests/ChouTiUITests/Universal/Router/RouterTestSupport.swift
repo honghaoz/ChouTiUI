@@ -430,21 +430,23 @@ extension NavigationBar {
   }
 }
 
+extension View {
+
+  /// The view and all the views in it.
+  var allViews: [View] {
+    [self] + subviews.flatMap(\.allViews)
+  }
+}
+
 extension NavigationBarItemsView {
 
   /// The texts that the buttons on the left side, the buttons on the right side, and the title show, in this order.
   var shownTexts: [String] {
-    func views(of view: View) -> [View] {
-      [view] + view.subviews.flatMap { views(of: $0) }
-    }
-    for view in views(of: self) {
-      (view as? ComposeView)?.refresh(animated: false)
-    }
-    return views(of: self).compactMap { ($0 as? TextLabelView)?.attributedString.string }
+    allViews.compactMap { ($0 as? TextLabelView)?.attributedString.string }
   }
 }
 
-/// Waits for a navigation view to settle, then checks that it shows a stack the way it shows one at rest.
+/// Waits for a navigation view with a bar to settle, then checks that it shows a stack the way it shows one at rest.
 ///
 /// - Parameters:
 ///   - navigationView: The navigation view.
@@ -462,16 +464,18 @@ func expectSettled(_ navigationView: NavigationView,
                    line: UInt = #line)
 {
   let hostViews = { navigationView.subviews.filter { $0 is PageHostView } }
-  let bar = navigationView.subviews.lazy.compactMap { $0 as? NavigationBar }.first
-
-  // the operations complete, and the pages and the bar stop moving
-  expect(completions.names.sorted(), file: file, line: line).toEventually(beEqual(to: expectedCompletions.sorted()))
-  expect(hostViews().allSatisfy { $0.unsafeLayer.animationKeys() == nil }, file: file, line: line).toEventually(beTrue())
-  if let bar {
-    expect(bar.itemsViews.count, file: file, line: line).toEventually(beEqual(to: 1))
+  guard let bar = navigationView.subviews.lazy.compactMap({ $0 as? NavigationBar }).first else {
+    fail("the navigation view has no bar", file: file, line: line)
+    return
   }
 
-  // no operation completes again, since nothing moves anymore
+  // the operations complete, and the pages and the bar's parts stop moving
+  expect(completions.names.sorted(), file: file, line: line).toEventually(beEqual(to: expectedCompletions.sorted()))
+  expect(hostViews().allSatisfy { $0.unsafeLayer.animationKeys() == nil }, file: file, line: line).toEventually(beTrue())
+  expect(bar.itemsViews.count, file: file, line: line).toEventually(beEqual(to: 1))
+  expect(bar.allViews.allSatisfy { $0.unsafeLayer.animationKeys() == nil }, file: file, line: line).toEventually(beTrue())
+
+  // no operation completed twice by the time nothing moves
   expect(completions.names.sorted(), file: file, line: line) == expectedCompletions.sorted()
 
   // the stack has the same pages, each once
@@ -492,18 +496,15 @@ func expectSettled(_ navigationView: NavigationView,
   }
 
   // the bar shows the top page's title, with the title of the page below in the back button
-  if let bar {
-    bar.layoutIfNeeded()
-    let itemsView = bar.itemsViews.first
-    expect(itemsView?.pageView, file: file, line: line) === topPage
-    let backTitle = pages.dropLast().last.map { [$0.navigationTitle] } ?? []
-    expect(itemsView?.shownTexts, file: file, line: line) == backTitle + [topPage.navigationTitle]
-  }
+  let itemsView = bar.itemsViews.first
+  expect(itemsView?.pageView, file: file, line: line) === topPage
+  let backTitle = pages.dropLast().last.map { [$0.navigationTitle] } ?? []
+  expect(itemsView?.shownTexts, file: file, line: line).toEventually(beEqual(to: backTitle + [topPage.navigationTitle]))
 
   #if os(iOS)
   // nothing follows a finger anymore
   expect(navigationView.swipe, file: file, line: line) == nil
   expect(navigationView.swipeDisplayLink, file: file, line: line) == nil
-  expect(bar?.itemsViews.allSatisfy { $0.onSwipeLayout == nil } ?? true, file: file, line: line) == true
+  expect(bar.itemsViews.allSatisfy { $0.onSwipeLayout == nil }, file: file, line: line) == true
   #endif
 }

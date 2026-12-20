@@ -1504,7 +1504,7 @@ class NavigationViewSwipeTests: XCTestCase {
 
   // MARK: - Sequences
 
-  func test_sequence_swipeCancelTwice_thenFinish() throws {
+  func test_sequence_swipeCancelTwice_thenFinish() {
     // given: a navigation view with a bar, with pages A and B
     let (navigationView, window) = makeNavigationView(rootPage: makePage("A"))
     defer { window.close() }
@@ -1619,7 +1619,7 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(b.superview) == nil
   }
 
-  func test_sequence_titlesChange_swipeCancel() throws {
+  func test_sequence_titlesChange_swipeCancel() {
     // given: a navigation view with a bar, with pages A and B, which pushes C
     let bar = NavigationBar()
     let (navigationView, window) = makeNavigationView(rootPage: makePage("A"), bar: bar)
@@ -1642,7 +1642,7 @@ class NavigationViewSwipeTests: XCTestCase {
 
     // then: the bar shows both pages' latest titles as the swipe drags them
     expect(bar.itemsViews.map(\.pageView)) == [b, c]
-    expect(bar.itemsViews.map(\.shownTexts)) == [["A", "B2"], ["B2", "C2"]]
+    expect(bar.itemsViews.map(\.shownTexts)).toEventually(beEqual(to: [["A", "B2"], ["B2", "C2"]]))
 
     // when: let go before the middle, and B and C get new titles again
     navigationView.endSwipe(by: -200, velocity: 0)
@@ -1667,11 +1667,17 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(router.push(b, animated: false, completion: completions.completion("push B"))) == true
     hostingView.layoutIfNeeded()
 
-    // when: a finger swipes B back a little from the edge, and lets go
+    // when: a finger swipes B back a little from the edge
     expect(navigationView.swipeGesture.receiveTouch(at: CGPoint(x: 5, y: 300), on: navigationView)) == true
     expect(navigationView.swipeGesture.shouldBegin(velocity: CGPoint(x: 100, y: 0))) == true
     navigationView.swipeGesture.follow(.began, translation: 0, velocity: 100, time: 10)
     navigationView.swipeGesture.follow(.changed, translation: 60, velocity: 0, time: 10)
+
+    // then: the router pops B, and the swipe drags it
+    expect(navigationView.swipe?.slot.page) === b
+    expect(navigationView.pages.map { ObjectIdentifier($0) }) == [ObjectIdentifier(a)]
+
+    // when: let go
     navigationView.swipeGesture.follow(.ended, translation: 60, velocity: 0, time: 10)
 
     // then: the router's pop is cancelled, and B comes back
@@ -1695,7 +1701,7 @@ class NavigationViewSwipeTests: XCTestCase {
     expect(hostingView.routerSubviews) == [navigationView]
   }
 
-  func test_sequence_repeated_thenReleased() throws {
+  func test_sequence_repeated_thenReleased() {
     // given: a navigation view with a bar in a window
     let container = BaseView(frame: CGRect(x: 0, y: 0, width: 300, height: 480))
     let window = RouterTestWindow(view: container)
@@ -1703,7 +1709,7 @@ class NavigationViewSwipeTests: XCTestCase {
     weak var weakNavigationView: NavigationView?
     weak var weakBar: NavigationBar?
     var weakPages: [WeakBox<View>] = []
-    try autoreleasepool {
+    autoreleasepool {
       let a = self.makePage("A")
       let bar = NavigationBar()
       let navigationView = NavigationView(rootPage: a, bar: bar)
