@@ -1502,6 +1502,255 @@ class NavigationViewSwipeTests: XCTestCase {
     }
   }
 
+  // MARK: - Sequences
+
+  func test_sequence_swipeCancelTwice_thenFinish() throws {
+    // given: a navigation view with a bar, with pages A and B
+    let (navigationView, window) = makeNavigationView(rootPage: makePage("A"))
+    defer { window.close() }
+    let completions = CompletionLog()
+    var backCount = 0
+    navigationView.onBack = { [weak navigationView] in
+      backCount += 1
+      navigationView?.pop(animated: true, completion: completions.completion("pop \(backCount)"))
+      return true
+    }
+    let a = navigationView.pages[0]
+    let b = makePage("B")
+    navigationView.push(b, animated: false, completion: nil)
+
+    for count in 1 ... 2 {
+      // when: swipe B back a little, and let go
+      expect(beginSwipe(navigationView), "\(count)") == true
+      navigationView.dragSwipe(by: 60, velocity: 0)
+      navigationView.endSwipe(by: 60, velocity: 0)
+
+      // then: the same B comes back on top right away, and returns to its place
+      expect(navigationView.pages.last, "\(count)") === b
+      expect(navigationView.swipe, "\(count)") == nil
+      expectSettled(navigationView, pages: [a, b], completions: completions, expectedCompletions: (1 ... count).map { "pop \($0)" })
+    }
+
+    // when: swipe B back past the middle, and let go
+    expect(beginSwipe(navigationView)) == true
+    navigationView.dragSwipe(by: 250, velocity: 0)
+    navigationView.endSwipe(by: 250, velocity: 0)
+
+    // then: it settles at A, each swipe asked to go back once
+    expect(navigationView.pages.map { ObjectIdentifier($0) }) == [ObjectIdentifier(a)]
+    expectSettled(navigationView, pages: [a], completions: completions, expectedCompletions: ["pop 1", "pop 2", "pop 3"])
+    expect(backCount) == 3
+  }
+
+  func test_sequence_catchPush_cancel_catchReturn_finish() throws {
+    // given: a navigation view with a bar, at page A, which pushes B
+    let (navigationView, window) = makeNavigationView(rootPage: makePage("A"))
+    defer { window.close() }
+    let completions = CompletionLog()
+    var backCount = 0
+    navigationView.onBack = { [weak navigationView] in
+      backCount += 1
+      navigationView?.pop(animated: true, completion: completions.completion("pop \(backCount)"))
+      return true
+    }
+    let a = navigationView.pages[0]
+    let b = makePage("B")
+    navigationView.push(b, animated: true, completion: completions.completion("push B"))
+    let bHost = try hostView(of: b)
+
+    // when: a swipe catches the push, drags B in, and lets go
+    expect(beginSwipe(navigationView)) == true
+    navigationView.dragSwipe(by: -240, velocity: 0)
+    navigationView.endSwipe(by: -240, velocity: 0)
+
+    // then: the same B is back on top, and returns to its place
+    expect(navigationView.pages.last) === b
+    expect(backCount) == 1
+    try freeze(navigationView, at: 0.05, into: bHost.unsafeLayer)
+
+    // when: another swipe catches B on its way back, and drags it out past the middle
+    expect(navigationView.swipeTarget(at: CGPoint(x: 150, y: 300))?.kind) == .pushing
+    expect(beginSwipe(navigationView)) == true
+
+    // then: it asks to go back once more, and drags the same B
+    expect(backCount) == 2
+    expect(navigationView.swipe?.slot.page) === b
+    expect(navigationView.pages.map { ObjectIdentifier($0) }) == [ObjectIdentifier(a)]
+    navigationView.dragSwipe(by: 250, velocity: 0)
+    navigationView.endSwipe(by: 250, velocity: 0)
+    unfreeze(navigationView)
+
+    // then: it settles at A
+    expectSettled(navigationView, pages: [a], completions: completions, expectedCompletions: ["push B", "pop 1", "pop 2"])
+    expect(b.superview) == nil
+  }
+
+  func test_sequence_swipe_resized_thenPush() throws {
+    // given: a navigation view with a bar, at page A, which pushes B
+    let (navigationView, window) = makeNavigationView(rootPage: makePage("A"))
+    defer { window.close() }
+    let completions = CompletionLog()
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: completions.completion("pop B"))
+      return true
+    }
+    let a = navigationView.pages[0]
+    let (b, c) = (makePage("B"), makePage("C"))
+    navigationView.push(b, animated: true, completion: completions.completion("push B"))
+
+    // when: a swipe catches the push and drags B, and the navigation view gets a new size and lays out
+    expect(beginSwipe(navigationView)) == true
+    navigationView.dragSwipe(by: -100, velocity: 0)
+    navigationView.frame.size = CGSize(width: 400, height: 600)
+    navigationView.layoutIfNeeded()
+
+    // then: the swipe finishes the pop, which hasn't ended yet
+    expect(navigationView.swipe) == nil
+    expect(navigationView.swipeDisplayLink) == nil
+    expect(navigationView.pages.map { ObjectIdentifier($0) }) == [ObjectIdentifier(a)]
+    expect(completions.names) == []
+
+    // when: push C before the pop ends
+    navigationView.push(c, animated: true, completion: completions.completion("push C"))
+
+    // then: it settles at A, C, with C at the new size
+    expectSettled(navigationView, pages: [a, c], completions: completions, expectedCompletions: ["push B", "pop B", "push C"])
+    expect(try hostView(of: c).frame) == CGRect(x: 0, y: 0, width: 400, height: 600)
+    expect(b.superview) == nil
+  }
+
+  func test_sequence_titlesChange_swipeCancel() throws {
+    // given: a navigation view with a bar, with pages A and B, which pushes C
+    let bar = NavigationBar()
+    let (navigationView, window) = makeNavigationView(rootPage: makePage("A"), bar: bar)
+    defer { window.close() }
+    let completions = CompletionLog()
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: completions.completion("pop C"))
+      return true
+    }
+    let a = navigationView.pages[0]
+    let (b, c) = (makePage("B"), makePage("C"))
+    navigationView.push(b, animated: false, completion: nil)
+    navigationView.push(c, animated: true, completion: completions.completion("push C"))
+
+    // when: B and C get new titles, and a swipe catches the push
+    b.navigationTitle = "B2"
+    c.navigationTitle = "C2"
+    expect(beginSwipe(navigationView)) == true
+    navigationView.dragSwipe(by: -200, velocity: 0)
+
+    // then: the bar shows both pages' latest titles as the swipe drags them
+    expect(bar.itemsViews.map(\.pageView)) == [b, c]
+    expect(bar.itemsViews.map(\.shownTexts)) == [["A", "B2"], ["B2", "C2"]]
+
+    // when: let go before the middle, and B and C get new titles again
+    navigationView.endSwipe(by: -200, velocity: 0)
+    b.navigationTitle = "B3"
+    c.navigationTitle = "C3"
+
+    // then: it settles at A, B, C, with C's latest title, and B's in the back button
+    expectSettled(navigationView, pages: [a, b, c], completions: completions, expectedCompletions: ["push C", "pop C"])
+    expect(bar.itemsViews.first?.shownTexts) == ["B3", "C3"]
+  }
+
+  func test_sequence_router_swipeCancel_present_dismiss_push() throws {
+    // given: a router in a window, whose navigation view has pages A and B
+    let hostingView = BaseView(frame: CGRect(x: 0, y: 0, width: 300, height: 480))
+    let window = RouterTestWindow(view: hostingView)
+    defer { window.close() }
+    let router = Router(hostingView: hostingView, viewFactory: DefaultRouterViewFactory(), appearanceSource: MockAppearanceSource(.viewDidAppear))
+    let (a, b, c) = (makePage("A"), makePage("B"), makePage("C"))
+    router.start(navigationView: a)
+    let navigationView = try (router.navigationView as? NavigationView).unwrap()
+    let completions = CompletionLog()
+    expect(router.push(b, animated: false, completion: completions.completion("push B"))) == true
+    hostingView.layoutIfNeeded()
+
+    // when: a finger swipes B back a little from the edge, and lets go
+    expect(navigationView.swipeGesture.receiveTouch(at: CGPoint(x: 5, y: 300), on: navigationView)) == true
+    expect(navigationView.swipeGesture.shouldBegin(velocity: CGPoint(x: 100, y: 0))) == true
+    navigationView.swipeGesture.follow(.began, translation: 0, velocity: 100, time: 10)
+    navigationView.swipeGesture.follow(.changed, translation: 60, velocity: 0, time: 10)
+    navigationView.swipeGesture.follow(.ended, translation: 60, velocity: 0, time: 10)
+
+    // then: the router's pop is cancelled, and B comes back
+    expect(navigationView.swipe) == nil
+    expect(navigationView.pages.last) === b
+    expectSettled(navigationView, pages: [a, b], completions: completions, expectedCompletions: ["push B"])
+
+    // when: present a page, and dismiss it
+    let presented = TestView()
+    expect(router.present(presented)) == true
+    expect(presented.viewAppearance.value).toEventually(beEqual(to: .viewDidAppear))
+    expect(router.dismiss()) == true
+    expect(presented.viewAppearance.value).toEventually(beEqual(to: .viewDidDisappear))
+    expect(b.viewAppearance.value).toEventually(beEqual(to: .viewDidAppear))
+
+    // when: push C
+    expect(router.push(c, completion: completions.completion("push C"))) == true
+
+    // then: it settles at A, B, C
+    expectSettled(navigationView, pages: [a, b, c], completions: completions, expectedCompletions: ["push B", "push C"])
+    expect(hostingView.routerSubviews) == [navigationView]
+  }
+
+  func test_sequence_repeated_thenReleased() throws {
+    // given: a navigation view with a bar in a window
+    let container = BaseView(frame: CGRect(x: 0, y: 0, width: 300, height: 480))
+    let window = RouterTestWindow(view: container)
+    defer { window.close() }
+    weak var weakNavigationView: NavigationView?
+    weak var weakBar: NavigationBar?
+    var weakPages: [WeakBox<View>] = []
+    try autoreleasepool {
+      let a = self.makePage("A")
+      let bar = NavigationBar()
+      let navigationView = NavigationView(rootPage: a, bar: bar)
+      weakNavigationView = navigationView
+      weakBar = bar
+      weakPages.append(WeakBox(a))
+      navigationView.frame = container.bounds
+      container.addSubview(navigationView)
+      navigationView.layoutIfNeeded()
+      navigationView.updateViewAppearance(to: .viewDidAppear)
+      let completions = CompletionLog()
+      var backCount = 0
+      navigationView.onBack = { [weak navigationView] in
+        backCount += 1
+        navigationView?.pop(animated: true, completion: completions.completion("pop \(backCount)"))
+        return true
+      }
+
+      var expectedCompletions: [String] = []
+      for count in 1 ... 3 {
+        // when: push a page, swipe it back and let go before the middle, then swipe it back past the middle
+        let page = self.makePage("B\(count)")
+        weakPages.append(WeakBox(page))
+        navigationView.push(page, animated: true, completion: completions.completion("push \(count)"))
+        expect(self.beginSwipe(navigationView), "\(count)") == true
+        navigationView.dragSwipe(by: -240, velocity: 0)
+        navigationView.endSwipe(by: -240, velocity: 0)
+        expect(navigationView.pages.last, "\(count)") === page
+        expect(self.beginSwipe(navigationView), "\(count)") == true
+        navigationView.dragSwipe(by: 250, velocity: 0)
+        navigationView.endSwipe(by: 250, velocity: 0)
+
+        // then: it settles at A
+        expectedCompletions += ["push \(count)", "pop \(2 * count - 1)", "pop \(2 * count)"]
+        expectSettled(navigationView, pages: [a], completions: completions, expectedCompletions: expectedCompletions)
+      }
+
+      // when: the navigation view is taken away
+      navigationView.removeFromSuperview()
+    }
+
+    // then: it goes away with its bar and all the pages
+    expect(weakNavigationView).toEventually(beNil())
+    expect(weakBar) == nil
+    expect(weakPages.map { $0.object == nil }) == [true, true, true, true]
+  }
+
   // MARK: - Recognizer
 
   func test_followSwipe() throws {
@@ -1924,6 +2173,16 @@ class NavigationViewSwipeTests: XCTestCase {
     navigationView.layoutIfNeeded()
     navigationView.updateViewAppearance(to: .viewDidAppear)
     return (navigationView, window)
+  }
+
+  /// Makes a page with a title.
+  ///
+  /// - Parameter title: The title.
+  /// - Returns: The page.
+  private func makePage(_ title: String) -> PlainPage {
+    let page = PlainPage()
+    page.navigationTitle = title
+    return page
   }
 
   /// Freezes a navigation view's time at a moment into a layer's transition, so the pages show there however busy the

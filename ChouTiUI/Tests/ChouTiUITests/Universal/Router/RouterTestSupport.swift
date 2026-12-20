@@ -36,6 +36,7 @@ import UIKit
 #endif
 import Combine
 
+import ComposeUI
 @testable import ChouTi
 
 import ChouTiTest
@@ -400,4 +401,109 @@ final class MockNavigationView: BaseView, NavigationViewType {
     pendingCompletions = []
     completions.forEach { $0() }
   }
+}
+
+// MARK: - Navigation Sequences
+
+/// Records the completions of the operations that a test starts.
+final class CompletionLog {
+
+  /// The names of the operations that completed, in the order they completed.
+  private(set) var names: [String] = []
+
+  /// Makes a completion that records an operation.
+  ///
+  /// - Parameter name: The operation's name.
+  /// - Returns: The completion.
+  func completion(_ name: String) -> BlockVoid {
+    { [weak self] in
+      self?.names.append(name)
+    }
+  }
+}
+
+extension NavigationBar {
+
+  /// The views of the pages' titles and buttons in the bar.
+  var itemsViews: [NavigationBarItemsView] {
+    subviews.compactMap { $0 as? NavigationBarItemsView }
+  }
+}
+
+extension NavigationBarItemsView {
+
+  /// The texts that the buttons on the left side, the buttons on the right side, and the title show, in this order.
+  var shownTexts: [String] {
+    func views(of view: View) -> [View] {
+      [view] + view.subviews.flatMap { views(of: $0) }
+    }
+    for view in views(of: self) {
+      (view as? ComposeView)?.refresh(animated: false)
+    }
+    return views(of: self).compactMap { ($0 as? TextLabelView)?.attributedString.string }
+  }
+}
+
+/// Waits for a navigation view to settle, then checks that it shows a stack the way it shows one at rest.
+///
+/// - Parameters:
+///   - navigationView: The navigation view.
+///   - pages: The pages of the stack, from the first page.
+///   - completions: The log of the operations' completions.
+///   - expectedCompletions: The operations that must complete, each once, in any order.
+///   - isVisible: Whether the navigation view is visible.
+@MainActor
+func expectSettled(_ navigationView: NavigationView,
+                   pages: [NavigationPageType],
+                   completions: CompletionLog,
+                   expectedCompletions: [String],
+                   isVisible: Bool = true,
+                   file: StaticString = #filePath,
+                   line: UInt = #line)
+{
+  let hostViews = { navigationView.subviews.filter { $0 is PageHostView } }
+  let bar = navigationView.subviews.lazy.compactMap { $0 as? NavigationBar }.first
+
+  // the operations complete, and the pages and the bar stop moving
+  expect(completions.names.sorted(), file: file, line: line).toEventually(beEqual(to: expectedCompletions.sorted()))
+  expect(hostViews().allSatisfy { $0.unsafeLayer.animationKeys() == nil }, file: file, line: line).toEventually(beTrue())
+  if let bar {
+    expect(bar.itemsViews.count, file: file, line: line).toEventually(beEqual(to: 1))
+  }
+
+  // no operation completes again, since nothing moves anymore
+  expect(completions.names.sorted(), file: file, line: line) == expectedCompletions.sorted()
+
+  // the stack has the same pages, each once
+  expect(navigationView.pages.map { ObjectIdentifier($0) }, file: file, line: line) == pages.map { ObjectIdentifier($0) }
+
+  // only the top page is in the view
+  let topPage = pages[pages.count - 1]
+  expect(hostViews().count, file: file, line: line) == 1
+  expect(topPage.superview?.superview, file: file, line: line) === hostViews().first
+  for page in pages.dropLast() {
+    expect(page.isDescendant(of: navigationView), file: file, line: line) == false
+  }
+
+  // only the top page appears
+  expect(topPage.viewAppearance.value, file: file, line: line) == (isVisible ? .viewDidAppear : .viewDidDisappear)
+  for page in pages.dropLast() {
+    expect(page.viewAppearance.value, file: file, line: line) == .viewDidDisappear
+  }
+
+  // the bar shows the top page's title, with the title of the page below in the back button
+  if let bar {
+    bar.layoutIfNeeded()
+    let itemsView = bar.itemsViews.first
+    expect(itemsView?.pageView, file: file, line: line) === topPage
+    let backTitle = pages.dropLast().last.map { [$0.navigationTitle] } ?? []
+    expect(itemsView?.shownTexts, file: file, line: line) == backTitle + [topPage.navigationTitle]
+  }
+
+  #if os(iOS)
+  // nothing follows a finger anymore
+  expect(navigationView.swipe, file: file, line: line) == nil
+  expect(navigationView.swipeDisplayLink, file: file, line: line) == nil
+  expect(bar?.itemsViews.allSatisfy { $0.onSwipeLayout == nil } ?? true, file: file, line: line) == true
+  #endif
 }

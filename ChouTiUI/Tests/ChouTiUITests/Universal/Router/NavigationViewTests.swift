@@ -709,6 +709,130 @@ class NavigationViewTests: XCTestCase {
     expect(pageRecorder.events) == [.viewWillAppear, .viewWillDisappear, .viewDidDisappear]
   }
 
+  // MARK: - Sequences
+
+  func test_sequence_pushPushPopPush() {
+    // given: a visible navigation view with a bar, at page A
+    let (navigationView, window) = makeNavigationViewInWindow(rootPage: makePage("A"), bar: NavigationBar())
+    defer { window.close() }
+    navigationView.updateViewAppearance(to: .viewDidAppear)
+    let a = navigationView.pages[0]
+    let (b, c, d) = (makePage("B"), makePage("C"), makePage("D"))
+    let completions = CompletionLog()
+
+    // when: push B, push C, pop C and push D, each before the one before it ends
+    navigationView.push(b, animated: true, completion: completions.completion("push B"))
+    navigationView.push(c, animated: true, completion: completions.completion("push C"))
+    navigationView.pop(animated: true, completion: completions.completion("pop C"))
+    navigationView.push(d, animated: true, completion: completions.completion("push D"))
+
+    // then: the stack changes right away, while C still slides out and nothing has ended
+    expect(navigationView.pages.map { ObjectIdentifier($0) }) == [a, b, d].map { ObjectIdentifier($0) }
+    expect(c.isDescendant(of: navigationView)) == true
+    expect(completions.names) == []
+
+    // then: it settles at A, B, D
+    expectSettled(navigationView, pages: [a, b, d], completions: completions, expectedCompletions: ["push B", "push C", "pop C", "push D"])
+    expect(c.superview) == nil
+  }
+
+  func test_sequence_pushPopPushPop_samePage() {
+    // given: a visible navigation view with a bar, at page A
+    let (navigationView, window) = makeNavigationViewInWindow(rootPage: makePage("A"), bar: NavigationBar())
+    defer { window.close() }
+    navigationView.updateViewAppearance(to: .viewDidAppear)
+    let a = navigationView.pages[0]
+    let b = makePage("B")
+    let bRecorder = AppearanceRecorder(b)
+    let completions = CompletionLog()
+
+    // when: push B, pop it, and push it again, each before the one before it ends
+    navigationView.push(b, animated: true, completion: completions.completion("push B"))
+    navigationView.pop(animated: true, completion: completions.completion("pop B"))
+    let bHost = b.superview?.superview
+    navigationView.push(b, animated: true, completion: completions.completion("push B again"))
+
+    // then: B turns around in the view it slides in, and is in the stack once
+    expect(navigationView.pages.map { ObjectIdentifier($0) }) == [a, b].map { ObjectIdentifier($0) }
+    expect(b.superview?.superview) === bHost
+    expect(navigationView.subviews.filter { $0 === bHost }.count) == 1
+
+    // when: pop it again before it's in place
+    navigationView.pop(animated: true, completion: completions.completion("pop B again"))
+
+    // then: it settles at A, and B ends up hidden
+    expectSettled(navigationView, pages: [a], completions: completions, expectedCompletions: ["push B", "pop B", "push B again", "pop B again"])
+    expect(b.superview) == nil
+    expect(bRecorder.events.last) == .viewDidDisappear
+  }
+
+  func test_sequence_popPopPush() {
+    // given: a visible navigation view with a bar, with pages A, B and C
+    let (navigationView, window) = makeNavigationViewInWindow(rootPage: makePage("A"), bar: NavigationBar())
+    defer { window.close() }
+    navigationView.updateViewAppearance(to: .viewDidAppear)
+    let a = navigationView.pages[0]
+    let (b, c, d) = (makePage("B"), makePage("C"), makePage("D"))
+    navigationView.push(b, animated: false, completion: nil)
+    navigationView.push(c, animated: false, completion: nil)
+    let completions = CompletionLog()
+
+    // when: pop C, pop B and push D, each before the one before it ends
+    navigationView.pop(animated: true, completion: completions.completion("pop C"))
+    navigationView.pop(animated: true, completion: completions.completion("pop B"))
+    navigationView.push(d, animated: true, completion: completions.completion("push D"))
+
+    // then: the stack changes right away, while nothing has ended
+    expect(navigationView.pages.map { ObjectIdentifier($0) }) == [a, d].map { ObjectIdentifier($0) }
+    expect(completions.names) == []
+
+    // then: it settles at A, D
+    expectSettled(navigationView, pages: [a, d], completions: completions, expectedCompletions: ["pop C", "pop B", "push D"])
+
+    // when: the titles of the popped pages change, and the bar lays out
+    b.navigationTitle = "B2"
+    c.navigationTitle = "C2"
+    let bar = navigationView.subviews.compactMap { $0 as? NavigationBar }.first
+    bar?.layoutIfNeeded()
+
+    // then: the bar still shows D, with A in the back button
+    expect(bar?.itemsViews.first?.shownTexts) == ["A", "D"]
+  }
+
+  func test_sequence_pushPop_settlesWhileHidden() {
+    // given: a visible navigation view with a bar, at page A
+    let (navigationView, window) = makeNavigationViewInWindow(rootPage: makePage("A"), bar: NavigationBar())
+    defer { window.close() }
+    navigationView.updateViewAppearance(to: .viewDidAppear)
+    let a = navigationView.pages[0]
+    let b = makePage("B")
+    let aRecorder = AppearanceRecorder(a)
+    let bRecorder = AppearanceRecorder(b)
+    let completions = CompletionLog()
+
+    // when: push B and pop it, and the navigation view disappears before they end
+    navigationView.push(b, animated: true, completion: completions.completion("push B"))
+    navigationView.pop(animated: true, completion: completions.completion("pop B"))
+    navigationView.updateViewAppearance(to: .viewWillDisappear)
+    navigationView.updateViewAppearance(to: .viewDidDisappear)
+    expect(completions.names) == []
+
+    // then: it settles at A while hidden, and neither page appears
+    expectSettled(navigationView, pages: [a], completions: completions, expectedCompletions: ["push B", "pop B"], isVisible: false)
+    expect(aRecorder.events.contains(.viewDidAppear)) == false
+    expect(bRecorder.events.contains(.viewDidAppear)) == false
+    expect(bRecorder.events.last) == .viewDidDisappear
+
+    // when: it appears again
+    navigationView.updateViewAppearance(to: .viewWillAppear)
+    navigationView.updateViewAppearance(to: .viewDidAppear)
+
+    // then: A appears, and B doesn't
+    expectSettled(navigationView, pages: [a], completions: completions, expectedCompletions: ["push B", "pop B"])
+    expect(aRecorder.events.suffix(2)) == [.viewWillAppear, .viewDidAppear]
+    expect(bRecorder.events.last) == .viewDidDisappear
+  }
+
   // MARK: - Router
 
   func test_router() throws {
@@ -764,6 +888,16 @@ class NavigationViewTests: XCTestCase {
     }
   }
 
+  /// Makes a page with a title.
+  ///
+  /// - Parameter title: The title.
+  /// - Returns: The page.
+  private func makePage(_ title: String) -> PlainPage {
+    let page = PlainPage()
+    page.navigationTitle = title
+    return page
+  }
+
   /// The offsets that a page's slides start from.
   ///
   /// - Parameter hostView: The view that slides.
@@ -777,8 +911,8 @@ class NavigationViewTests: XCTestCase {
     }
   }
 
-  private func makeNavigationView(rootPage: NavigationPageType) -> NavigationView {
-    let navigationView = NavigationView(rootPage: rootPage)
+  private func makeNavigationView(rootPage: NavigationPageType, bar: NavigationBar? = nil) -> NavigationView {
+    let navigationView = NavigationView(rootPage: rootPage, bar: bar)
     navigationView.frame = CGRect(x: 0, y: 0, width: 300, height: 480)
     navigationView.layoutIfNeeded()
     return navigationView
@@ -786,12 +920,14 @@ class NavigationViewTests: XCTestCase {
 
   /// Makes a navigation view in a window that doesn't size it.
   ///
-  /// - Parameter rootPage: The first page.
+  /// - Parameters:
+  ///   - rootPage: The first page.
+  ///   - bar: The bar, if any.
   /// - Returns: The navigation view, and its window, which must be closed.
-  private func makeNavigationViewInWindow(rootPage: NavigationPageType = PlainPage()) -> (navigationView: NavigationView, window: RouterTestWindow) {
+  private func makeNavigationViewInWindow(rootPage: NavigationPageType = PlainPage(), bar: NavigationBar? = nil) -> (navigationView: NavigationView, window: RouterTestWindow) {
     let container = BaseView(frame: CGRect(x: 0, y: 0, width: 300, height: 480))
     let window = RouterTestWindow(view: container)
-    let navigationView = makeNavigationView(rootPage: rootPage)
+    let navigationView = makeNavigationView(rootPage: rootPage, bar: bar)
     container.addSubview(navigationView)
     return (navigationView, window)
   }
