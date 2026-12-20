@@ -81,15 +81,13 @@ public final class NavigationView: BaseView, NavigationViewType {
 
   /// How the user swipes back to the previous page.
   public var swipeBack: SwipeBack {
-    didSet {
-      swipeRecognizer.isEnabled = swipeBack != .off
-    }
+    get { swipeGesture.mode }
+    set { swipeGesture.mode = newValue }
   }
 
-  /// The recognizer of the swipe back.
-  let swipeRecognizer = UIPanGestureRecognizer()
-
-  private let swipeRecognizerDelegate = SwipeRecognizerDelegate()
+  /// The gesture of the swipe back, which decides which touches and drags start a swipe, and passes the finger's moves
+  /// on to this view.
+  let swipeGesture: NavigationSwipeGesture
 
   /// The swipe that drags a pop, until the finger lets go.
   private(set) var swipe: NavigationSwipe? {
@@ -103,20 +101,8 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// The display link also moves the swipe's parts on with a page that the swipe caught on its way in from the left.
   private(set) var swipeDisplayLink: CADisplayLink?
 
-  /// When the swipe recognizer last saw the finger move.
-  private var swipeMoveTime: TimeInterval = 0
-
-  /// The view that the swipe recognizer's touch started on.
-  private weak var swipeTouchView: View?
-
   /// The slot of the page popped last, until a page is pushed.
   private weak var poppedSlot: PageSlot?
-
-  /// The page that the swipe recognizer's touch started on.
-  private var swipeTouchPage = SwipeTouchPage.top
-
-  /// The page popped last, if the swipe recognizer's touch started on it.
-  private weak var swipeTouchPoppingSlot: PageSlot?
   #endif
 
   // MARK: - Init
@@ -131,18 +117,12 @@ public final class NavigationView: BaseView, NavigationViewType {
   ///   - swipeBack: How the user swipes back to the previous page.
   public init(rootPage: NavigationPageType, bar: NavigationBar? = nil, swipeBack: SwipeBack = .edge) {
     self.barView = bar
-    self.swipeBack = swipeBack
+    swipeGesture = NavigationSwipeGesture(mode: swipeBack)
 
     super.init(frame: .zero)
 
     setUp(rootPage: rootPage)
-
-    swipeRecognizer.addTarget(self, action: #selector(handleSwipe(_:)))
-    swipeRecognizer.maximumNumberOfTouches = 1
-    swipeRecognizerDelegate.navigationView = self
-    swipeRecognizer.delegate = swipeRecognizerDelegate
-    swipeRecognizer.isEnabled = swipeBack != .off
-    addGestureRecognizer(swipeRecognizer)
+    addGestureRecognizer(swipeGesture.recognizer)
   }
   #else
   /// Initialize a navigation view.
@@ -326,131 +306,48 @@ public final class NavigationView: BaseView, NavigationViewType {
     return self
   }
 
-  /// Returns whether a touch can start a swipe: one on the pages, and near the left edge for `.edge`, unless it lands on
-  /// the page popped last where it shows, or the top page slides in, which can be grabbed anywhere.
+  /// Returns the page that a touch acts on, from where the pages show: the page popped last where it shows over the
+  /// other pages, the top page as it slides in, or else the top page. A touch on the bar, or outside, acts on none.
   ///
   /// - Parameter point: Where the touch starts, in this view.
-  /// - Returns: Whether the touch can start a swipe.
-  func canSwipe(from point: CGPoint) -> Bool {
-    guard swipeBack != .off, bounds.contains(point), barView?.frame.contains(point) != true else {
-      return false
+  /// - Returns: The page that the touch acts on.
+  func swipeTarget(at point: CGPoint) -> NavigationSwipeGesture.Target? {
+    guard bounds.contains(point), barView?.frame.contains(point) != true else {
+      return nil
     }
-    return swipeBack == .full || isPushing || poppingSlot(at: point) != nil || point.x - bounds.minX <= Constants.swipeEdgeWidth
+    if let slot = poppingSlot(at: point) {
+      return NavigationSwipeGesture.Target(kind: .popping, slot: slot)
+    }
+    return NavigationSwipeGesture.Target(kind: isPushing ? .pushing : .top, slot: topSlot)
   }
 
-  /// Takes a touch for the swipe recognizer, if it can start a swipe back.
+  /// Returns whether a swipe can start on a page that a touch acted on, now: the page popped last must still be the
+  /// one that slides out, and any other page must still be the top page, still slide in for `.pushing`, and be able to
+  /// swipe back.
   ///
-  /// - Parameters:
-  ///   - point: Where the touch starts, in this view.
-  ///   - view: The view that the touch starts on.
-  /// - Returns: Whether the recognizer takes the touch.
-  func receiveSwipeTouch(at point: CGPoint, on view: View?) -> Bool {
-    guard canSwipe(from: point) else {
+  /// A page can stop moving, and another one can be pushed or popped, between the touch and the drag, so the swipe never
+  /// grabs or pops a page the touch didn't act on.
+  ///
+  /// - Parameter target: The page that the touch acted on.
+  /// - Returns: Whether a swipe can start.
+  func canSwipe(_ target: NavigationSwipeGesture.Target) -> Bool {
+    guard swipe == nil, let slot = target.slot else {
       return false
     }
-    if swipeBack == .full, hasView(from: view, where: Self.keepsTouch) {
-      return false
-    }
-    swipeTouchView = view
-    swipeTouchPoppingSlot = poppingSlot(at: point)
-    swipeTouchPage = swipeTouchPoppingSlot != nil ? .popping : isPushing ? .pushing : .top
-    return true
-  }
-
-  /// Returns whether the swipe recognizer can begin as the finger starts to move.
-  ///
-  /// A touch on the page popped last, or one that started while the top page slid in, grabs that page when it moves
-  /// sideways either way, while the page still moves. Any other touch swipes the top page back when it moves to the
-  /// right, unless a scroll view under the finger scrolls instead.
-  ///
-  /// The swipe starts once the recognizer begins, since it can still wait for other recognizers, and fail.
-  ///
-  /// - Parameter velocity: How fast the finger moves, in points per second.
-  /// - Returns: Whether the recognizer can begin.
-  func shouldBeginSwipe(velocity: CGPoint) -> Bool {
-    guard swipe == nil else {
-      return false
-    }
-    let isSideways = abs(velocity.x) > abs(velocity.y)
-    switch swipeTouchPage {
-    case .popping:
-      guard let slot = swipeTouchPoppingSlot else {
-        return false
-      }
-      return isSideways && slot === poppingSlot
-    case .pushing:
-      return isSideways && isPushing && canBeginSwipe
+    switch target.kind {
     case .top:
-      guard velocity.x > abs(velocity.y), canBeginSwipe else {
-        return false
-      }
-      return swipeBack != .full || !scrollViewCanScrollBack(from: swipeTouchView)
+      return slot === topSlot && canSwipeBack
+    case .pushing:
+      return slot === topSlot && isPushing && canSwipeBack
+    case .popping:
+      return slot === poppingSlot
     }
   }
 
-  /// Returns whether the swipe waits for another recognizer to fail before it starts.
-  ///
-  /// In `.full`, the drags of the pages go first. A scroll view waits for the swipe instead, which doesn't start while
-  /// the scroll view can scroll back.
-  ///
-  /// - Parameter recognizer: The other recognizer.
-  /// - Returns: Whether the swipe waits for it.
-  func swipeWaits(for recognizer: UIGestureRecognizer) -> Bool {
-    guard swipeBack == .full, recognizer is UIPanGestureRecognizer, let view = recognizer.view, view !== self, view.isDescendant(of: self) else {
-      return false
-    }
-    if let scrollView = view as? UIScrollView, recognizer === scrollView.panGestureRecognizer {
-      return false
-    }
-    return true
-  }
-
-  /// Returns whether a view keeps a touch from a full swipe: a control that's dragged without a recognizer, or the text
-  /// being edited.
-  ///
-  /// - Parameter view: The view.
-  /// - Returns: Whether the view keeps the touch.
-  private static func keepsTouch(_ view: View) -> Bool {
-    if let control = view as? UIControl, control.isEnabled, control is UISlider || control is UISwitch || control is UISegmentedControl {
-      return true
-    }
-    return view is UITextInput && view.isFirstResponder
-  }
-
-  /// Returns whether a scroll view that holds a view, in this view, can scroll back to the left.
-  ///
-  /// - Parameter view: The view.
-  /// - Returns: Whether a scroll view can scroll back.
-  private func scrollViewCanScrollBack(from view: View?) -> Bool {
-    hasView(from: view) { view in
-      guard let scrollView = view as? UIScrollView else {
-        return false
-      }
-      return scrollView.isScrollEnabled && scrollView.contentOffset.x > -scrollView.adjustedContentInset.left
-    }
-  }
-
-  /// Returns whether a view, or a view that holds it in this view, matches a condition.
-  ///
-  /// - Parameters:
-  ///   - view: The view.
-  ///   - predicate: The condition.
-  /// - Returns: Whether a view matches.
-  private func hasView(from view: View?, where predicate: (View) -> Bool) -> Bool {
-    var view = view
-    while let current = view, current !== self {
-      if predicate(current) {
-        return true
-      }
-      view = current.superview
-    }
-    return false
-  }
-
-  /// Whether a swipe back can start: there's no swipe yet, `onBack` is set, and the top page isn't the root page, and
-  /// doesn't opt out with `navigationCanSwipeBack`.
-  private var canBeginSwipe: Bool {
-    guard swipe == nil, onBack != nil, stackSlots.count > 1 else {
+  /// Whether a swipe can go back: `onBack` is set, and the top page isn't the root page, and doesn't opt out with
+  /// `navigationCanSwipeBack`.
+  private var canSwipeBack: Bool {
+    guard onBack != nil, stackSlots.count > 1 else {
       return false
     }
     return (topSlot.page as? NavigationPageType)?.navigationCanSwipeBack != false
@@ -487,20 +384,22 @@ public final class NavigationView: BaseView, NavigationViewType {
     topSlot.slides.isSliding
   }
 
-  /// Starts a swipe, which follows the finger.
+  /// Starts a swipe on a page that a touch acted on, which follows the finger.
   ///
-  /// A touch on the page popped last grabs it where it shows, without going back. Any other touch asks to go back with
-  /// `onBack`, and catches the pop where it shows, also of a page that is pushed, which goes back from where it shows.
-  /// The root page and a page that opts out with `navigationCanSwipeBack` don't swipe back.
+  /// The page popped last is grabbed where it shows, without going back, since its pop is already accepted. The top
+  /// page asks to go back with `onBack` once, which must pop it right away, and the swipe catches the pop where the page
+  /// shows, also of a page that is pushed, which goes back from where it shows. Nothing starts on a page that the swipe
+  /// can no longer start on, see `canSwipe(_:)`.
   ///
+  /// - Parameter target: The page that the touch acted on.
   /// - Returns: Whether the swipe starts.
-  func beginSwipe() -> Bool {
-    if swipe == nil, swipeTouchPage == .popping, let slot = swipeTouchPoppingSlot, slot === poppingSlot {
+  func beginSwipe(_ target: NavigationSwipeGesture.Target) -> Bool {
+    guard canSwipe(target) else {
+      return false
+    }
+    if target.kind == .popping, let slot = target.slot {
       catchPop(of: slot, over: topSlot, arrival: nil)
       return true
-    }
-    guard canBeginSwipe else {
-      return false
     }
 
     let slot = topSlot
@@ -602,23 +501,31 @@ public final class NavigationView: BaseView, NavigationViewType {
     }
   }
 
-  /// Finishes the swipe before a push or a pop from code, so the swiped pop finishes by itself, and the recognizer
-  /// stops following the finger.
+  /// Finishes the swipe before a push or a pop from code, or a new size, so the swiped pop finishes by itself, and the
+  /// gesture stops following the finger.
   private func finishSwipe() {
     guard let swipe else {
       return
     }
     letGo(of: swipe, isFinishing: true)
-    stopSwipeRecognizer()
+    swipeGesture.stop()
   }
 
-  /// Stops the swipe recognizer's touch, so it cancels.
-  private func stopSwipeRecognizer() {
-    swipeRecognizer.isEnabled = false
-    swipeRecognizer.isEnabled = swipeBack != .off
-  }
-
-  /// Lets go of the parts of the swiped pop, which go on as fast as the finger moved them.
+  /// Ends a swipe: the one place where a swipe ends, as the finger lets go, the system cancels it, the view leaves its
+  /// window, or a push, a pop or a new size finishes it. A cancelled pop puts back the page that the swipe popped.
+  ///
+  /// The steps go in this order:
+  /// 1. The swipe stops, so its display link and the bar's layouts no longer move the parts, and the push below doesn't
+  ///    finish it again.
+  /// 2. The parts are let go of where they show, as fast as the finger moved them: their model values go back to where
+  ///    the pop has them, and their next slides start from where they show, at that speed.
+  /// 3. A cancelled pop pushes its page again, which turns the page around, and its parts with it.
+  /// 4. The parts that didn't slide since they were let go of slide on to where they rest.
+  ///
+  /// The page is put back between the last two steps. Pushed before the let go, its slide would start from where the
+  /// finger left the model values, which the let go then moves, so the page would jump to its place, at no speed. Pushed
+  /// after the parts slide on, each part would also slide to where the pop has them, the finger's speed would be lost,
+  /// and the cancelled pop's slides wouldn't end, so neither its completion nor the page's appearance would finish.
   ///
   /// - Parameters:
   ///   - swipe: The swipe.
@@ -628,7 +535,6 @@ public final class NavigationView: BaseView, NavigationViewType {
     barView?.endSwipe()
     swipe.letGo()
     if !isFinishing, let page = swipe.slot.page as? NavigationPageType {
-      // the page turns around, as when it's pushed again while it slides out, which lets go of what the push moves
       push(page, animated: true, completion: nil)
     }
     swipe.release()
@@ -650,55 +556,6 @@ public final class NavigationView: BaseView, NavigationViewType {
     }
     displayLink.add(to: .main, forMode: .common)
     swipeDisplayLink = displayLink
-  }
-
-  /// Follows the swipe recognizer.
-  ///
-  /// - Parameter recognizer: The recognizer.
-  @objc private func handleSwipe(_ recognizer: UIPanGestureRecognizer) {
-    if recognizer.state == .began {
-      // the page starts from where it was caught, wherever the finger is
-      recognizer.setTranslation(.zero, in: self)
-    }
-    followSwipe(
-      recognizer.state,
-      translation: recognizer.translation(in: self).x,
-      velocity: recognizer.velocity(in: self).x,
-      time: CACurrentMediaTime()
-    )
-  }
-
-  /// Follows a state of the swipe recognizer.
-  ///
-  /// - Parameters:
-  ///   - state: The state.
-  ///   - translation: How far the finger moved to the right since the swipe began.
-  ///   - velocity: How fast the finger moves to the right, in points per second.
-  ///   - time: The time of the state.
-  func followSwipe(_ state: UIGestureRecognizer.State, translation: CGFloat, velocity: CGFloat, time: TimeInterval) {
-    switch state {
-    case .changed:
-      swipeMoveTime = time
-      dragSwipe(by: translation, velocity: velocity)
-    case .ended:
-      // the recognizer keeps the last velocity when the finger rests before it lifts
-      let isResting = time - swipeMoveTime > Constants.swipeRestingTime
-      endSwipe(by: translation, velocity: isResting ? 0 : velocity)
-    case .cancelled,
-         .failed:
-      cancelSwipe()
-    case .began:
-      swipeMoveTime = time
-      guard beginSwipe() else {
-        // the router refuses to go back, or the pop has nothing to drag, so the touch goes nowhere
-        stopSwipeRecognizer()
-        return
-      }
-    case .possible:
-      break
-    @unknown default:
-      cancelSwipe()
-    }
   }
   #endif
 
@@ -888,39 +745,11 @@ public final class NavigationView: BaseView, NavigationViewType {
 
   /// The frame of a page that is under another one.
   private var coveredFrame: CGRect { bounds.translate(dx: -bounds.width / 3) }
-
-  // MARK: - Swipe Touch
-
-  #if os(iOS)
-  /// The page that a touch that can start a swipe lands on.
-  private enum SwipeTouchPage {
-
-    /// The top page at rest, or a page under the ones that move, which the swipe pops.
-    case top
-
-    /// The top page as it slides in, which the swipe catches.
-    case pushing
-
-    /// The page popped last, where it shows, which the swipe grabs.
-    case popping
-  }
-  #endif
-
-  // MARK: - Constants
-
-  #if os(iOS)
-  private enum Constants {
-
-    /// How far from the left edge a swipe back can start, in points.
-    static let swipeEdgeWidth: CGFloat = 20
-
-    /// How long the finger must stay still before it lifts for the swipe to end without its last velocity, in seconds.
-    static let swipeRestingTime: TimeInterval = 0.1
-  }
-  #endif
 }
 
 #if os(iOS)
+extension NavigationView: NavigationSwipeContainer {}
+
 /// The target of a swipe's display link, which asks for a frame rate, and moves the swipe on with a page that it caught on
 /// its way in.
 @MainActor
@@ -946,48 +775,6 @@ private final class SwipeDisplayLinkTarget: NSObject {
       return
     }
     navigationView.swipe?.step()
-  }
-}
-
-/// Lets a navigation view's swipe recognizer start only with a touch that can start a swipe back, and only when the
-/// finger moves to the right and the top page can swipe back. The scroll views in the pages and around the navigation
-/// view wait for it, and so does the swipe of a navigation view around it. In `.full`, it waits for the other drags of
-/// the pages.
-private final class SwipeRecognizerDelegate: NSObject, UIGestureRecognizerDelegate {
-
-  weak var navigationView: NavigationView?
-
-  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-    guard let navigationView else {
-      return false
-    }
-    return navigationView.receiveSwipeTouch(at: touch.location(in: navigationView), on: touch.view)
-  }
-
-  func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-    guard let navigationView, let recognizer = gestureRecognizer as? UIPanGestureRecognizer else {
-      return false
-    }
-    return navigationView.shouldBeginSwipe(velocity: recognizer.velocity(in: navigationView))
-  }
-
-  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRequireFailureOf otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-    navigationView?.swipeWaits(for: otherGestureRecognizer) ?? false
-  }
-
-  func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
-    guard let navigationView, let otherView = otherGestureRecognizer.view else {
-      return false
-    }
-    if let scrollView = otherView as? UIScrollView, otherGestureRecognizer === scrollView.panGestureRecognizer {
-      // a scroll view waits for the swipe to start or fail, so they don't both move with the finger
-      return scrollView.isDescendant(of: navigationView) || navigationView.isDescendant(of: scrollView)
-    }
-    if let outerView = otherView as? NavigationView, otherGestureRecognizer === outerView.swipeRecognizer {
-      // the innermost navigation view swipes back first
-      return outerView !== navigationView && navigationView.isDescendant(of: outerView)
-    }
-    return false
   }
 }
 #endif
