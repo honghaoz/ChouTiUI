@@ -177,10 +177,12 @@ class NavigationBarCoordinatorTests: XCTestCase {
       // when: let the coordinator go
     }
 
-    // then: the coordinator, the slots and the pages go away
-    expect(weakCoordinator) == nil
-    expect(weakSlots.map { $0.object == nil }) == [true, true]
-    expect(weakPages.map { $0.object == nil }) == [true, true]
+    withExtendedLifetime(bindings) {
+      // then: the coordinator, the slots and the pages go away, while the bindings stay
+      expect(weakCoordinator) == nil
+      expect(weakSlots.map { $0.object == nil }) == [true, true]
+      expect(weakPages.map { $0.object == nil }) == [true, true]
+    }
   }
 
   func test_removedPageReleasedWhileCoordinatorAlive() {
