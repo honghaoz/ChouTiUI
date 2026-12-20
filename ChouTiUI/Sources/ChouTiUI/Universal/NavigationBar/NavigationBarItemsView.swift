@@ -528,8 +528,7 @@ final class NavigationBarItemsView: BaseView {
     static let shortBackTitle = "Back"
     static let fadeDuration: TimeInterval = 0.3
 
-    /// The gap between the bar's right edge and the title when a push brings it in or a pop takes it away, so the title
-    /// stays clear of the buttons that slide on the right.
+    /// How far past the bar's right edge the title is when a push brings it in or a pop takes it away.
     static let titleOutsideGap: CGFloat = 24
 
     #if canImport(UIKit)
