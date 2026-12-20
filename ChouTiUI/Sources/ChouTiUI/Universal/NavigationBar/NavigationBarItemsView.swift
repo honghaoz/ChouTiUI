@@ -459,15 +459,16 @@ final class NavigationBarItemsView: BaseView {
   private func awayX(of part: Part, isArriving: Bool, isPush: Bool) -> CGFloat {
     let view = view(of: part)
     let titleBesideBackX = Constants.edgeInset + Constants.titlePadding
+    let titleOutsideRightX = bounds.width + Constants.titleOutsideGap
     let centeredX = (bounds.width - view.frame.width) / 2
     let outsideLeftX = -view.frame.width - view.frame.minX
     let outsideRightX = bounds.width + (bounds.width - view.frame.maxX)
     switch part {
     case .title:
       if isArriving {
-        return isPush ? bounds.width : titleBesideBackX
+        return isPush ? titleOutsideRightX : titleBesideBackX
       } else {
-        return isPush ? titleBesideBackX : bounds.width + centeredX
+        return isPush ? titleBesideBackX : titleOutsideRightX
       }
     case .leading:
       if isArriving {
@@ -526,6 +527,10 @@ final class NavigationBarItemsView: BaseView {
     static let titlePadding: CGFloat = 8
     static let shortBackTitle = "Back"
     static let fadeDuration: TimeInterval = 0.3
+
+    /// The gap between the bar's right edge and the title when a push brings it in or a pop takes it away, so the title
+    /// stays clear of the buttons that slide on the right.
+    static let titleOutsideGap: CGFloat = 24
 
     #if canImport(UIKit)
     /// The opacity below which a part that fades in doesn't take taps yet.

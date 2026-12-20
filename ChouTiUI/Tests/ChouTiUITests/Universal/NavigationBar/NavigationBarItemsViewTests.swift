@@ -354,6 +354,9 @@ class NavigationBarItemsViewTests: XCTestCase {
       // then: the title comes from the right for a push, and from the back button for a pop
       let (title, leading, trailing) = try parts(of: view)
       expect(offset(of: title) > 0) == isPush
+      if isPush {
+        expect(title.frame.minX + offset(of: title)) == view.bounds.width + 24
+      }
       expect(offset(of: leading) > 0) == isPush
       expect(offset(of: trailing) > 0) == isPush
       for part in [title, leading, trailing] {
@@ -404,7 +407,7 @@ class NavigationBarItemsViewTests: XCTestCase {
         expect(try endX(of: leading)) == -leading.frame.width - leading.frame.minX
         expect(try endX(of: trailing)) == (width - trailing.frame.width) / 2
       case .pop:
-        expect(try endX(of: title)) == width + (width - title.frame.width) / 2
+        expect(try endX(of: title)) == width + 24
         expect(try endX(of: leading)) == (width - leading.frame.width) / 2 - leading.frame.minX
         expect(try endX(of: trailing)) == width + (width - trailing.frame.maxX)
       case .none:
@@ -511,7 +514,7 @@ class NavigationBarItemsViewTests: XCTestCase {
     view.animateIn(.push)
 
     // then: they come back from where the items of any pushed page start
-    let froms = [320 - title.frame.minX, (320 - leading.frame.width) / 2 - leading.frame.minX, 2 * 320 - trailing.frame.maxX - trailing.frame.minX]
+    let froms = [320 + 24 - title.frame.minX, (320 - leading.frame.width) / 2 - leading.frame.minX, 2 * 320 - trailing.frame.maxX - trailing.frame.minX]
     for (part, from) in zip([title, leading, trailing], froms) {
       let layer = part.unsafeLayer
       expect(layer.animation(forKey: "page-transition-away")) == nil
