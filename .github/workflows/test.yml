@@ -77,7 +77,11 @@ jobs:
       matrix:
         platform: [iOS, tvOS, visionOS]
     timeout-minutes: 30
-    runs-on: ${{ vars.MACOS }}
+    # iOS and tvOS run on the cloud-agent runner (vars.CLOUD_MACOS). visionOS runs on the self-hosted mac mini (vars.SELF_HOSTED_MACOS). macOS stays on vars.MACOS.
+    # pull requests from forks stay on github-hosted runners.
+    runs-on: ${{ (!github.event.pull_request.head.repo.fork && contains(fromJSON('["iOS", "tvOS"]'), matrix.platform) && vars.CLOUD_MACOS) || (!github.event.pull_request.head.repo.fork && matrix.platform == 'visionOS' && vars.SELF_HOSTED_MACOS) || vars.MACOS }}
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_${{ (!github.event.pull_request.head.repo.fork && contains(fromJSON('["iOS", "tvOS"]'), matrix.platform) && vars.CLOUD_MACOS && vars.CLOUD_XCODE_VERSION) || (!github.event.pull_request.head.repo.fork && matrix.platform == 'visionOS' && vars.SELF_HOSTED_MACOS && vars.SELF_HOSTED_XCODE_VERSION) || vars.XCODE_VERSION }}.app/Contents/Developer
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
@@ -85,7 +89,7 @@ jobs:
         uses: ./.github/actions/cache
         with:
           kind: test-${{ matrix.platform }}
-          xcode-version: ${{ vars.XCODE_VERSION }}
+          xcode-version: ${{ (!github.event.pull_request.head.repo.fork && contains(fromJSON('["iOS", "tvOS"]'), matrix.platform) && vars.CLOUD_MACOS && vars.CLOUD_XCODE_VERSION) || (!github.event.pull_request.head.repo.fork && matrix.platform == 'visionOS' && vars.SELF_HOSTED_MACOS && vars.SELF_HOSTED_XCODE_VERSION) || vars.XCODE_VERSION }}
       - name: Bootstrap
         uses: ./.github/actions/bootstrap
 
@@ -98,4 +102,15 @@ jobs:
       - name: Build for testing
         run: make test-ci OS=${{ matrix.platform }} PHASE=build -C ChouTiUI
       - name: Test
+        # self-hosted runners (cloud-macos and mac-mini-m6) cap the Test step at 10 minutes so a hung test fails fast.
+        timeout-minutes: ${{ runner.environment == 'self-hosted' && 10 || 30 }}
         run: make test-ci OS=${{ matrix.platform }} PHASE=test -C ChouTiUI
+
+      # shut down the job's simulator only on self-hosted runners (cloud-macos and mac-mini-m6) to avoid it taking memory and
+      # processor time after the job.
+      # other simulators on the machine may be in use, so they stay as they are.
+      - name: Shut down simulator
+        if: ${{ always() && runner.environment == 'self-hosted' }}
+        continue-on-error: true
+        run: make test-ci OS=${{ matrix.platform }} PHASE=shutdown -C ChouTiUI
+
