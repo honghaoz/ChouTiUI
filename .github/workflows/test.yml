@@ -77,11 +77,11 @@ jobs:
       matrix:
         platform: [iOS, tvOS, visionOS]
     timeout-minutes: 30
-    # iOS and visionOS run on the cloud-agent runner (vars.CLOUD_MACOS). tvOS stays on vars.MACOS.
+    # iOS runs on the cloud-agent runner (vars.CLOUD_MACOS). visionOS runs on the self-hosted mac mini (vars.SELF_HOSTED_MACOS). tvOS stays on vars.MACOS.
     # pull requests from forks stay on github-hosted runners.
-    runs-on: ${{ (contains(fromJSON('["iOS", "visionOS"]'), matrix.platform) && !github.event.pull_request.head.repo.fork && vars.CLOUD_MACOS) || vars.MACOS }}
+    runs-on: ${{ (!github.event.pull_request.head.repo.fork && matrix.platform == 'iOS' && vars.CLOUD_MACOS) || (!github.event.pull_request.head.repo.fork && matrix.platform == 'visionOS' && vars.SELF_HOSTED_MACOS) || vars.MACOS }}
     env:
-      DEVELOPER_DIR: /Applications/Xcode_${{ (contains(fromJSON('["iOS", "visionOS"]'), matrix.platform) && !github.event.pull_request.head.repo.fork && vars.CLOUD_XCODE_VERSION) || vars.XCODE_VERSION }}.app/Contents/Developer
+      DEVELOPER_DIR: /Applications/Xcode_${{ (!github.event.pull_request.head.repo.fork && matrix.platform == 'iOS' && vars.CLOUD_MACOS && vars.CLOUD_XCODE_VERSION) || (!github.event.pull_request.head.repo.fork && matrix.platform == 'visionOS' && vars.SELF_HOSTED_MACOS && vars.SELF_HOSTED_XCODE_VERSION) || vars.XCODE_VERSION }}.app/Contents/Developer
     steps:
       - name: Check out repository
         uses: actions/checkout@v5
@@ -89,7 +89,7 @@ jobs:
         uses: ./.github/actions/cache
         with:
           kind: test-${{ matrix.platform }}
-          xcode-version: ${{ (contains(fromJSON('["iOS", "visionOS"]'), matrix.platform) && !github.event.pull_request.head.repo.fork && vars.CLOUD_XCODE_VERSION) || vars.XCODE_VERSION }}
+          xcode-version: ${{ (!github.event.pull_request.head.repo.fork && matrix.platform == 'iOS' && vars.CLOUD_MACOS && vars.CLOUD_XCODE_VERSION) || (!github.event.pull_request.head.repo.fork && matrix.platform == 'visionOS' && vars.SELF_HOSTED_MACOS && vars.SELF_HOSTED_XCODE_VERSION) || vars.XCODE_VERSION }}
       - name: Bootstrap
         uses: ./.github/actions/bootstrap
 
