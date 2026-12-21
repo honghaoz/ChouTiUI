@@ -69,7 +69,7 @@ class Screen_ExtensionsTests: XCTestCase {
     #if !os(visionOS)
     // `Screen()` isn't allowed on iOS 27 and crashes on macOS 27, so override the scale of the main screen instead.
     let screen = try unwrap(Screen.mainScreen())
-    let originalClass = try unwrap(object_getClass(screen))
+    let originalClass: AnyClass = try unwrap(object_getClass(screen))
     // restore the main screen's class so the overridden scale doesn't leak into other tests
     defer {
       object_setClass(screen, originalClass)
