@@ -67,22 +67,30 @@ class Screen_ExtensionsTests: XCTestCase {
 
   func testHalfPoint() {
     #if !os(visionOS)
-    do {
-      let screen = Screen()
-      screen.overrideScale(3)
-      expect(screen.halfPoint) == screen.pixelSize * 2
-    }
+    // `Screen()` isn't allowed on iOS 27 and crashes on macOS 27, so override the scale of the main screen instead.
+    if let screen = Screen.mainScreen(), let originalClass = object_getClass(screen) {
+      // restore the main screen's class so the overridden scale doesn't leak into other tests
+      defer {
+        object_setClass(screen, originalClass)
+      }
 
-    do {
-      let screen = Screen()
-      screen.overrideScale(2)
-      expect(screen.halfPoint) == screen.pixelSize
-    }
+      do {
+        screen.overrideScale(3)
+        expect(screen.halfPoint) == screen.pixelSize * 2
+      }
 
-    do {
-      let screen = Screen()
-      screen.overrideScale(1)
-      expect(screen.halfPoint) == screen.pixelSize
+      do {
+        // start from the original class so the dynamic subclasses don't stack
+        object_setClass(screen, originalClass)
+        screen.overrideScale(2)
+        expect(screen.halfPoint) == screen.pixelSize
+      }
+
+      do {
+        object_setClass(screen, originalClass)
+        screen.overrideScale(1)
+        expect(screen.halfPoint) == screen.pixelSize
+      }
     }
     #endif
   }
