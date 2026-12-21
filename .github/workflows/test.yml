@@ -102,10 +102,12 @@ jobs:
       - name: Build for testing
         run: make test-ci OS=${{ matrix.platform }} PHASE=build -C ChouTiUI
       - name: Test
+        # self-hosted runners (cloud-macos and mac-mini-m6) cap the Test step at 10 minutes so a hung test fails fast.
         timeout-minutes: ${{ runner.environment == 'self-hosted' && 10 || 30 }}
         run: make test-ci OS=${{ matrix.platform }} PHASE=test -C ChouTiUI
 
-      # shut down the job's simulator only on self-hosted runners to avoid it taking memory and processor time after the job.
+      # shut down the job's simulator only on self-hosted runners (cloud-macos and mac-mini-m6) to avoid it taking memory and
+      # processor time after the job.
       # other simulators on the machine may be in use, so they stay as they are.
       - name: Shut down simulator
         if: ${{ always() && runner.environment == 'self-hosted' }}
