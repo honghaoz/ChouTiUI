@@ -279,6 +279,33 @@ class NoNotchWindowTests: XCTestCase {
     expect(scrollView.topEdgeEffect.isHidden) == true
   }
 
+  func test_topEdgeEffect_manyWindows() throws {
+    guard #available(iOS 26.0, *) else {
+      throw XCTSkip("needs top edge effects")
+    }
+
+    // given: a scroll view that counts the uses of its top effect
+    final class CountingScrollView: UIScrollView {
+
+      private(set) var topEdgeEffectUseCount = 0
+
+      override var topEdgeEffect: UIScrollEdgeEffect {
+        topEdgeEffectUseCount += 1
+        return super.topEdgeEffect
+      }
+    }
+    let scrollView = CountingScrollView()
+
+    // when: the scroll view is in a window that isn't the first one made
+    _ = try NoNotchWindow(windowScene: makeWindowScene())
+    let window = try NoNotchWindow(windowScene: makeWindowScene())
+    show(window, with: scrollView)
+
+    // then: the window hides the effect once
+    expect(scrollView.topEdgeEffectUseCount) == 1
+    expect(scrollView.topEdgeEffect.isHidden) == true
+  }
+
   func test_topEdgeEffect_ordinaryWindow() throws {
     guard #available(iOS 26.0, *) else {
       throw XCTSkip("needs top edge effects")
