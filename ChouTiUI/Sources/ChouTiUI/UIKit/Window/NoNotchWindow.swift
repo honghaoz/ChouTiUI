@@ -91,6 +91,8 @@ open class NoNotchWindow: UIWindow {
 
     topHighlightLayer.topCornerRadius = Self.cornerRadius
     topHighlightLayer.add(to: layer)
+
+    Self.hideScrollViewTopEdgeEffects()
   }
 
   @available(*, unavailable)
@@ -110,6 +112,15 @@ open class NoNotchWindow: UIWindow {
   override open func layoutSubviews() {
     updateFrame()
     super.layoutSubviews()
+  }
+
+  /// Hides the top edge effect of every scroll view that enters a `NoNotchWindow`.
+  ///
+  /// The system blurs the content there to keep the status bar readable, but the status bar is never over this window.
+  private static func hideScrollViewTopEdgeEffects() {
+    if #available(iOS 26.0, *) {
+      UIScrollView.appearance(whenContainedInInstancesOf: [NoNotchWindow.self]).chouti_hidesTopEdgeEffect = true
+    }
   }
 
   /// Moves the window clear of the notch or the Dynamic Island for the scene's current size and orientation.
@@ -256,6 +267,16 @@ open class NoNotchWindow: UIWindow {
 
     /// The gap at the phone's bottom edge, as a part of the screen's corner radius.
     static let bottomEdgeGapRatio: CGFloat = 0.85
+  }
+}
+
+@available(iOS 26.0, *)
+private extension UIScrollView {
+
+  /// Whether the top edge effect is hidden, as a property that `UIAppearance` can set.
+  @objc dynamic var chouti_hidesTopEdgeEffect: Bool {
+    get { topEdgeEffect.isHidden }
+    set { topEdgeEffect.isHidden = newValue }
   }
 }
 

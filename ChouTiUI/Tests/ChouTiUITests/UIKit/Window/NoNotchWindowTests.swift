@@ -183,6 +183,122 @@ class NoNotchWindowTests: XCTestCase {
     expect(NoNotchWindow.statusBarHeight(sceneFrameInScreen: frame, statusBarFrame: nil)) == 0
   }
 
+  // MARK: - Top Edge Effect
+
+  func test_topEdgeEffect_scrollView() throws {
+    guard #available(iOS 26.0, *) else {
+      throw XCTSkip("needs top edge effects")
+    }
+
+    // given: a scroll view, whose top effect shows by default
+    let window = try NoNotchWindow(windowScene: makeWindowScene())
+    let scrollView = UIScrollView()
+    expect(scrollView.topEdgeEffect.isHidden) == false
+
+    // when: the scroll view is in the window as the window shows
+    show(window, with: scrollView)
+
+    // then: only its top effect is hidden
+    expect(scrollView.topEdgeEffect.isHidden) == true
+    expect(scrollView.leftEdgeEffect.isHidden) == false
+    expect(scrollView.bottomEdgeEffect.isHidden) == false
+    expect(scrollView.rightEdgeEffect.isHidden) == false
+  }
+
+  func test_topEdgeEffect_textView() throws {
+    guard #available(iOS 26.0, *) else {
+      throw XCTSkip("needs top edge effects")
+    }
+
+    // given: a text view
+    let window = try NoNotchWindow(windowScene: makeWindowScene())
+    let textView = UITextView()
+
+    // when: the text view is in the window as the window shows
+    show(window, with: textView)
+
+    // then: its top effect is hidden
+    expect(textView.topEdgeEffect.isHidden) == true
+  }
+
+  func test_topEdgeEffect_viewAddedToShownWindow() throws {
+    guard #available(iOS 26.0, *) else {
+      throw XCTSkip("needs top edge effects")
+    }
+
+    // given: a window on screen
+    let window = try NoNotchWindow(windowScene: makeWindowScene())
+    show(window)
+
+    // when: a scroll view is added deep in its views
+    let containerView = UIView()
+    let scrollView = UIScrollView()
+    containerView.addSubview(scrollView)
+    window.rootViewController?.view.addSubview(containerView)
+    window.layoutIfNeeded()
+
+    // then: its top effect is hidden
+    expect(scrollView.topEdgeEffect.isHidden) == true
+  }
+
+  func test_topEdgeEffect_viewBesideRootView() throws {
+    guard #available(iOS 26.0, *) else {
+      throw XCTSkip("needs top edge effects")
+    }
+
+    // given: a window on screen, and a page with a scroll view
+    let window = try NoNotchWindow(windowScene: makeWindowScene())
+    show(window)
+    let page = UIView()
+    let scrollView = UIScrollView()
+    page.addSubview(scrollView)
+
+    // when: the page is added to the window beside the root view, where UIKit puts a presented page. The test presents
+    // no page itself, since UIKit doesn't finish a presentation without an app.
+    window.addSubview(page)
+    window.layoutIfNeeded()
+
+    // then: the top effect of its scroll view is hidden
+    expect(scrollView.topEdgeEffect.isHidden) == true
+  }
+
+  func test_topEdgeEffect_windowSubclass() throws {
+    guard #available(iOS 26.0, *) else {
+      throw XCTSkip("needs top edge effects")
+    }
+
+    // given: a window of a subclass
+    final class CustomWindow: NoNotchWindow {}
+    let window = try CustomWindow(windowScene: makeWindowScene())
+    let scrollView = UIScrollView()
+
+    // when: the scroll view is in the window as the window shows
+    show(window, with: scrollView)
+
+    // then: its top effect is hidden
+    expect(scrollView.topEdgeEffect.isHidden) == true
+  }
+
+  func test_topEdgeEffect_ordinaryWindow() throws {
+    guard #available(iOS 26.0, *) else {
+      throw XCTSkip("needs top edge effects")
+    }
+
+    // given: a window that isn't a NoNotchWindow, while the app has a NoNotchWindow too
+    let noNotchWindow = try NoNotchWindow(windowScene: makeWindowScene())
+    show(noNotchWindow)
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+    let scrollView = UIScrollView()
+
+    // when: the scroll view is in that window as the window shows
+    show(window, with: scrollView)
+
+    // then: its top effect stays
+    expect(scrollView.topEdgeEffect.isHidden) == false
+  }
+
+  // MARK: - Helpers
+
   /// Returns the window's frame on a phone with a notch, with the safe area that the phone has in an orientation.
   private func frame(orientation: UIInterfaceOrientation) -> CGRect {
     let isPortrait = orientation.isPortrait
@@ -196,6 +312,30 @@ class NoNotchWindowTests: XCTestCase {
       idiom: .phone,
       displayCornerRadius: 62
     )
+  }
+
+  /// Returns the screen's window scene.
+  private func makeWindowScene() throws -> UIWindowScene {
+    // the test runner has no app to connect a scene, but a window made with a frame comes with the screen's scene
+    try UIWindow(frame: .zero).windowScene.unwrap()
+  }
+
+  /// Shows a window until the test ends.
+  ///
+  /// - Parameters:
+  ///   - window: The window to show.
+  ///   - view: A view to add to the window's root view before the window shows.
+  private func show(_ window: UIWindow, with view: UIView? = nil) {
+    let viewController = UIViewController()
+    if let view {
+      viewController.view.addSubview(view)
+    }
+    window.rootViewController = viewController
+    window.isHidden = false
+    window.layoutIfNeeded()
+    addTeardownBlock { @MainActor in
+      window.isHidden = true
+    }
   }
 }
 
