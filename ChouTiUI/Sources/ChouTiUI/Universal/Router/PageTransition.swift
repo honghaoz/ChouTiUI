@@ -363,7 +363,7 @@ enum PageTransition {
       guard let layer else {
         return position
       }
-      return shownPosition(at: position, with: slides, time: layer.convertTime(CACurrentMediaTime(), from: nil))
+      return shownValue(forKeyPath: Constants.positionKeyPath, model: position, with: slides, at: currentTime(of: layer))
     }
   }
 
@@ -385,10 +385,7 @@ enum PageTransition {
   ///   - slides: The keys and the animations of the transition's slides, in the order that they apply.
   /// - Returns: The position.
   private static func shownPosition(of layer: CALayer, with slides: [(key: String, animation: CAPropertyAnimation)]) -> CGPoint {
-    // the position is computed from the animations at this moment: the presentation layer can be a run loop turn away
-    // and has none of this turn's animations, and the animation clock is pinned at its first read in this turn, such as
-    // by the pop that a swipe starts
-    shownPosition(at: layer.position, with: endlessCopies(of: slides), time: layer.convertTime(CACurrentMediaTime(), from: nil))
+    shownValue(forKeyPath: Constants.positionKeyPath, model: layer.position, with: endlessCopies(of: slides), at: currentTime(of: layer))
   }
 
   /// Copies of a transition's slides without delegates, so the slides don't end when the copies do.
@@ -403,30 +400,8 @@ enum PageTransition {
     }
   }
 
-  /// The position that a model position and a transition's slides show at a time, without the layer's other animations,
-  /// computed on a layer of its own.
-  ///
-  /// - Parameters:
-  ///   - position: The model position.
-  ///   - slides: The keys and the animations of the transition's slides, in the order that they apply, without delegates.
-  ///   - time: The time in the layer's timeline.
-  /// - Returns: The position.
-  private static func shownPosition(at position: CGPoint, with slides: [(key: String, animation: CAPropertyAnimation)], time: CFTimeInterval) -> CGPoint {
-    guard !slides.isEmpty else {
-      return position
-    }
-    let slidesLayer = CALayer()
-    slidesLayer.position = position
-    for (key, slide) in slides {
-      slidesLayer.add(slide, forKey: key)
-    }
-    return slidesLayer.shownValue(forKeyPath: Constants.positionKeyPath, at: time) as? CGPoint ?? position
-  }
-
-  /// The opacity that a layer's fade shows, or shows once it's on screen, which is the layer's opacity without a fade.
-  ///
-  /// A fade that is new this turn shows where it begins, since the presentation layer doesn't have it yet. A fade is a
-  /// keyframe animation, which `shownValue(forKeyPath:)` doesn't evaluate.
+  /// The opacity that a layer shows with its fade, at this moment, which is the layer's opacity without a fade. The
+  /// layer's other animations, which a catch leaves running, aren't a part of it.
   ///
   /// - Parameter layer: The layer.
   /// - Returns: The opacity.
@@ -434,11 +409,43 @@ enum PageTransition {
     guard let fade = layer.animation(forKey: Constants.opacityKeyPath) as? CAPropertyAnimation else {
       return layer.opacity
     }
-    guard fade.beginTime == 0 else {
-      return layer.presentation()?.opacity ?? layer.opacity
+    return shownValue(forKeyPath: Constants.opacityKeyPath, model: layer.opacity, with: [(Constants.opacityKeyPath, fade)], at: currentTime(of: layer))
+  }
+
+  /// The value that a model value and a transition's animations show at a time, without the layer's other animations,
+  /// computed on a layer of its own.
+  ///
+  /// - Parameters:
+  ///   - keyPath: The key path of the value.
+  ///   - model: The model value.
+  ///   - animations: The keys and the transition's animations, in the order that they apply, without delegates.
+  ///   - time: The time in the layer's timeline.
+  /// - Returns: The value.
+  private static func shownValue<Value>(forKeyPath keyPath: String,
+                                        model: Value,
+                                        with animations: [(key: String, animation: CAPropertyAnimation)],
+                                        at time: CFTimeInterval) -> Value
+  {
+    guard !animations.isEmpty else {
+      return model
     }
-    let start = (fade as? CAKeyframeAnimation)?.values?.first ?? (fade as? CABasicAnimation)?.fromValue
-    return (start as? NSNumber)?.floatValue ?? layer.opacity
+    let animationsLayer = CALayer()
+    animationsLayer.setValue(model, forKeyPath: keyPath)
+    for (key, animation) in animations {
+      animationsLayer.add(animation, forKey: key)
+    }
+    return animationsLayer.shownValue(forKeyPath: keyPath, at: time) as? Value ?? model
+  }
+
+  /// The time in a layer's timeline, at this moment.
+  ///
+  /// - Parameter layer: The layer.
+  /// - Returns: The time.
+  private static func currentTime(of layer: CALayer) -> CFTimeInterval {
+    // the shown values are computed for this moment: the presentation layer can be a run loop turn away and has none of
+    // this turn's animations, and the animation clock is pinned at its first read in this turn, such as by the pop that
+    // a swipe starts
+    layer.convertTime(CACurrentMediaTime(), from: nil)
   }
 
   // MARK: - Spring

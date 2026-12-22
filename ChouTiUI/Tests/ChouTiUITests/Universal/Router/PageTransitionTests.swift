@@ -807,6 +807,90 @@ class PageTransitionTests: XCTestCase {
     expect(layer.animationKeys()) == nil
   }
 
+  // MARK: - Shown Opacity
+
+  func test_shownOpacity_withoutFade() {
+    // given: a partly visible layer
+    let layer = CALayer()
+    layer.opacity = 0.5
+
+    // then: it shows its opacity
+    expect(PageTransition.shownOpacity(of: layer)) == 0.5
+  }
+
+  func test_shownOpacity_newFade() {
+    for delay in [0, 1] as [TimeInterval] {
+      // given: a layer with a fade that isn't on screen yet
+      let layer = CALayer()
+      fade(layer, from: 0.25, to: 1, delay: delay, duration: 1, curve: .linear)
+
+      // then: it shows where the fade begins
+      expect(PageTransition.shownOpacity(of: layer)) == 0.25
+    }
+  }
+
+  func test_shownOpacity_fade() throws {
+    // given: a layer that waits, and then fades in
+    let layer = CALayer()
+    fade(layer, from: 0.25, to: 0.75, delay: 1, duration: 2, curve: .linear)
+
+    // when: the fade is on screen for a while
+    for (elapsed, opacity) in [(0, 0.25), (0.5, 0.25), (1, 0.25), (1.5, 0.375), (2, 0.5), (2.5, 0.625), (4, 0.75)] as [(TimeInterval, Float)] {
+      try freezeFade(of: layer, at: elapsed)
+
+      // then: it shows where the fade is
+      expect(PageTransition.shownOpacity(of: layer)).to(beApproximatelyEqual(to: opacity, within: 1e-4))
+    }
+  }
+
+  func test_shownOpacity_fadeWithoutWait() throws {
+    // given: a layer that fades out without a wait
+    let layer = CALayer()
+    fade(layer, from: 1, to: 0, duration: 2, curve: .linear)
+
+    // when: the fade is on screen for a while
+    for (elapsed, opacity) in [(0, 1), (0.5, 0.75), (1, 0.5), (1.5, 0.25), (3, 0)] as [(TimeInterval, Float)] {
+      try freezeFade(of: layer, at: elapsed)
+
+      // then: it shows where the fade is
+      expect(PageTransition.shownOpacity(of: layer)).to(beApproximatelyEqual(to: opacity, within: 1e-4))
+    }
+  }
+
+  func test_shownOpacity_released() throws {
+    // given: a layer whose opacity a swipe let go of at rest, which springs back
+    let layer = CALayer()
+    _ = PageTransition.catchOpacity(layer)
+    changeOpacity(of: layer, to: 0.4, end: 1, velocity: 0)
+    PageTransition.release(layer)
+    let spring = try (layer.animation(forKey: "opacity") as? CASpringAnimation).unwrap()
+    let frequency = Double((spring.stiffness / spring.mass).squareRoot())
+
+    // when: the spring is on screen for a while
+    for elapsed in [0, 0.05, 0.1, 0.2] as [TimeInterval] {
+      try freezeFade(of: layer, at: elapsed)
+
+      // then: it shows where the critically damped spring is
+      let left = exp(-frequency * elapsed) * (1 + frequency * elapsed)
+      expect(PageTransition.shownOpacity(of: layer)).to(beApproximatelyEqual(to: Float(1 - 0.6 * left), within: 1e-3))
+    }
+  }
+
+  func test_shownOpacity_otherAnimations() throws {
+    // given: a layer halfway through a fade, which pulses on its own
+    let layer = CALayer()
+    fade(layer, from: 0, to: 1, duration: 2, curve: .linear)
+    try freezeFade(of: layer, at: 1)
+    let pulse = CABasicAnimation(keyPath: "opacity")
+    pulse.fromValue = 0.1
+    pulse.toValue = 0.1
+    pulse.duration = 10
+    layer.add(pulse, forKey: "pulse")
+
+    // then: it shows where the fade is, without the pulse
+    expect(PageTransition.shownOpacity(of: layer)).to(beApproximatelyEqual(to: 0.5, within: 1e-4))
+  }
+
   // MARK: - Begin
 
   func test_beginTogether() throws {
@@ -852,6 +936,20 @@ class PageTransitionTests: XCTestCase {
       layer.opacity = startOpacity
     }
     PageTransition.fade(layer, to: endOpacity, delay: delay, duration: duration, curve: curve)
+  }
+
+  /// Stops a layer's time where its fade has been on screen for a while.
+  ///
+  /// - Parameters:
+  ///   - layer: The layer.
+  ///   - elapsed: How long the fade has been on screen.
+  private func freezeFade(of layer: CALayer, at elapsed: TimeInterval) throws {
+    let beginTime: TimeInterval = 1
+    let fade = try (layer.animation(forKey: "opacity")?.copy() as? CAPropertyAnimation).unwrap()
+    fade.beginTime = beginTime
+    layer.add(fade, forKey: "opacity")
+    layer.speed = 0
+    layer.timeOffset = beginTime + elapsed
   }
 
   private func makeView() -> (view: BaseView, window: RouterTestWindow) {
