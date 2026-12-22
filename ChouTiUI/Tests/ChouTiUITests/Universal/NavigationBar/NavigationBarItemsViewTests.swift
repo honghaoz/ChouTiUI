@@ -483,14 +483,18 @@ class NavigationBarItemsViewTests: XCTestCase {
   }
 
   func test_turnAround_whileFadingOut() throws {
-    // given: items in a window that fade out on screen
+    // given: items in a window that fade out on screen, with their time stopped on the way
     let (view, window) = makeViewInWindow()
     defer { window.close() }
     view.animateOut(.push)
     CATransaction.flush()
-    wait(timeout: 0.05)
     let parts = try parts(of: view)
-    let shownOpacities = [parts.title, parts.leading, parts.trailing].map { $0.unsafeLayer.presentation()?.opacity ?? $0.unsafeLayer.opacity }
+    let shownOpacities = try [parts.title, parts.leading, parts.trailing].map { part in
+      let layer = part.unsafeLayer
+      layer.timeOffset = try layer.animation(forKey: "opacity").unwrap().beginTime + 0.05
+      layer.speed = 0
+      return try layer.presentation().unwrap().opacity
+    }
 
     // when: animate them in again
     view.animateIn(.pop)
@@ -498,7 +502,8 @@ class NavigationBarItemsViewTests: XCTestCase {
     // then: they fade in from what they show
     for (part, shownOpacity) in zip([parts.title, parts.leading, parts.trailing], shownOpacities) {
       let fade = try (part.unsafeLayer.animation(forKey: "opacity") as? CAKeyframeAnimation).unwrap()
-      expect(try (fade.values?.first as? Float).unwrap()).to(beApproximatelyEqual(to: shownOpacity, within: 0.05))
+      expect(shownOpacity > 0 && shownOpacity < 1) == true
+      expect(try (fade.values?.first as? Float).unwrap()).to(beApproximatelyEqual(to: shownOpacity, within: 1e-3))
       expect(fade.values?.last as? Float) == 1
     }
   }

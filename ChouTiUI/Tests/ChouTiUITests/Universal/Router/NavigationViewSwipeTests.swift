@@ -854,8 +854,12 @@ class NavigationViewSwipeTests: XCTestCase {
     let rootTitle = try title(of: root, in: bar).unsafeLayer
     let pageTitle = try title(of: page, in: bar).unsafeLayer
     CATransaction.flush()
-    wait(timeout: 0.05)
-    let shownRootOpacity = rootTitle.presentation()?.opacity ?? rootTitle.opacity
+
+    // given: the root's title has its time stopped on the way
+    rootTitle.timeOffset = try rootTitle.animation(forKey: "opacity").unwrap().beginTime + 0.05
+    rootTitle.speed = 0
+    let shownRootOpacity = try rootTitle.presentation().unwrap().opacity
+    expect(shownRootOpacity > 0 && shownRootOpacity < 1) == true
 
     // when: a finger catches it
     expect(navigationView.swipeGesture.receiveTouch(at: CGPoint(x: 5, y: 300), on: navigationView)) == true
@@ -865,7 +869,7 @@ class NavigationViewSwipeTests: XCTestCase {
     let swipe = try navigationView.swipe.unwrap()
     let caughtProgress = swipe.progress
     let caughtRootOpacity = rootTitle.opacity
-    expect(caughtRootOpacity).to(beApproximatelyEqual(to: shownRootOpacity, within: 0.05))
+    expect(caughtRootOpacity).to(beApproximatelyEqual(to: shownRootOpacity, within: 1e-3))
 
     // when: the finger drags the page halfway to where it's shown
     let distance = navigationView.bounds.width * caughtProgress

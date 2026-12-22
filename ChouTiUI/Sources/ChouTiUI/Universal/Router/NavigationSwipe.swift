@@ -31,6 +31,7 @@
 import QuartzCore
 
 import ChouTi
+@_spi(Private) import ComposeUI
 
 /// A swipe that drags a navigation view's pop with the finger.
 ///
@@ -135,14 +136,11 @@ final class NavigationSwipe {
 
   /// Shows the parts where they are at the progress, without animations, such as after a layout moved them.
   func apply() {
-    // the parts change in the transaction that the system commits with the frame, not in a transaction of their own,
-    // which would send them to the screen apart from the rest of the frame
-    let disablesActions = CATransaction.disableActions()
-    CATransaction.setDisableActions(true)
-    for track in tracks {
-      track.apply(progress, caughtAt: caughtProgress)
+    CATransaction.disableAnimations {
+      for track in tracks {
+        track.apply(progress, caughtAt: caughtProgress)
+      }
     }
-    CATransaction.setDisableActions(disablesActions)
   }
 
   /// Takes the places of parts that a layout moved, and puts them back where they are at the progress.
