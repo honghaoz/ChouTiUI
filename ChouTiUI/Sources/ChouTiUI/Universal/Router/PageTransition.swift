@@ -358,7 +358,7 @@ enum PageTransition {
   static func slidingPosition(of layer: CALayer) -> () -> CGPoint {
     // a layer of its own drops the slides once a transaction commits, as it isn't on screen, so each call makes one
     let position = layer.position
-    let slides = endlessCopies(of: transitionSlides(of: layer))
+    let slides = transitionSlides(of: layer)
     return { [weak layer] in
       guard let layer else {
         return position
@@ -385,19 +385,7 @@ enum PageTransition {
   ///   - slides: The keys and the animations of the transition's slides, in the order that they apply.
   /// - Returns: The position.
   private static func shownPosition(of layer: CALayer, with slides: [(key: String, animation: CAPropertyAnimation)]) -> CGPoint {
-    shownValue(forKeyPath: Constants.positionKeyPath, model: layer.position, with: endlessCopies(of: slides), at: currentTime(of: layer))
-  }
-
-  /// Copies of a transition's slides without delegates, so the slides don't end when the copies do.
-  ///
-  /// - Parameter slides: The keys and the animations of the transition's slides.
-  /// - Returns: The keys and the copies.
-  private static func endlessCopies(of slides: [(key: String, animation: CAPropertyAnimation)]) -> [(key: String, animation: CAPropertyAnimation)] {
-    slides.map { key, animation in
-      let copy = animation.copy() as? CAPropertyAnimation ?? animation
-      copy.delegate = nil
-      return (key, copy)
-    }
+    shownValue(forKeyPath: Constants.positionKeyPath, model: layer.position, with: slides, at: currentTime(of: layer))
   }
 
   /// The opacity that a layer shows with its fade, at this moment, which is the layer's opacity without a fade. The
@@ -418,7 +406,7 @@ enum PageTransition {
   /// - Parameters:
   ///   - keyPath: The key path of the value.
   ///   - model: The model value.
-  ///   - animations: The keys and the transition's animations, in the order that they apply, without delegates.
+  ///   - animations: The keys and the transition's animations, in the order that they apply.
   ///   - time: The time in the layer's timeline.
   /// - Returns: The value.
   private static func shownValue<Value>(forKeyPath keyPath: String,
@@ -432,7 +420,11 @@ enum PageTransition {
     let animationsLayer = CALayer()
     animationsLayer.setValue(model, forKeyPath: keyPath)
     for (key, animation) in animations {
-      animationsLayer.add(animation, forKey: key)
+      // the layer drops its animations once a transaction commits, which their delegates would take for the end of the
+      // transition's animations, so it gets copies without delegates
+      let copy = animation.copy() as? CAPropertyAnimation ?? animation
+      copy.delegate = nil
+      animationsLayer.add(copy, forKey: key)
     }
     return animationsLayer.shownValue(forKeyPath: keyPath, at: time) as? Value ?? model
   }

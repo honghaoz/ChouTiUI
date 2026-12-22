@@ -891,6 +891,30 @@ class PageTransitionTests: XCTestCase {
     expect(PageTransition.shownOpacity(of: layer)).to(beApproximatelyEqual(to: 0.5, within: 1e-4))
   }
 
+  func test_shownOpacity_keepsAnimationRunning() {
+    // given: a view in a window with an opacity animation on screen that reports its end
+    let (view, window) = makeView()
+    defer { window.close() }
+    let layer = view.unsafeLayer
+    let delegate = EndCountingDelegate()
+    let animation = CABasicAnimation(keyPath: "opacity")
+    animation.fromValue = 0
+    animation.toValue = 1
+    animation.duration = 60
+    animation.delegate = delegate
+    layer.add(animation, forKey: "opacity")
+    CATransaction.flush()
+
+    // when: read its opacity
+    _ = PageTransition.shownOpacity(of: layer)
+    CATransaction.flush()
+    wait(timeout: 0.05)
+
+    // then: the animation goes on, and doesn't report its end
+    expect(layer.animationKeys()) == ["opacity"]
+    expect(delegate.endCount) == 0
+  }
+
   // MARK: - Begin
 
   func test_beginTogether() throws {
@@ -990,5 +1014,17 @@ class PageTransitionTests: XCTestCase {
   /// - Returns: The offsets.
   private func slideOffsets(of layer: CALayer) throws -> [CGFloat] {
     try layer.animationKeys().unwrap().compactMap { layer.animation(forKey: $0) as? CASpringAnimation }.map { try ($0.fromValue as? CGPoint).unwrap().x }
+  }
+}
+
+/// A delegate that counts how many times its animation ends.
+///
+/// Unlike `AnimationDelegate`, it doesn't assert when a copy of the animation starts or ends too.
+private final class EndCountingDelegate: NSObject, CAAnimationDelegate {
+
+  private(set) var endCount = 0
+
+  func animationDidStop(_ animation: CAAnimation, finished: Bool) {
+    endCount += 1
   }
 }
