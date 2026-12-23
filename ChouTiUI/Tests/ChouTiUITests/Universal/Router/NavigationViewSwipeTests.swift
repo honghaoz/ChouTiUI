@@ -2170,13 +2170,13 @@ class NavigationViewSwipeTests: XCTestCase {
   /// Makes a visible navigation view with a bar, in a window.
   ///
   /// - Parameters:
-  ///   - rootPage: The first page.
-  ///   - bar: The bar.
+  ///   - rootPage: The first page, or `nil` to use a new `PlainPage`.
+  ///   - bar: The bar, or `nil` to use a new `NavigationBar`.
   /// - Returns: The navigation view, and its window, which must be closed.
-  private func makeNavigationView(rootPage: PlainPage = PlainPage(), bar: NavigationBar = NavigationBar()) -> (navigationView: NavigationView, window: RouterTestWindow) {
+  private func makeNavigationView(rootPage: PlainPage? = nil, bar: NavigationBar? = nil) -> (navigationView: NavigationView, window: RouterTestWindow) {
     let container = BaseView(frame: CGRect(x: 0, y: 0, width: 300, height: 480))
     let window = RouterTestWindow(view: container)
-    let navigationView = NavigationView(rootPage: rootPage, bar: bar)
+    let navigationView = NavigationView(rootPage: rootPage ?? PlainPage(), bar: bar ?? NavigationBar())
     navigationView.frame = CGRect(x: 0, y: 0, width: 300, height: 480)
     container.addSubview(navigationView)
     navigationView.layoutIfNeeded()

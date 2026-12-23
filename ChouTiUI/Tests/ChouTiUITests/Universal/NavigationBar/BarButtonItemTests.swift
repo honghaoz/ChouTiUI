@@ -252,7 +252,7 @@ class BarButtonItemTests: XCTestCase {
     let item = BarButtonItem.custom(
       width: 40,
       content: { state in
-        _ = states.append(state)
+        states.append(state)
         ColorNode(.red)
       },
       action: {}
@@ -276,7 +276,7 @@ class BarButtonItemTests: XCTestCase {
         width: 40,
         style: style,
         content: { state in
-          _ = states.append(state)
+          states.append(state)
           ColorNode(.red)
         },
         action: {}
@@ -536,7 +536,7 @@ class BarButtonItemTests: XCTestCase {
     let item = BarButtonItem.custom(
       isSelected: true,
       content: { state in
-        _ = states.append(state)
+        states.append(state)
         ColorNode(.red)
       },
       action: {}
@@ -584,7 +584,7 @@ class BarButtonItemTests: XCTestCase {
     let item = BarButtonItem.custom(
       width: 40,
       content: { state in
-        _ = states.append(state)
+        states.append(state)
         ColorNode(.red)
       },
       action: { tapCount += 1 }
@@ -618,7 +618,7 @@ class BarButtonItemTests: XCTestCase {
         isSelected: true,
         holdsPressedLook: holdsPressedLook,
         content: { state in
-          _ = states.append(state)
+          states.append(state)
           ColorNode(.red)
         },
         action: { tapCount += 1 }

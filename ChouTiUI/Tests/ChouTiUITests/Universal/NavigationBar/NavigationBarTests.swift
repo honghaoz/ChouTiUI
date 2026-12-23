@@ -282,7 +282,7 @@ class NavigationBarTests: XCTestCase {
       window.displayScale = scale
 
       // then: the line along the bottom edge updates, is inside the bar, and is in whole pixels of that display
-      expect(try self.bottomLine(of: backgroundView)?.frame.height).toEventually(beApproximatelyEqual(to: DisplayScale(scale).halfPoint, within: 1e-6))
+      expect(self.bottomLine(of: backgroundView)?.frame.height).toEventually(beApproximatelyEqual(to: DisplayScale(scale).halfPoint, within: 1e-6))
       expect(try self.bottomLine(of: backgroundView).unwrap().frame.maxY).to(beApproximatelyEqual(to: 60, within: 1e-6))
     }
   }

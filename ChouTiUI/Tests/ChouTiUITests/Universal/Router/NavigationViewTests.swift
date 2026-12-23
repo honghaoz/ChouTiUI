@@ -921,13 +921,13 @@ class NavigationViewTests: XCTestCase {
   /// Makes a navigation view in a window that doesn't size it.
   ///
   /// - Parameters:
-  ///   - rootPage: The first page.
+  ///   - rootPage: The first page, or `nil` to use a new `PlainPage`.
   ///   - bar: The bar, if any.
   /// - Returns: The navigation view, and its window, which must be closed.
-  private func makeNavigationViewInWindow(rootPage: NavigationPageType = PlainPage(), bar: NavigationBar? = nil) -> (navigationView: NavigationView, window: RouterTestWindow) {
+  private func makeNavigationViewInWindow(rootPage: NavigationPageType? = nil, bar: NavigationBar? = nil) -> (navigationView: NavigationView, window: RouterTestWindow) {
     let container = BaseView(frame: CGRect(x: 0, y: 0, width: 300, height: 480))
     let window = RouterTestWindow(view: container)
-    let navigationView = makeNavigationView(rootPage: rootPage, bar: bar)
+    let navigationView = makeNavigationView(rootPage: rootPage ?? PlainPage(), bar: bar)
     container.addSubview(navigationView)
     return (navigationView, window)
   }

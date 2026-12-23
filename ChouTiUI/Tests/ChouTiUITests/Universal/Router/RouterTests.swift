@@ -493,7 +493,7 @@ class RouterTests: XCTestCase {
     var router: Router? = Router(hostingView: BaseView(), viewFactory: factory, appearanceSource: MockAppearanceSource(.viewDidAppear))
     router?.start(navigationView: PlainPage())
     let navigationView = try factory.navigationViews.first.unwrap()
-    weak var weakRouter = router
+    weak let weakRouter = router
     router = nil
     expect(weakRouter) == nil
 
@@ -1722,7 +1722,7 @@ class RouterTests: XCTestCase {
 
     // when: the router dismisses it, and the dismissal hasn't finished
     factory.completesImmediately = false
-    autoreleasepool {
+    _ = autoreleasepool {
       router.dismiss(animated: true)
     }
 

@@ -142,7 +142,7 @@ class NavigationViewBarTests: XCTestCase {
       }
       expect(self.itemsViews(in: bar).count).toEventually(beEqual(to: 1))
       // the items that came in slide farther than the ones that left, and end later
-      expect(try self.itemsViews(in: bar).flatMap(\.subviews).allSatisfy { $0.unsafeLayer.animationKeys() == nil }).toEventually(beEqual(to: true))
+      expect(self.itemsViews(in: bar).flatMap(\.subviews).allSatisfy { $0.unsafeLayer.animationKeys() == nil }).toEventually(beEqual(to: true))
     }
   }
 

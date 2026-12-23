@@ -82,7 +82,7 @@ class BarShadowNodeTests: XCTestCase {
       window.displayScale = scale
 
       // then: the shadow is in whole pixels of that display
-      expect(try self.shadowLayer(in: view)?.contentsScale).toEventually(beEqual(to: scale))
+      expect(self.shadowLayer(in: view)?.contentsScale).toEventually(beEqual(to: scale))
       let layer = try shadowLayer(in: view).unwrap()
       let expected = BarShadowLayer()
       expected.frame = layer.frame

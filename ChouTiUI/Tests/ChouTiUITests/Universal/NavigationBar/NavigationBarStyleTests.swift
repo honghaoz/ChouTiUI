@@ -66,7 +66,11 @@ class NavigationBarStyleTests: XCTestCase {
     // then: it is a sharp white line below the text
     expect(shadow.shadowBlurRadius) == 0
     expect(shadow.shadowOffset) == CGSize(width: 0, height: 1)
+    #if canImport(AppKit)
+    expect(shadow.shadowColor?.cgColor.alpha) == 0.5
+    #else
     expect((shadow.shadowColor as? Color)?.cgColor.alpha) == 0.5
+    #endif
   }
 
   @MainActor
