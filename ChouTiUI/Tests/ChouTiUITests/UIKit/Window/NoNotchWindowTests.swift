@@ -344,7 +344,8 @@ class NoNotchWindowTests: XCTestCase {
   /// Returns the screen's window scene.
   private func makeWindowScene() throws -> UIWindowScene {
     // the test runner has no app to connect a scene, but a window made with a frame comes with the screen's scene
-    try UIWindow(frame: .zero).windowScene.unwrap()
+    let window = UIWindow(frame: .zero)
+    return try window.windowScene.unwrap()
   }
 
   /// Shows a window until the test ends.
