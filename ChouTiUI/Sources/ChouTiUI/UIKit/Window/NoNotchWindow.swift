@@ -37,7 +37,8 @@ import UIKit
 /// The window sits below the status bar, so keep the status bar shown. On a phone, it keeps a gap from the screen's round
 /// corners at the phone's bottom edge, so on a phone with round screen corners it keeps its size when the device rotates.
 /// On an iPad, it fills the rest of the scene, under the home indicator, and fills a scene that the status bar doesn't
-/// cover, such as a floating window. Views in it have no safe area insets at its sides.
+/// cover, such as a floating window. Views in it have no safe area insets at its sides, and the top edge effect of its
+/// scroll views is hidden.
 ///
 /// Example:
 /// ```swift
@@ -91,6 +92,8 @@ open class NoNotchWindow: UIWindow {
 
     topHighlightLayer.topCornerRadius = Self.cornerRadius
     topHighlightLayer.add(to: layer)
+
+    _ = Self.hideScrollViewTopEdgeEffects
   }
 
   @available(*, unavailable)
@@ -111,6 +114,16 @@ open class NoNotchWindow: UIWindow {
     updateFrame()
     super.layoutSubviews()
   }
+
+  /// Hides the top edge effect of every scroll view that enters a `NoNotchWindow`.
+  ///
+  /// The system blurs the content there to keep the status bar readable, but the status bar is never over this window.
+  private static let hideScrollViewTopEdgeEffects: Void = {
+    // this runs once for all windows, since `UIAppearance` would keep and apply every repeat of the rule
+    if #available(iOS 26.0, *) {
+      UIScrollView.appearance(whenContainedInInstancesOf: [NoNotchWindow.self]).chouti_hidesTopEdgeEffect = true
+    }
+  }()
 
   /// Moves the window clear of the notch or the Dynamic Island for the scene's current size and orientation.
   private func updateFrame() {
@@ -256,6 +269,16 @@ open class NoNotchWindow: UIWindow {
 
     /// The gap at the phone's bottom edge, as a part of the screen's corner radius.
     static let bottomEdgeGapRatio: CGFloat = 0.85
+  }
+}
+
+@available(iOS 26.0, *)
+private extension UIScrollView {
+
+  /// Whether the top edge effect is hidden, as a property that `UIAppearance` can set.
+  @objc dynamic var chouti_hidesTopEdgeEffect: Bool {
+    get { topEdgeEffect.isHidden }
+    set { topEdgeEffect.isHidden = newValue }
   }
 }
 
