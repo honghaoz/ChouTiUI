@@ -343,10 +343,6 @@ class TopHighlightLayerTests: XCTestCase {
     }
   }
 
-  /// Returns the types of a path's elements, in order.
-  ///
-  /// - Parameter path: The path.
-  /// - Returns: The types.
   // MARK: - Helpers
 
   /// Returns a host layer in the window, with a layer on it.

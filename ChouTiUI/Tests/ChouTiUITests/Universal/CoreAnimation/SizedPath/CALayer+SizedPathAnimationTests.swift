@@ -144,6 +144,19 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
 
   // MARK: - Keyframes
 
+  func test_keyframes_manyAnimations() {
+    // given: resizes that are each interrupted by the next one
+    let animations = (0 ..< 9).map { _ in
+      let animation = basic("bounds.size.width", -10, 0)
+      animation.isAdditive = true
+      return animation
+    }
+
+    // then: the path has keyframes for some of them, but not when there are too many
+    expect(self.pathAnimation(Array(animations.dropLast()), at: 1000) is CAKeyframeAnimation) == true
+    expect(self.pathAnimation(animations, at: 1000)) == nil
+  }
+
   func test_keyframes_springPastZero() throws {
     // given: a layer that shrinks to nothing with a spring that goes past it
     layer.bounds.size.width = 0

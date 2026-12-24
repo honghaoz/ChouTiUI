@@ -45,10 +45,17 @@ extension CALayer {
   ///   - now: The current time, in the layer's time space.
   ///   - otherAnimations: The layer's other animations of the path. They show over this one, since it begins first.
   ///   - sizedPath: Returns the path for a size.
-  /// - Returns: The animation, or `nil` when the size isn't known ahead of time or animates for too long.
+  /// - Returns: The animation, or `nil` when the size isn't known ahead of time, animates for too long, or has too many
+  ///   animations at once.
   func sizedPathAnimation(of animations: [CAAnimation], at now: TimeInterval, under otherAnimations: [CAAnimation] = [], sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
     if otherAnimations.isEmpty, animations.count == 1, let animation = sizedPathCopy(of: animations[0], at: now, sizedPath: sizedPath) {
       return animation
+    }
+
+    // every new animation makes all keyframes again, which is slow when a gesture starts one on each of its events. the main
+    // thread runs on every frame then, so live frames can keep up
+    guard animations.count <= Constants.maximumAnimationCount else {
+      return nil
     }
 
     // an animation that stays after its end can have begun long ago
@@ -252,6 +259,9 @@ extension CALayer {
 
     /// The longest animation to make keyframes for.
     static let maximumKeyframesDuration: TimeInterval = 10
+
+    /// The most animations of the size to make keyframes for.
+    static let maximumAnimationCount = 8
   }
 }
 
