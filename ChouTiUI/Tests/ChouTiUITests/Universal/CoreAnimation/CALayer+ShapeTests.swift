@@ -635,6 +635,30 @@ class CALayer_ShapeTests: XCTestCase {
     expect(layer.shape?.isEqual(to: Circle())) == true
   }
 
+  func test_shape_setMidResize() throws {
+    // given: a layer in the middle of a resize
+    let window = TestWindow()
+    let layer = CALayer()
+    layer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
+    layer.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+    window.layer.addSublayer(layer)
+    let animation = CABasicAnimation(keyPath: "bounds.size")
+    animation.fromValue = CGSize(width: 100, height: 100)
+    animation.toValue = CGSize(width: 200, height: 100)
+    animation.duration = 20
+    layer.add(animation, forKey: "size")
+    wait(timeout: 0.1)
+
+    // when: it gets a shape
+    layer.shape = Rectangle()
+
+    // then: the mask's path follows the size on screen
+    let maskLayer = try (layer.mask as? CAShapeLayer).unwrap()
+    expect((maskLayer.path?.boundingBoxOfPath.width ?? 0) < 150).toEventually(beTrue())
+    let widthOnScreen = try layer.presentation().unwrap().bounds.width
+    try expect(maskLayer.path.unwrap().boundingBoxOfPath.width).to(beApproximatelyEqual(to: widthOnScreen, within: 2))
+  }
+
   #if canImport(UIKit)
   func test_shape_propertyAnimator_paused() throws {
     // given: a view with a shape, resized by a property animator

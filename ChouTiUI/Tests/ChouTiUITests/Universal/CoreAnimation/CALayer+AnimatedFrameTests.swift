@@ -1,0 +1,327 @@
+//
+//  CALayer+AnimatedFrameTests.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 9/1/25.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+import QuartzCore
+
+import ChouTi
+
+import ChouTiTest
+
+@testable import ChouTiUI
+
+class CALayer_AnimatedFrameTests: XCTestCase {
+
+  private var layer: CALayer!
+
+  override func setUp() {
+    super.setUp()
+
+    layer = CALayer()
+    layer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
+    layer.frame = CGRect(x: 10, y: 20, width: 200, height: 100)
+  }
+
+  override func tearDown() {
+    layer = nil
+    super.tearDown()
+  }
+
+  // MARK: - Animations
+
+  func test_frameAnimations() {
+    // given: a layer with animations of its frame, in and out of a group, and of something else
+    let groupOfFrame = group([basic("opacity", 0, 1), basic("position.x", 0, 1)])
+    let groupOfOther = group([basic("opacity", 0, 1)])
+    for (key, animation) in [("size", basic("bounds.size", CGSize.zero, CGSize.zero)), ("opacity", basic("opacity", 0, 1)), ("frame group", groupOfFrame), ("other group", groupOfOther), ("transition", CATransition())] {
+      layer.add(animation, forKey: key)
+    }
+
+    // then: only the ones that animate its frame are returned
+    expect(self.layer.frameAnimations().count) == 2
+  }
+
+  func test_noAnimations() {
+    expect(self.frame([], at: 1)) == layer.frame
+  }
+
+  func test_keyPaths() {
+    // x, y, width and height half way. the position stays when the size changes, so the origin moves by half as much
+    let animations: [(CAAnimation, CGRect)] = [
+      (basic("position", CGPoint(x: 0, y: 0), CGPoint(x: 100, y: 50)), CGRect(x: -50, y: -25, width: 200, height: 100)),
+      (basic("position.x", 0, 100), CGRect(x: -50, y: 20, width: 200, height: 100)),
+      (basic("position.y", 0, 100), CGRect(x: 10, y: 0, width: 200, height: 100)),
+      (basic("bounds", CGRect(x: 0, y: 0, width: 100, height: 100), CGRect(x: 0, y: 0, width: 200, height: 100)), CGRect(x: 35, y: 20, width: 150, height: 100)),
+      (basic("bounds.size", CGSize(width: 100, height: 0), CGSize(width: 200, height: 100)), CGRect(x: 35, y: 45, width: 150, height: 50)),
+      (basic("bounds.size.width", 100, 200), CGRect(x: 35, y: 20, width: 150, height: 100)),
+      (basic("bounds.size.height", 0, 100), CGRect(x: 10, y: 45, width: 200, height: 50)),
+    ]
+    for (animation, expectedFrame) in animations {
+      expect(self.frame([animation], at: 0.5), (animation as? CAPropertyAnimation)?.keyPath) == expectedFrame
+    }
+  }
+
+  func test_order() {
+    // given: an animation, an additive one, and one that replaces both
+    let first = basic("position.x", 0, 100)
+    let additive = basic("position.x", -20, 0)
+    additive.isAdditive = true
+    let last = basic("position.x", 300, 400)
+
+    // then: each one applies to the result of the ones before it
+    expect(self.frame([first], at: 0.5)?.midX) == 50
+    expect(self.frame([first, additive], at: 0.5)?.midX) == 40
+    expect(self.frame([first, additive, last], at: 0.5)?.midX) == 350
+    expect(self.frame([last, additive], at: 0.5)?.midX) == 340
+  }
+
+  func test_additive_negativeSize() {
+    // given: an additive animation from a much smaller size
+    let bounds = basic("bounds", CGRect(x: 0, y: 0, width: -150, height: 0), CGRect.zero)
+    bounds.isAdditive = true
+
+    // then: the size is smaller, not bigger
+    expect(self.frame([bounds], at: 0)?.width) == 50
+  }
+
+  // MARK: - Timing
+
+  func test_unresolvedBeginTime() {
+    // given: an animation that isn't committed yet
+    let animation = basic("position.x", 0, 100)
+    animation.beginTime = 0
+
+    // then: it's at its start, whatever the time
+    expect(self.layer.animatedFrame(at: 5000, animations: [animation])?.midX) == 0
+  }
+
+  func test_relativeBeginTime() {
+    // given: an uncommitted animation that begins at an offset from the commit
+    let animation = basic("position.x", 0, 100)
+    animation.beginTime = 0.5
+    animation.setValue("relative", forKey: "beginTimeMode")
+
+    // then: it hasn't begun, so the layer is at its own frame
+    expect(self.layer.animatedFrame(at: 5000, animations: [animation])) == layer.frame
+  }
+
+  func test_isAtRest() {
+    // given: a running animation
+    let animation = basic("position.x", 0, 100)
+
+    // then: it's not at rest, also after its end, when it's about to be removed
+    expect(animation.isAtRest(at: Constants.beginTime + 0.5)) == false
+    expect(animation.isAtRest(at: Constants.beginTime + 1.5)) == false
+
+    // when: it isn't removed at its end
+    animation.isRemovedOnCompletion = false
+
+    // then: it's at rest after its end
+    expect(animation.isAtRest(at: Constants.beginTime + 0.5)) == false
+    expect(animation.isAtRest(at: Constants.beginTime + 1.5)) == true
+
+    // when: it repeats, reversed
+    animation.repeatCount = 2
+    animation.autoreverses = true
+
+    // then: it's at rest after its repeats
+    expect(animation.isAtRest(at: Constants.beginTime + 3.5)) == false
+    expect(animation.isAtRest(at: Constants.beginTime + 4)) == true
+
+    // when: it repeats for a time
+    animation.repeatDuration = 10
+
+    // then: it's at rest after the time
+    expect(animation.isAtRest(at: Constants.beginTime + 9)) == false
+    expect(animation.isAtRest(at: Constants.beginTime + 10)) == true
+
+    // when: it's paused
+    animation.speed = 0
+
+    // then: it's at rest
+    expect(animation.isAtRest(at: Constants.beginTime)) == true
+  }
+
+  // MARK: - Not Supported
+
+  func test_notSupported() {
+    let path = keyframes([])
+    path.values = nil
+    path.path = CGPath(rect: CGRect(x: 0, y: 0, width: 10, height: 10), transform: nil)
+    let cubic = keyframes([0, 100, 50])
+    cubic.calculationMode = .cubic
+    let paced = keyframes([0, 100, 50])
+    paced.calculationMode = .paced
+    let missingKeyTime = keyframes([0, 100, 50])
+    missingKeyTime.keyTimes = [0, 1]
+    let wrongValue = keyframes([0, CGPoint.zero])
+    let cumulative = basic("position.x", 0, 100)
+    cumulative.isCumulative = true
+    let backwards = basic("position.x", 0, 100)
+    backwards.speed = -1
+
+    for (name, animation) in [("path", path), ("cubic", cubic), ("paced", paced), ("key time", missingKeyTime), ("value", wrongValue), ("cumulative", cumulative), ("backwards", backwards), ("in a group", group([path]))] as [(String, CAAnimation)] {
+      expect(self.frame([animation], at: 0.5), name) == nil
+    }
+  }
+
+  // MARK: - Core Animation
+
+  /// Compares the frames with Core Animation's own, for every kind of timing and value.
+  func test_matchesCoreAnimation() throws {
+    // given: a layer in a window, whose time is set by the test
+    let window = TestWindow()
+    let hostLayer = CALayer()
+    hostLayer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
+    hostLayer.speed = 0
+    window.layer.addSublayer(hostLayer)
+    hostLayer.addSublayer(layer)
+
+    let spring = CASpringAnimation(keyPath: "position.x")
+    spring.fromValue = 0
+    spring.toValue = 100
+    spring.damping = 5
+    spring.beginTime = Constants.beginTime
+    spring.duration = 1
+
+    var animations: [(name: String, animation: CAAnimation)] = [("linear", basic("position.x", 0, 100)), ("spring", spring)]
+    func add(_ name: String, _ animation: CAAnimation, _ configure: (CAAnimation) -> Void) {
+      configure(animation)
+      animations.append((name, animation))
+    }
+    add("ease", basic("position.x", 0, 100)) { $0.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut) }
+    add("speed", basic("position.x", 0, 100)) { $0.speed = 0.5 }
+    add("time offset", basic("position.x", 0, 100)) { $0.timeOffset = 0.25 }
+    add("time offset, stays", basic("position.x", 0, 100)) { $0.timeOffset = 0.25
+      $0.fillMode = .forwards
+      $0.isRemovedOnCompletion = false
+    }
+    add("paused", basic("position.x", 0, 100)) { $0.speed = 0
+      $0.timeOffset = 0.25
+    }
+    add("repeats", basic("position.x", 0, 100)) { $0.repeatCount = 1.5 }
+    add("repeats, stays", basic("position.x", 0, 100)) { $0.repeatCount = 1.5
+      $0.fillMode = .forwards
+      $0.isRemovedOnCompletion = false
+    }
+    add("reverses", basic("position.x", 0, 100)) { $0.autoreverses = true }
+    add("reverses, stays", basic("position.x", 0, 100)) { $0.autoreverses = true
+      $0.fillMode = .forwards
+      $0.isRemovedOnCompletion = false
+    }
+    add("repeat duration", basic("position.x", 0, 100)) { $0.repeatDuration = 1.3 }
+    add("stays", basic("position.x", 0, 100)) { $0.fillMode = .both
+      $0.isRemovedOnCompletion = false
+    }
+    add("additive", basic("position.x", -50, 0)) { ($0 as? CAPropertyAnimation)?.isAdditive = true }
+    for (name, from, to, by) in [("from", 30, nil, nil), ("to", nil, 30, nil), ("by", nil, nil, 30), ("from by", 30, nil, 40), ("to by", nil, 30, 40)] as [(String, CGFloat?, CGFloat?, CGFloat?)] {
+      add(name, basic("position.x", 0, 0)) {
+        let animation = $0 as? CABasicAnimation
+        animation?.fromValue = from
+        animation?.toValue = to
+        animation?.byValue = by
+      }
+    }
+    add("keyframes", keyframes([0, 100, 50])) { _ in }
+    add("keyframes, key times", keyframes([0, 100, 50])) { ($0 as? CAKeyframeAnimation)?.keyTimes = [0, 0.2, 1] }
+    add("keyframes, timing functions", keyframes([0, 100, 50])) {
+      ($0 as? CAKeyframeAnimation)?.timingFunctions = [CAMediaTimingFunction(name: .easeIn), CAMediaTimingFunction(name: .easeOut)]
+    }
+    add("keyframes, ease", keyframes([0, 100, 50])) { $0.timingFunction = CAMediaTimingFunction(name: .easeIn) }
+    add("keyframes, discrete", keyframes([0, 100, 50])) { ($0 as? CAKeyframeAnimation)?.calculationMode = .discrete }
+    add("keyframes, additive", keyframes([0, 100, 50])) { ($0 as? CAPropertyAnimation)?.isAdditive = true }
+    add("group", group([basic("position.x", 0, 100), basic("bounds.size.width", 50, 150)])) { _ in }
+    add("group, ease", group([basic("position.x", 0, 100)])) { $0.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut) }
+    add("group, later child", group([basic("position.x", 0, 100)])) { ($0 as? CAAnimationGroup)?.animations?.first?.beginTime = 0.3 }
+    add("group, short child", group([basic("position.x", 0, 100)])) { ($0 as? CAAnimationGroup)?.animations?.first?.duration = 0.4 }
+
+    for (name, animation) in animations {
+      layer.removeAllAnimations()
+      layer.add(animation, forKey: "animation")
+      let frameAnimations = layer.frameAnimations()
+      for elapsedTime in [-0.1, 0.05, 0.3, 0.62, 0.95, 1.2, 1.45, 2.3] {
+        // when: the time is set
+        let time = Constants.beginTime + elapsedTime
+        hostLayer.timeOffset = time
+        CATransaction.flush()
+
+        // then: the frame is the same as Core Animation's
+        let expectedFrame = try layer.presentation().unwrap().frame
+        guard let frame = layer.animatedFrame(at: time, animations: frameAnimations) else {
+          fail("\(name) isn't evaluated")
+          break
+        }
+        expect(frame.minX, "\(name) at \(elapsedTime)").to(beApproximatelyEqual(to: expectedFrame.minX, within: 0.05))
+        expect(frame.width, "\(name) at \(elapsedTime)").to(beApproximatelyEqual(to: expectedFrame.width, within: 0.05))
+      }
+    }
+  }
+
+  // MARK: - Helpers
+
+  /// Returns the frame at a time since the animations began.
+  private func frame(_ animations: [CAAnimation], at elapsedTime: TimeInterval) -> CGRect? {
+    layer.animatedFrame(at: Constants.beginTime + elapsedTime, animations: animations)
+  }
+
+  private func basic(_ keyPath: String, _ from: Any, _ to: Any) -> CABasicAnimation {
+    let animation = CABasicAnimation(keyPath: keyPath)
+    animation.fromValue = from
+    animation.toValue = to
+    animation.beginTime = Constants.beginTime
+    animation.duration = 1
+    return animation
+  }
+
+  private func keyframes(_ values: [Any]) -> CAKeyframeAnimation {
+    let animation = CAKeyframeAnimation(keyPath: "position.x")
+    animation.values = values
+    animation.beginTime = Constants.beginTime
+    animation.duration = 1
+    return animation
+  }
+
+  /// Returns a group whose animations begin with it.
+  private func group(_ animations: [CAAnimation]) -> CAAnimationGroup {
+    let group = CAAnimationGroup()
+    animations.forEach { $0.beginTime = 0 }
+    group.animations = animations
+    group.beginTime = Constants.beginTime
+    group.duration = 1
+    return group
+  }
+
+  // MARK: - Constants
+
+  private enum Constants {
+
+    /// The time that the animations begin at.
+    static let beginTime: TimeInterval = 1000
+  }
+}
