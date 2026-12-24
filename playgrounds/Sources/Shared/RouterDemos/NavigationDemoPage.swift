@@ -77,6 +77,13 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
     pageView.makeFullSizeInSuperView()
 
     #if os(iOS)
+    // another page can change the swipe while this one is covered
+    viewAppearance.observe { [weak self] appearance in
+      if appearance.isAppearing {
+        self?.updateTitle()
+      }
+    }.store(in: bindingObservationStorage)
+
     for index in 0 ..< Constants.tileCount {
       let tile = UILabel(frame: CGRect(x: CGFloat(index) * Constants.tileSize, y: 0, width: Constants.tileSize, height: Constants.tileSize))
       tile.text = "\(index + 1)"
@@ -114,23 +121,47 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
     router?.pop()
   }
 
-  /// The buttons that turn the swipe back off and on, on iOS.
+  /// The buttons that change the swipe back, on iOS.
   ///
   /// - Parameter page: The page.
   /// - Returns: The buttons.
   private static func swipeBackButtons(page: NavigationDemoPage) -> [RouterDemoPageView.Button] {
     #if os(iOS)
-    return [RouterDemoPageView.Button("Swipe Back", action: { [weak page] in page?.toggleSwipeBack() })]
+    return [
+      RouterDemoPageView.Button("Swipe Back", action: { [weak page] in page?.toggleSwipeBack() }),
+      RouterDemoPageView.Button("Full Swipe", action: { [weak page] in page?.toggleFullSwipe() }),
+    ]
     #else
     return []
     #endif
   }
 
-  /// Turns the swipe back from this page off, or on again, and shows it in the title.
+  #if os(iOS)
+  /// Turns the swipe back from this page off, or on again.
   private func toggleSwipeBack() {
     navigationCanSwipeBack.toggle()
-    navigationTitle = navigationCanSwipeBack ? title : "\(title) (No Swipe)"
+    updateTitle()
   }
+
+  /// Lets a swipe back start anywhere on a page, or only at its left edge again. It changes all pages.
+  private func toggleFullSwipe() {
+    if let navigationView = router?.navigationView as? NavigationView {
+      navigationView.swipeBack = navigationView.swipeBack == .full ? .edge : .full
+      updateTitle()
+    }
+  }
+
+  /// Shows how the user can swipe back in the title.
+  private func updateTitle() {
+    if !navigationCanSwipeBack {
+      navigationTitle = "\(title) (No Swipe)"
+    } else if (router?.navigationView as? NavigationView)?.swipeBack == .full {
+      navigationTitle = "\(title) (Full Swipe)"
+    } else {
+      navigationTitle = title
+    }
+  }
+  #endif
 
   /// Shows a title view instead of the title, or the title again.
   private func toggleTitleView() {

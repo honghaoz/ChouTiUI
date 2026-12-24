@@ -28,6 +28,8 @@
 //  IN THE SOFTWARE.
 //
 
+#if os(tvOS)
+
 import Combine
 import UIKit
 
@@ -39,33 +41,9 @@ class NavigationDemoViewController: UIViewController, RouterAppearanceSource {
   private let hostingView = BaseView()
   private var router: Router?
 
-  /// Makes the page that the navigation view starts with.
-  private let makeRootPage: (Router) -> NavigationPageType
-
-  /// Makes the router's views.
-  private let viewFactory: RouterViewFactory
-
   private let appearanceSubject = CurrentValueSubject<RouterPageAppearance, Never>(.viewDidDisappear)
 
   var viewAppearancePublisher: AnyPublisher<RouterPageAppearance, Never> { appearanceSubject.eraseToAnyPublisher() }
-
-  /// Initialize a view controller.
-  ///
-  /// - Parameters:
-  ///   - viewFactory: Makes the router's views.
-  ///   - makeRootPage: Makes the page that the navigation view starts with.
-  init(viewFactory: RouterViewFactory = DefaultRouterViewFactory(),
-       makeRootPage: @escaping (Router) -> NavigationPageType = { NavigationDemoPage(title: "Root", color: .systemTeal, router: $0) })
-  {
-    self.viewFactory = viewFactory
-    self.makeRootPage = makeRootPage
-    super.init(nibName: nil, bundle: nil)
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) {
-    fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
-  }
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -73,8 +51,8 @@ class NavigationDemoViewController: UIViewController, RouterAppearanceSource {
     view.backgroundColor = .black
     view.addSubview(hostingView)
 
-    let router = Router(hostingView: hostingView, viewFactory: viewFactory, appearanceSource: self)
-    router.start(navigationView: makeRootPage(router))
+    let router = Router(hostingView: hostingView, appearanceSource: self)
+    router.start(navigationView: NavigationDemoPage(title: "Root", color: .systemTeal, router: router))
     self.router = router
   }
 
@@ -105,3 +83,5 @@ class NavigationDemoViewController: UIViewController, RouterAppearanceSource {
     appearanceSubject.send(.viewDidDisappear)
   }
 }
+
+#endif

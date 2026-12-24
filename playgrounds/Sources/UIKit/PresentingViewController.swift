@@ -28,6 +28,8 @@
 //  IN THE SOFTWARE.
 //
 
+#if os(tvOS)
+
 import UIKit
 
 import ChouTiUI
@@ -45,3 +47,5 @@ class PresentingViewController: UIViewController {
     presentingView.makeFullSizeInSuperView()
   }
 }
+
+#endif
