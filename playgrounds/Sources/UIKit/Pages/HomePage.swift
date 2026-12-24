@@ -39,7 +39,8 @@ final class HomePage: ListPage {
     super.init(title: "ChouTiUI", router: router)
 
     var rows: [ListRow] = [
-      pageRow("Navigation View") { NavigationDemoPage(title: "Navigation View", color: .systemTeal, depth: 1, router: $0) },
+      pageRow("List") { ListDemoPage(router: $0) },
+      pageRow("Navigation View") { NavigationDemoPage(title: "Page 1", color: .systemTeal, depth: 1, router: $0) },
     ]
     #if os(iOS)
     rows.append(pageRow("Toolbar") { _ in ToolbarDemoPage() })
