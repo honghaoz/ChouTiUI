@@ -263,6 +263,21 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
     expect(animation.fillMode) == .forwards
   }
 
+  func test_keyframes_pausedLayer() throws {
+    // given: a layer that is paused in the middle of overlapping resizes
+    layer.speed = 0
+    layer.timeOffset = 1000.75
+    let first = basic("bounds.size.width", 100, 200)
+    let second = basic("bounds.size.width", 10, 0)
+    second.isAdditive = true
+
+    // then: the path has keyframes from their begin on, for a layer that is scrubbed back
+    let animation = try pathAnimation([first, second], at: 1000.75).unwrap()
+    expect(animation.beginTime) == 1000
+    expect(self.width(of: animation, at: 1000.25)).to(beApproximatelyEqual(to: 132.5, within: 0.01))
+    expect(self.width(of: animation, at: 1000.75)).to(beApproximatelyEqual(to: 177.5, within: 0.01))
+  }
+
   // MARK: - None
 
   func test_none() {

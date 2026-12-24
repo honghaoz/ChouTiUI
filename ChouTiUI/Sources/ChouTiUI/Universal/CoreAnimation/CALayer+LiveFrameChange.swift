@@ -131,7 +131,7 @@ public extension CALayer {
 
     setUpFrameObservation()
 
-    if frameAnimations().isEmpty {
+    if frameAnimations(at: currentTime).isEmpty {
       lastNotifiedFrames[ObjectIdentifier(token)] = frame // set initial last notified frame
     } else {
       // the frame already animates
@@ -176,7 +176,7 @@ public extension CALayer {
       return
     }
 
-    if frameAnimations().isEmpty {
+    if frameAnimations(at: currentTime).isEmpty {
       notifyFrameChangeBlocks(with: self.frame)
       stopTicker()
     } else {
@@ -203,7 +203,7 @@ public extension CALayer {
   ///
   /// - Parameter time: The time, in the layer's time space.
   private func tick(at time: TimeInterval) {
-    let frameAnimations = frameAnimations()
+    let frameAnimations = frameAnimations(at: time)
     guard !frameAnimations.isEmpty else {
       // the animations are finished
       updateTicker()

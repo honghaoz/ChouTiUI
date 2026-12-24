@@ -90,7 +90,7 @@ final class FullSizeLayerTracker {
           source: WeakBox(animation),
           animations: newCopies.map { copy in
             let copyKey = layer.uniqueAnimationKey(key: (copy as? CAPropertyAnimation)?.keyPath ?? key)
-            layer.add(copy, forKey: copyKey)
+            layer.addWithOwnTiming(copy, forKey: copyKey)
             return (copyKey, WeakBox(layer.animation(forKey: copyKey)))
           }
         )

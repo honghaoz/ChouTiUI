@@ -122,7 +122,8 @@ open class TopHighlightLayer: BaseCAShapeLayer {
   /// - Returns: The path, to fill with the even-odd rule.
   static func path(size: CGSize, cornerRadius: CGFloat) -> CGPath {
     let shape = Rectangle(cornerRadius: cornerRadius)
-    let rect = CGRect(x: 0, y: 0, width: size.width, height: size.height + 2 * cornerRadius + Constants.lineHeight)
+    // a rounded rectangle without a width has no points to animate from
+    let rect = CGRect(x: 0, y: 0, width: max(size.width, Constants.minimumWidth), height: size.height + 2 * cornerRadius + Constants.lineHeight)
     let path = CGMutablePath()
     path.addPath(shape.path(in: rect))
     path.addPath(shape.path(in: rect.offsetBy(dx: 0, dy: Constants.lineHeight)))
@@ -157,6 +158,9 @@ open class TopHighlightLayer: BaseCAShapeLayer {
 
     /// The height of the line.
     static let lineHeight: CGFloat = 1
+
+    /// The smallest width of the path, too short to be seen.
+    static let minimumWidth: CGFloat = 0.01
 
     /// How many times brighter than white the line is on a display with high dynamic range.
     static let headroom: Float = 2

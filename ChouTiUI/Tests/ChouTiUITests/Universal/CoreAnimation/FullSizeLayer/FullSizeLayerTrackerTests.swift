@@ -232,6 +232,28 @@ class FullSizeLayerTrackerTests: XCTestCase {
     expect(hostLayer.test.boundsKVOObservation) == nil
   }
 
+  func test_addedMidResize_transactionTimingFunction() throws {
+    // given: a host layer in the middle of a linear resize
+    let hostLayer = CALayer()
+    hostLayer.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+    let animation = CABasicAnimation(keyPath: "bounds.size.width")
+    animation.fromValue = 10
+    animation.toValue = 200
+    animation.duration = 1
+    hostLayer.add(animation, forKey: "size")
+
+    // when: a layer is added in a transaction that has a timing function
+    let layer = CALayer()
+    CATransaction.begin()
+    CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeIn))
+    hostLayer.addFullSizeSublayer(layer)
+    let timingFunctions = layer.animations().map(\.timingFunction)
+    CATransaction.commit()
+
+    // then: the copies are linear too
+    expect(timingFunctions) == [nil, nil]
+  }
+
   func test_finishedAnimation_isReleased() {
     // given: a resize whose animation delegate retains the host layer
     weak var weakHostLayer: CALayer?

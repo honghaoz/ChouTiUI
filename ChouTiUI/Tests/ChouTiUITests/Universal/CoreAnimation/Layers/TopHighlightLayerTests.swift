@@ -204,6 +204,13 @@ class TopHighlightLayerTests: XCTestCase {
     expect(layer.animationKeys()) == nil
   }
 
+  func test_path_noWidth() {
+    // the path has the same points without a width, so that the line can grow from it
+    let path = TopHighlightLayer.path(size: CGSize(width: 0, height: 100), cornerRadius: 12)
+    let widePath = TopHighlightLayer.path(size: CGSize(width: 300, height: 100), cornerRadius: 12)
+    expect(PathPoints(path).hasSameSegments(as: PathPoints(widePath))) == true
+  }
+
   func test_addTo_animatedSize_fromNoWidth() throws {
     // given: a layer on a host layer that has no size yet
     let (hostLayer, layer) = makeHostLayer(size: .zero)

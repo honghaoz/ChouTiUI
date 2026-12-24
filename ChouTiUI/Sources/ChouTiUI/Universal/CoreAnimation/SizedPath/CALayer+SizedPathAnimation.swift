@@ -45,12 +45,19 @@ extension CALayer {
   ///   - sizedPath: Returns the path for a size.
   /// - Returns: The animation, or `nil` when the size isn't known ahead of time or animates for too long.
   func sizedPathAnimation(at now: TimeInterval, under otherAnimations: [CAAnimation] = [], sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
-    let animations = sizeAnimations()
+    let animations = sizeAnimations(at: now)
     if otherAnimations.isEmpty, animations.count == 1, let animation = sizedPathCopy(of: animations[0], at: now, sizedPath: sizedPath) {
       return animation
     }
-    let otherBeginTime = otherAnimations.map { $0.beginTime(ifUncommitted: now) }.min()
-    let begin = otherBeginTime.map { min($0, now) - Constants.jumpDuration }
+
+    var begin: TimeInterval?
+    if isPaused {
+      // the layer can be scrubbed back to where the size begins to animate
+      begin = animations.map { $0.beginTime(ifUncommitted: now) }.min().map { min($0, now) }
+    }
+    if let otherBeginTime = otherAnimations.map({ $0.beginTime(ifUncommitted: now) }).min() {
+      begin = min(begin ?? now, otherBeginTime) - Constants.jumpDuration
+    }
     return sizedPathKeyframes(of: animations, at: now, from: begin, sizedPath: sizedPath)
   }
 

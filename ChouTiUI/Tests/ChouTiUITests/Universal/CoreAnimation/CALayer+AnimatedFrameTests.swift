@@ -64,23 +64,22 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     }
 
     // then: only the ones that animate its frame are returned
-    expect(self.layer.frameAnimations().count) == 2
+    expect(self.layer.frameAnimations(at: 0).count) == 2
   }
 
   func test_animations_order() {
     // given: animations that begin at different times, two of them together, one at the commit, and one later
-    let later = CACurrentMediaTime() + 100
-    for (key, beginTime) in [("later", later), ("a", 3), ("b", 0), ("c", 1), ("d", 2), ("e", 1)] {
+    for (key, beginTime) in [("later", 20.0), ("a", 3), ("b", 0), ("c", 1), ("d", 2), ("e", 1)] {
       let animation = basic("bounds.size.width", 0, 1)
       animation.beginTime = beginTime
       layer.add(animation, forKey: key)
     }
 
     // then: they are in the order that they begin
-    expect(self.layer.sizeAnimations().map(\.beginTime)) == [1, 1, 2, 3, 0, later]
-    expect(self.layer.sizeAnimations()[0]) === layer.animation(forKey: "c")
-    expect(self.layer.sizeAnimations()[1]) === layer.animation(forKey: "e")
-    expect(self.layer.frameAnimations().map(\.beginTime)) == [1, 1, 2, 3, 0, later]
+    expect(self.layer.sizeAnimations(at: 10).map(\.beginTime)) == [1, 1, 2, 3, 0, 20]
+    expect(self.layer.sizeAnimations(at: 10)[0]) === layer.animation(forKey: "c")
+    expect(self.layer.sizeAnimations(at: 10)[1]) === layer.animation(forKey: "e")
+    expect(self.layer.frameAnimations(at: 10).map(\.beginTime)) == [1, 1, 2, 3, 0, 20]
   }
 
   func test_sizeAnimations() {
@@ -90,7 +89,33 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     }
 
     // then: only the ones that animate its size are returned
-    expect(self.layer.sizeAnimations().count) == 2
+    expect(self.layer.sizeAnimations(at: 0).count) == 2
+  }
+
+  func test_animations_order_relativeBeginTime() {
+    // given: an animation that began a while ago, and one that UIKit pauses at its middle
+    let first = basic("bounds.size.width", 0, 1)
+    first.beginTime = 5
+    layer.add(first, forKey: "first")
+    let paused = basic("bounds.size.width", 0, 1)
+    paused.beginTime = -0.5
+    paused.setValue("relative", forKey: "beginTimeMode")
+    layer.add(paused, forKey: "paused")
+
+    // then: the paused one is the last to begin
+    expect(self.layer.sizeAnimations(at: 10).map(\.beginTime)) == [5, -0.5]
+  }
+
+  func test_animatedSize_otherAnimationInGroup() {
+    // given: a group with a size animation, and one of the position that can't be evaluated
+    let position = keyframes([0, 100, 50])
+    position.calculationMode = .cubic
+    let group = group([position, basic("bounds.size.width", 100, 200)])
+
+    // then: the size is known, and the frame isn't
+    let time = Constants.beginTime + 0.5
+    expect(self.layer.animatedSize(at: time, animations: [group], commitTime: time)) == CGSize(width: 150, height: 100)
+    expect(self.layer.animatedFrame(at: time, animations: [group])) == nil
   }
 
   func test_animatedSize() {
@@ -427,7 +452,7 @@ class CALayer_AnimatedFrameTests: XCTestCase {
       for (index, animation) in animations.enumerated() {
         layer.add(animation, forKey: "\(index)")
       }
-      let frameAnimations = layer.frameAnimations()
+      let frameAnimations = layer.frameAnimations(at: Constants.beginTime)
       for elapsedTime in [-0.1, 0.05, 0.3, 0.62, 0.95, 1.2, 1.45, 2.3] {
         // when: the time is set
         let time = Constants.beginTime + elapsedTime

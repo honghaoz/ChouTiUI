@@ -123,24 +123,23 @@ final class SizedPathTracker {
     isUpdatingAnimation = true
     defer { isUpdatingAnimation = false }
 
-    let animations = layer.sizeAnimations()
+    let now = layer.currentTime
+    let animations = layer.sizeAnimations(at: now)
     guard !animations.isEmpty else {
       removeAnimation()
       stopLiveFrames()
       return
     }
 
-    let now = layer.convertTime(CACurrentMediaTime(), from: nil)
     guard let animation = layer.sizedPathAnimation(at: now, under: layer.otherPathAnimations, sizedPath: sizedPath) else {
       removeAnimation()
       startLiveFrames()
       return
     }
     stopLiveFrames()
-    layer.add(animation, forKey: Constants.animationKey)
+    layer.addWithOwnTiming(animation, forKey: Constants.animationKey)
 
-    let isFrozen = layer.convertTime(CACurrentMediaTime() + 1, from: nil) == now
-    if !animation.isUncommitted, animations.contains(where: \.isUncommitted), !isFrozen {
+    if !animation.isUncommitted, animations.contains(where: \.isUncommitted), !layer.isPaused {
       // some animations begin at the commit, a bit later than the time they are summed for. sum them again once it's known
       RunLoop.main.perform(inModes: [.common]) { [weak layer] in
         layer?.setNeedsLayout()
@@ -187,7 +186,7 @@ private extension CAShapeLayer {
 
   /// The size that the layer has on screen.
   var sizeOnScreen: CGSize {
-    let now = convertTime(CACurrentMediaTime(), from: nil)
-    return animatedSize(at: now, animations: sizeAnimations(), commitTime: now) ?? presentation()?.bounds.size ?? bounds.size
+    let now = currentTime
+    return animatedSize(at: now, animations: sizeAnimations(at: now), commitTime: now) ?? presentation()?.bounds.size ?? bounds.size
   }
 }

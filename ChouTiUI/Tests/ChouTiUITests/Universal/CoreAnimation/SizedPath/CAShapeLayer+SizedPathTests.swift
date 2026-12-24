@@ -273,6 +273,23 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     expect(beginTimes[0]) < beginTimes[1]
   }
 
+  func test_resize_transactionTimingFunction() throws {
+    // when: the width and the height animate in a transaction that has a timing function
+    CATransaction.begin()
+    CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeIn))
+    layer.add(sizeAnimation(from: 0, to: 200), forKey: "width")
+    let height = sizeAnimation(from: 0, to: 100)
+    height.keyPath = "bounds.size.height"
+    layer.add(height, forKey: "height")
+    layer.layoutIfNeeded()
+
+    // then: it isn't in the keyframes twice
+    try expect(layer.animation(forKey: "width").unwrap().timingFunction) != nil
+    try expect(layer.animation(forKey: "sizedPath").unwrap().timingFunction) == nil
+    CATransaction.commit()
+    try expectPathOnScreen()
+  }
+
   func test_resize_frozen() throws {
     // given: a layer whose time stands still at zero, where animations have no begin time after the commit either
     layer.speed = 0
@@ -306,6 +323,17 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     expect(self.layer.animation(forKey: "sizedPath")) == nil
     let layerWidth = try layer.presentation().unwrap().bounds.width
     try expect(layer.path.unwrap().boundingBoxOfPath.width).to(beApproximatelyEqual(to: layerWidth, within: 2))
+
+    // when: it finishes by itself
+    animation.duration = 0.1
+    layer.add(animation, forKey: "size")
+
+    // then: the live frames stop
+    expect(self.layer.test.liveFrameChangeBlocksCount).toEventually(beEqual(to: 0))
+    expect(self.layer.path?.boundingBoxOfPath.width) == 200
+    animation.duration = 20
+    layer.add(animation, forKey: "size")
+    wait(timeout: 0.1)
 
     // when: it's replaced with one that can
     layer.add(sizeAnimation(from: 100, to: 200), forKey: "size")
