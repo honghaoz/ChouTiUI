@@ -263,6 +263,24 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
     expect(self.pathAnimation([endless, self.basic("bounds.size.width", 100, 200)], at: 1000)) == nil
   }
 
+  func test_paused_cornersTakeHalfOfSize() throws {
+    // given: a resize paused half way, that begins at a size where the corners take half of it
+    let animation = CABasicAnimation(keyPath: "bounds.size")
+    animation.fromValue = CGSize(width: 10, height: 10)
+    animation.toValue = CGSize(width: 200, height: 100)
+    animation.duration = 1
+    animation.speed = 0
+    animation.timeOffset = 0.5
+    layer.add(animation, forKey: "size")
+
+    // then: it isn't a copy, whose corners would be too small
+    let pathAnimation = try layer.sizedPathAnimation(at: 0) { size in
+      let radius = min(20, size.width / 2, size.height / 2)
+      return CGPath(roundedRect: CGRect(origin: .zero, size: size), cornerWidth: radius, cornerHeight: radius, transform: nil)
+    }.unwrap()
+    expect(pathAnimation is CAKeyframeAnimation) == true
+  }
+
   // MARK: - Helpers
 
   private func pathAnimation(_ animations: [CAAnimation], at now: TimeInterval, sizedPath: ((CGSize) -> CGPath)? = nil) -> CAAnimation? {
@@ -293,7 +311,7 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
 
   /// Returns the sizes that a path animation of rectangles goes through.
   private func sizes(of animation: CAAnimation) -> [CGSize] {
-    let values = (animation as? CABasicAnimation).map { [$0.fromValue, $0.toValue] } ?? (animation as? CAKeyframeAnimation)?.values ?? []
+    let values = (animation as? CABasicAnimation).map { [$0.fromValue, $0.toValue].compactMap { $0 } } ?? (animation as? CAKeyframeAnimation)?.values ?? []
     return values.map { ($0 as! CGPath).boundingBoxOfPath.size } // swiftlint:disable:this force_cast
   }
 

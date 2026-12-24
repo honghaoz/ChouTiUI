@@ -646,6 +646,8 @@ class CALayer_ShapeTests: XCTestCase {
     animation.fromValue = CGSize(width: 100, height: 100)
     animation.toValue = CGSize(width: 200, height: 100)
     animation.duration = 20
+    // without a begin time, a busy system can begin it later than it tells
+    animation.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil)
     layer.add(animation, forKey: "size")
     wait(timeout: 0.1)
 

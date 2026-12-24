@@ -227,6 +227,29 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     expect(animation.isAtRest(at: Constants.beginTime)) == true
   }
 
+  func test_finished() {
+    // given: an animation that keeps its last value
+    let animation = basic("bounds.size.width", 10, 20)
+    animation.fillMode = .both
+
+    // then: it doesn't change the layer after its end, when Core Animation removes it
+    expect(self.frame([animation], at: 0.5)?.width) == 15
+    expect(self.frame([animation], at: 1.5)) == layer.frame
+
+    // then: in a group, it keeps the value until the group ends
+    let group = group([animation])
+    group.duration = 2
+    expect(self.frame([group], at: 1.5)?.width) == 20
+    expect(self.frame([group], at: 2.5)) == layer.frame
+
+    // when: the animation isn't removed
+    animation.beginTime = Constants.beginTime
+    animation.isRemovedOnCompletion = false
+
+    // then: it keeps the value
+    expect(self.frame([animation], at: 1.5)?.width) == 20
+  }
+
   // MARK: - Not Supported
 
   func test_notSupported() {

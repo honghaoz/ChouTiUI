@@ -54,22 +54,28 @@ extension CALayer {
   // MARK: - Copy
 
   private func sizedPathCopy(of animation: CAAnimation, at now: TimeInterval, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
+    // the sizes that the animation has values for, and the ones that it reaches, such as when a spring goes past its end
+    var sizes = [bounds.size]
+    let copy = animation.sizedPathCopy(size: bounds.size) { size in
+      sizes.append(size)
+      return sizedPath(size)
+    }
+    guard let copy else {
+      return nil
+    }
     let begin = animation.beginTime(ifUncommitted: now)
     let cycleDuration = animation.speed > 0 ? animation.duration / TimeInterval(animation.speed) : 0
-    var minSize = bounds.size
-    var maxSize = bounds.size
     for index in 0 ... Constants.rangeSampleCount {
       let time = begin + cycleDuration * TimeInterval(index) / TimeInterval(Constants.rangeSampleCount)
       guard let size = animatedSize(at: time, animations: [animation], commitTime: now) else {
         return nil
       }
-      minSize = CGSize(width: min(minSize.width, size.width), height: min(minSize.height, size.height))
-      maxSize = CGSize(width: max(maxSize.width, size.width), height: max(maxSize.height, size.height))
+      sizes.append(size)
     }
-    guard PathPoints.areProportional(from: minSize, to: maxSize, sizedPath: sizedPath) else {
-      return nil
-    }
-    return animation.sizedPathCopy(size: bounds.size, sizedPath: sizedPath)
+
+    let minSize = sizes.reduce(bounds.size) { CGSize(width: min($0.width, $1.width), height: min($0.height, $1.height)) }
+    let maxSize = sizes.reduce(bounds.size) { CGSize(width: max($0.width, $1.width), height: max($0.height, $1.height)) }
+    return PathPoints.areProportional(from: minSize, to: maxSize, sizedPath: sizedPath) ? copy : nil
   }
 
   // MARK: - Keyframes

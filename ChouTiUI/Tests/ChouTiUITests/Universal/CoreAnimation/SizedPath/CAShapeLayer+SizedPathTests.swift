@@ -241,6 +241,32 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     expect(self.layer.path?.boundingBoxOfPath.width).toEventually(beEqual(to: 200))
   }
 
+  func test_liveFrames_pathChanged() {
+    // given: a paused resize that can't be evaluated
+    layer.add(pausedCurveAnimation(), forKey: "size")
+    expect(self.layer.path?.boundingBoxOfPath.width).toEventually(beApproximatelyEqual(to: 150, within: 0.1))
+
+    // when: it gets another path
+    layer.sizedPath = { size in CGPath(rect: CGRect(x: 0, y: 0, width: size.width / 2, height: size.height), transform: nil) }
+    wait(timeout: 0.1)
+
+    // then: the new path has the size on screen
+    expect(self.layer.path?.boundingBoxOfPath.width).to(beApproximatelyEqual(to: 75, within: 0.1))
+  }
+
+  func test_liveFrames_stopWhilePaused() {
+    // given: a paused resize that can't be evaluated
+    layer.add(pausedCurveAnimation(), forKey: "size")
+    expect(self.layer.path?.boundingBoxOfPath.width).toEventually(beApproximatelyEqual(to: 150, within: 0.1))
+
+    // then: the live frames stop, since nothing moves
+    expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
+    for _ in 0 ..< 10 {
+      wait(timeout: 0.02)
+      expect(self.layer.test.isLiveFrameTicking) == false
+    }
+  }
+
   // MARK: - Helpers
 
   private static func sizedPath(_ size: CGSize) -> CGPath {
@@ -252,6 +278,16 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     animation.fromValue = from
     animation.toValue = to
     animation.duration = 1
+    return animation
+  }
+
+  private func pausedCurveAnimation() -> CAAnimation {
+    let animation = CAKeyframeAnimation(keyPath: "bounds.size.width")
+    animation.values = [100, 150, 200]
+    animation.calculationMode = .cubic
+    animation.duration = 2
+    animation.speed = 0
+    animation.timeOffset = 1
     return animation
   }
 

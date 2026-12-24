@@ -91,7 +91,11 @@ extension CALayer {
   private func animatedGeometry(at time: TimeInterval, animations: [CAAnimation], commitTime: TimeInterval) -> FrameGeometry? {
     var geometry = FrameGeometry(position: position, size: bounds.size)
     for animation in animations {
-      guard animation.apply(to: &geometry, elapsedTime: animation.elapsedTime(at: time, ifUncommitted: commitTime)) else {
+      let elapsedTime = animation.elapsedTime(at: time, ifUncommitted: commitTime)
+      if animation.isRemovedOnCompletion, animation.isFinished(elapsedTime: elapsedTime) {
+        continue
+      }
+      guard animation.apply(to: &geometry, elapsedTime: elapsedTime) else {
         return nil
       }
     }
@@ -136,7 +140,7 @@ extension CAAnimation {
   ///
   /// - Parameter time: The time, in the layer's time space.
   func isAtRest(at time: TimeInterval) -> Bool {
-    speed == 0 || (!isRemovedOnCompletion && elapsedTime(at: time) * TimeInterval(speed) >= activeDuration)
+    speed == 0 || (!isRemovedOnCompletion && isFinished(elapsedTime: elapsedTime(at: time)))
   }
 
   /// Whether the animation, or an animation in the group, animates the frame.
@@ -173,6 +177,13 @@ extension CAAnimation {
     return duration * (repeatCount > 0 ? TimeInterval(repeatCount) : 1) * (autoreverses ? 2 : 1)
   }
 
+  /// Whether the animation has ended.
+  ///
+  /// - Parameter elapsedTime: The time since the animation began.
+  fileprivate func isFinished(elapsedTime: TimeInterval) -> Bool {
+    elapsedTime * TimeInterval(speed) >= activeDuration
+  }
+
   /// The time in the animation's duration that it shows, with its repeats.
   ///
   /// - Parameter elapsedTime: The time since the animation began.
@@ -182,7 +193,7 @@ extension CAAnimation {
       return nil
     }
     let activeTime = max(elapsedTime, 0) * TimeInterval(speed)
-    let isFinished = activeTime >= activeDuration
+    let isFinished = isFinished(elapsedTime: elapsedTime)
     if isFinished, fillMode != .forwards, fillMode != .both {
       return nil
     }

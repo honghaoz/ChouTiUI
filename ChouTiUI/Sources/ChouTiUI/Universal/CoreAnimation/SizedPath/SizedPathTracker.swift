@@ -56,6 +56,9 @@ final class SizedPathTracker {
   /// The token of the live frames, while the size has animations that a path animation can't be made from.
   private var liveFrameToken: CancellableToken?
 
+  /// The size of the last live frame, `nil` without live frames.
+  private var liveSize: CGSize?
+
   private var isUpdatingAnimation = false
 
   init(layer: CAShapeLayer, sizedPath: @escaping (CGSize) -> CGPath) {
@@ -88,19 +91,22 @@ final class SizedPathTracker {
     layoutToken?.cancel()
     animationsToken?.cancel()
     liveFrameToken?.cancel()
-    layer?.removeAnimation(forKey: Constants.animationKey)
+    removeAnimation()
   }
 
   private func updatePath() {
-    setPath(size: layer?.bounds.size)
-  }
-
-  private func setPath(size: CGSize?) {
-    guard let layer, let size else {
+    guard let layer else {
       return
     }
     layer.disableActions(for: "path") {
-      layer.path = sizedPath(size)
+      layer.path = sizedPath(liveSize ?? layer.bounds.size)
+    }
+  }
+
+  private func removeAnimation() {
+    // the layer's animations count as changed even when there is nothing to remove
+    if let layer, layer.animation(forKey: Constants.animationKey) != nil {
+      layer.removeAnimation(forKey: Constants.animationKey)
     }
   }
 
@@ -114,14 +120,14 @@ final class SizedPathTracker {
 
     let animations = layer.sizeAnimations()
     guard !animations.isEmpty else {
-      layer.removeAnimation(forKey: Constants.animationKey)
+      removeAnimation()
       stopLiveFrames()
       return
     }
 
     let now = layer.convertTime(CACurrentMediaTime(), from: nil)
     guard let animation = layer.sizedPathAnimation(at: now, sizedPath: sizedPath) else {
-      layer.removeAnimation(forKey: Constants.animationKey)
+      removeAnimation()
       startLiveFrames()
       return
     }
@@ -140,9 +146,11 @@ final class SizedPathTracker {
     guard let layer, liveFrameToken == nil else {
       return
     }
-    setPath(size: layer.presentation()?.bounds.size)
+    liveSize = layer.presentation()?.bounds.size
+    updatePath()
     liveFrameToken = layer.onLiveFrameChange { [weak self] (_: CAShapeLayer, frame) in
-      self?.setPath(size: frame.size)
+      self?.liveSize = frame.size
+      self?.updatePath()
     }
   }
 
@@ -152,6 +160,7 @@ final class SizedPathTracker {
     }
     liveFrameToken?.cancel()
     liveFrameToken = nil
+    liveSize = nil
     updatePath()
   }
 
