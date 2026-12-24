@@ -61,15 +61,22 @@ public extension NSWindow {
 
   /// Adds a callback for when the window becomes or resigns the key window.
   ///
-  /// The callback is also called when the app becomes active, even if the window's key state didn't change.
-  ///
   /// - Parameters:
   ///   - callImmediately: Whether to also call the callback immediately, with the current state.
   ///   - block: The callback, with whether the window is the key window.
   /// - Returns: A token to cancel the callback. The callback stays added if the token isn't kept.
   @discardableResult
   func onKeyChanged(callImmediately: Bool = false, block: @escaping (_ isKey: Bool) -> Void) -> CancellableToken {
-    let token = events.keyChange.addCallback(block, to: self)
+    // an earlier callback can change the key state, which reports the event again inside the first report, so keep the
+    // last value for each callback instead of sharing it
+    var lastIsKey = isKeyWindow
+    let token = events.keyChange.addCallback({ isKey in
+      guard isKey != lastIsKey else {
+        return
+      }
+      lastIsKey = isKey
+      block(isKey)
+    }, to: self)
     if callImmediately {
       block(isKeyWindow)
     }
@@ -300,7 +307,8 @@ private final class WindowEvents {
 
   let keyChange = WindowEvent<Bool>(
     [
-      // the window can report that it became key before `isKeyWindow` is true, so read the state instead of assuming it
+      // the window can report that it became key before `isKeyWindow` is true, so read the state instead of assuming it,
+      // and read it again when the app becomes active
       NSWindow.didBecomeKeyNotification: { $0.isKeyWindow },
       NSWindow.didResignKeyNotification: { $0.isKeyWindow },
     ],

@@ -173,26 +173,73 @@ class NSWindow_EventsTests: XCTestCase {
     // when: it reports that it became key before `isKeyWindow` is true
     window.becomeKey()
 
-    // then: the callback gets the current value of `isKeyWindow`
-    expect(values) == [false]
+    // then: the callback isn't called
+    expect(values) == []
+
+    // when: the app becomes active after `isKeyWindow` is true
+    window.isKeyWindow = true
+    postAppDidBecomeActive()
+
+    // then: the callback is called once with true
+    expect(values) == [true]
   }
 
-  func test_onKeyChanged_appBecomesActive_callsWithUnchangedValue() {
+  func test_onKeyChanged_appBecomesActive_withoutChange() {
     // given: a key window and another window
     let keyWindow = makeWindow()
     keyWindow.isKeyWindow = true
     let otherWindow = makeWindow()
-    var keyWindowValues: [Bool] = []
-    var otherWindowValues: [Bool] = []
-    keyWindow.onKeyChanged { keyWindowValues.append($0) }
-    otherWindow.onKeyChanged { otherWindowValues.append($0) }
+    var callCount = 0
+    keyWindow.onKeyChanged { _ in callCount += 1 }
+    otherWindow.onKeyChanged { _ in callCount += 1 }
 
     // when: the app becomes active
-    NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApplication.shared)
+    postAppDidBecomeActive()
 
-    // then: both callbacks are called, though no window changed
-    expect(keyWindowValues) == [true]
-    expect(otherWindowValues) == [false]
+    // then: no callback is called
+    expect(callCount) == 0
+  }
+
+  func test_onKeyChanged_changedInEarlierCallback_doesNotRepeatValue() {
+    // given: a window whose first callback makes it resign key, then become key again
+    let window = makeWindow()
+    var values1: [Bool] = []
+    var values2: [Bool] = []
+    window.onKeyChanged { [weak window] isKey in
+      values1.append(isKey)
+      if let window, values1.count < 3 {
+        self.setKey(!isKey, window)
+      }
+    }
+    window.onKeyChanged { values2.append($0) }
+
+    // when: the window becomes key
+    setKey(true, window)
+
+    // then: the first callback gets every change, and the second one gets the final value once
+    expect(values1) == [true, false, true]
+    expect(values2) == [true]
+  }
+
+  func test_onKeyChanged_changedBackInEarlierCallback() {
+    // given: a window whose first callback makes it resign key
+    let window = makeWindow()
+    var values1: [Bool] = []
+    var values2: [Bool] = []
+    window.onKeyChanged { [weak window] isKey in
+      values1.append(isKey)
+      if let window, isKey {
+        self.setKey(false, window)
+      }
+    }
+    window.onKeyChanged { values2.append($0) }
+
+    // when: the window becomes key
+    setKey(true, window)
+
+    // then: the second callback isn't called, since the window isn't key again when its turn comes
+    expect(values1) == [true, false]
+    expect(values2) == []
   }
 
   func test_onKeyChanged_callImmediately() {
@@ -213,6 +260,12 @@ class NSWindow_EventsTests: XCTestCase {
     keyWindow.onKeyChanged { values.append($0) }
 
     // then: it isn't called
+    expect(values) == [true, false]
+
+    // when: the app becomes active
+    postAppDidBecomeActive()
+
+    // then: no callback is called again with the same value
     expect(values) == [true, false]
   }
 
@@ -523,7 +576,7 @@ class NSWindow_EventsTests: XCTestCase {
       }
 
       // when: the event happens
-      post(event.notification, window)
+      post(event, window)
 
       // then: the callbacks are called in the order they were added
       expect(calls, event.name) == [1, 2, 3]
@@ -540,7 +593,7 @@ class NSWindow_EventsTests: XCTestCase {
       event.addCallback(window2) { calls.append(2) }
 
       // when: the event happens in one window
-      post(event.notification, window2)
+      post(event, window2)
 
       // then: only its callback is called
       expect(calls, event.name) == [2]
@@ -556,14 +609,14 @@ class NSWindow_EventsTests: XCTestCase {
       token = event.addCallback(window) { callCount += 1 }
 
       // when: the event happens
-      post(event.notification, window)
+      post(event, window)
 
       // then: the callback is called
       expect(callCount, event.name) == 1
 
       // when: the event happens after cancelling with a weak reference to the token
       token?.cancel()
-      post(event.notification, window)
+      post(event, window)
 
       // then: the callback isn't called, and the window released the token
       expect(callCount, event.name) == 1
@@ -583,7 +636,7 @@ class NSWindow_EventsTests: XCTestCase {
       // when: the event happens after one callback is cancelled twice
       tokens[1].cancel()
       tokens[1].cancel()
-      post(event.notification, window)
+      post(event, window)
 
       // then: the other callbacks are called
       expect(calls, event.name) == [1, 3]
@@ -598,14 +651,14 @@ class NSWindow_EventsTests: XCTestCase {
       event.addCallback(window) { calls.append(1) }.cancel()
 
       // when: the event happens
-      post(event.notification, window)
+      post(event, window)
 
       // then: the callback isn't called
       expect(calls, event.name) == []
 
       // when: the event happens after adding a callback again
       event.addCallback(window) { calls.append(2) }
-      post(event.notification, window)
+      post(event, window)
 
       // then: the new callback is called once
       expect(calls, event.name) == [2]
@@ -625,14 +678,14 @@ class NSWindow_EventsTests: XCTestCase {
       token = event.addCallback(window) { calls.append(2) }
 
       // when: the event happens
-      post(event.notification, window)
+      post(event, window)
 
       // then: the cancelled callback is still called for this event
       expect(calls, event.name) == [1, 2]
 
       // when: the event happens again
       calls = []
-      post(event.notification, window)
+      post(event, window)
 
       // then: the cancelled callback isn't called
       expect(calls, event.name) == [1]
@@ -652,8 +705,8 @@ class NSWindow_EventsTests: XCTestCase {
       tokens.append(event.addCallback(window) { calls.append(2) })
 
       // when: the event happens twice
-      post(event.notification, window)
-      post(event.notification, window)
+      post(event, window)
+      post(event, window)
 
       // then: every callback is called for the first event only
       expect(calls, event.name) == [1, 2]
@@ -675,14 +728,14 @@ class NSWindow_EventsTests: XCTestCase {
       }
 
       // when: the event happens
-      post(event.notification, window)
+      post(event, window)
 
       // then: the new callback isn't called for this event
       expect(calls, event.name) == [1]
 
       // when: the event happens again
       calls = []
-      post(event.notification, window)
+      post(event, window)
 
       // then: both callbacks are called
       expect(calls, event.name) == [1, 2]
@@ -791,6 +844,24 @@ class NSWindow_EventsTests: XCTestCase {
     Event(name: "onOcclusionStateChanged", notification: NSWindow.didChangeOcclusionStateNotification) { window, callback in window.onOcclusionStateChanged { _ in callback() } },
     Event(name: "onScreenChanged", notification: NSWindow.didChangeScreenNotification) { window, callback in window.onScreenChanged(block: callback) },
   ]
+
+  /// Posts an event's notification, after making the change that it reports.
+  private func post(_ event: Event, _ window: TestWindow) {
+    if event.notification == NSWindow.didBecomeKeyNotification {
+      window.isKeyWindow.toggle()
+    }
+    post(event.notification, window)
+  }
+
+  /// Sets whether a window is the key window, then posts the notification that reports it.
+  private func setKey(_ isKey: Bool, _ window: TestWindow) {
+    window.isKeyWindow = isKey
+    post(isKey ? NSWindow.didBecomeKeyNotification : NSWindow.didResignKeyNotification, window)
+  }
+
+  private func postAppDidBecomeActive() {
+    NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApplication.shared)
+  }
 
   private func makeWindow() -> TestWindow {
     let window = TestWindow()
