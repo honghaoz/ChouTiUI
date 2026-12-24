@@ -51,6 +51,9 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
   #if os(iOS)
   /// A row of tiles wider than the page, to try a swipe back over a sideways scroll view.
   private let scrollView = UIScrollView()
+
+  /// The view between the bar and the tiles, which scrolls if its buttons don't fit, such as in landscape.
+  private var pageView: RouterDemoPageView?
   #endif
 
   init(title: String, color: Color, depth: Int = 0, router: Router) {
@@ -74,15 +77,11 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
       RouterDemoPageView.Button("Shadow", action: { [weak self] in self?.navigationBarHasShadow.toggle() }),
     ] + Self.swipeBackButtons(page: self))
     addSubview(pageView)
-    pageView.makeFullSizeInSuperView()
 
     #if os(iOS)
-    // another page can change the swipe while this one is covered
-    viewAppearance.observe { [weak self] appearance in
-      if appearance.isAppearing {
-        self?.updateTitle()
-      }
-    }.store(in: bindingObservationStorage)
+    self.pageView = pageView
+    backgroundColor = color
+    updateTitle()
 
     for index in 0 ..< Constants.tileCount {
       let tile = UILabel(frame: CGRect(x: CGFloat(index) * Constants.tileSize, y: 0, width: Constants.tileSize, height: Constants.tileSize))
@@ -93,6 +92,8 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
     }
     scrollView.contentSize = CGSize(width: CGFloat(Constants.tileCount) * Constants.tileSize, height: Constants.tileSize)
     addSubview(scrollView)
+    #else
+    pageView.makeFullSizeInSuperView()
     #endif
   }
 
@@ -100,7 +101,10 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
   override func layoutSubviews() {
     super.layoutSubviews()
 
-    scrollView.frame = CGRect(x: 0, y: bounds.height - Constants.tileSize - Constants.scrollViewBottomInset, width: bounds.width, height: Constants.tileSize)
+    let scrollViewY = bounds.height - Constants.tileSize - Constants.scrollViewBottomInset
+    scrollView.frame = CGRect(x: 0, y: scrollViewY, width: bounds.width, height: Constants.tileSize)
+    let pageViewY = NavigationBar.defaultHeight
+    pageView?.frame = CGRect(x: 0, y: pageViewY, width: bounds.width, height: scrollViewY - pageViewY)
   }
   #endif
 
@@ -147,7 +151,8 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
   private func toggleFullSwipe() {
     if let navigationView = router?.navigationView as? NavigationView {
       navigationView.swipeBack = navigationView.swipeBack == .full ? .edge : .full
-      updateTitle()
+      // the back button shows the title of the page below
+      navigationView.pages.forEach { ($0 as? NavigationDemoPage)?.updateTitle() }
     }
   }
 
@@ -198,7 +203,7 @@ final class NavigationDemoPage: BaseView, NavigationPageType {
     static let tileSize: CGFloat = 80
 
     /// The distance from the scroll view to the bottom of the page.
-    static let scrollViewBottomInset: CGFloat = 80
+    static let scrollViewBottomInset: CGFloat = 20
     #endif
   }
 }

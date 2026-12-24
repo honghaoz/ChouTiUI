@@ -51,13 +51,13 @@ final class ThemePage: BaseView, NavigationPageType {
     addSubview(label)
     label.makeFullSizeInSuperView()
 
-    showTheme(theme)
     let binding: any BindingType<Theme>
     if #available(iOS 17.0, *) {
       binding = themeBinding
     } else {
       binding = ThemeMonitor.shared.themeBinding
     }
+    showTheme(binding.value)
     binding.observe { [weak self] theme in
       self?.showTheme(theme)
     }.store(in: bindingObservationStorage)
