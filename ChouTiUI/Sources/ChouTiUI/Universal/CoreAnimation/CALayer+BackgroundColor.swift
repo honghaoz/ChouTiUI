@@ -47,8 +47,6 @@ import ChouTi
 private enum AssociateKey {
   static let background = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   static let backgroundGradientLayer = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
-  static let animationGradientLayer = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
-  static let solidColorAnimation = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 }
 
 public extension CALayer {
@@ -58,6 +56,8 @@ public extension CALayer {
   /// Setting a solid color updates the layer's `backgroundColor`. Setting a gradient color installs a gradient layer
   /// at the bottom of the layer that tracks the layer's bounds.
   ///
+  /// Setting another color ends a running `animateBackground(from:to:timing:)` that involves a gradient.
+  ///
   /// - Note: Don't set the layer's `backgroundColor` directly when using this property: doing so leaves the stored
   ///   `background` value out of sync with the layer's actual background.
   var background: UnifiedColor? {
@@ -65,13 +65,15 @@ public extension CALayer {
       getAssociatedObject(for: AssociateKey.background) as? UnifiedColor
     }
     set {
-      let oldBackground = background
-      setAssociatedObject(newValue, for: AssociateKey.background)
-      updateBackground(oldBackground: oldBackground)
+      if newValue == background, backgroundGradientLayer?.isAnimatingGradient == true {
+        return // the animation is on its way to this color
+      }
+      setBackground(newValue)
     }
   }
 
-  /// An optional gradient layer used as the background layer.
+  /// The gradient layer used as the background layer, `nil` when the background is neither a gradient nor animating from
+  /// one.
   @_spi(Private)
   private(set) var backgroundGradientLayer: BaseCAGradientLayer? {
     get {
@@ -82,79 +84,48 @@ public extension CALayer {
     }
   }
 
-  private func updateBackground(oldBackground: UnifiedColor?) {
-    switch (oldBackground, background) {
-    case (nil, nil):
-      ChouTi.assert(backgroundGradientLayer == nil)
-      backgroundColor = nil
-      isOpaque = false
-      backgroundGradientLayer = nil
+  /// Sets the background and ends a running animation that involves a gradient.
+  ///
+  /// - Parameter newBackground: The new background.
+  private func setBackground(_ newBackground: UnifiedColor?) {
+    setAssociatedObject(newBackground, for: AssociateKey.background)
 
-    case (nil, .some(let newBackgroundColor)):
-      // add new background color
-      ChouTi.assert(backgroundGradientLayer == nil)
-
-      switch newBackgroundColor {
-      case .gradient(let gradient):
-        backgroundColor = nil
-        isOpaque = false
-
-        // add gradient
-        let gradientLayer = BaseCAGradientLayer()
-        gradientLayer.setBackgroundGradientColor(gradient.gradientColor)
-        addBackgroundSublayer(gradientLayer, at: 0)
-        backgroundGradientLayer = gradientLayer
-
-      case .color(let color):
-        // add solid color
-        backgroundColor = color.cgColor
-        isOpaque = color.isOpaque
-      }
-
-    case (_, nil):
-      // remove background color
-      backgroundColor = nil
-      isOpaque = false
+    switch newBackground {
+    case nil:
       removeBackgroundGradientLayer()
-
-    case (.some(let oldBackgroundColor), .some(let newBackgroundColor)):
-      switch (oldBackgroundColor, newBackgroundColor) {
-      case (.gradient, .gradient(let newGradient)):
-        // gradient -> gradient
-        backgroundColor = nil
-        isOpaque = false
-
-        // reuse gradient
-        ChouTi.assert(backgroundGradientLayer != nil)
-        backgroundGradientLayer?.setBackgroundGradientColor(newGradient.gradientColor)
-
-      case (.color, .gradient(let newGradient)):
-        // solid -> gradient
-        backgroundColor = nil
-        isOpaque = false
-
-        let gradientLayer = BaseCAGradientLayer()
-        gradientLayer.setBackgroundGradientColor(newGradient.gradientColor)
-        addBackgroundSublayer(gradientLayer, at: 0)
-        backgroundGradientLayer = gradientLayer
-
-      case (.gradient, .color(let newColor)):
-        // gradient -> solid
-        backgroundColor = newColor.cgColor
-        isOpaque = newColor.isOpaque
-
-        // remove gradient
-        ChouTi.assert(backgroundGradientLayer != nil)
-        removeBackgroundGradientLayer()
-
-      case (.color, .color(let newColor)):
-        // solid -> solid
-        backgroundColor = newColor.cgColor
-        isOpaque = newColor.isOpaque
-
-        ChouTi.assert(backgroundGradientLayer == nil)
-      }
+      backgroundColor = nil
+      isOpaque = false
+    case .color(let color):
+      removeBackgroundGradientLayer()
+      backgroundColor = color.cgColor
+      isOpaque = color.isOpaque
+    case .gradient(let gradient):
+      backgroundColor = nil
+      isOpaque = false
+      makeBackgroundGradientLayerIfNeeded().setGradient(gradient.gradientColor)
     }
+  }
+
+  private func makeBackgroundGradientLayerIfNeeded() -> BaseCAGradientLayer {
+    if let backgroundGradientLayer {
+      return backgroundGradientLayer
+    }
+    let gradientLayer = BaseCAGradientLayer()
+    addBackgroundSublayer(gradientLayer, at: 0)
+    backgroundGradientLayer = gradientLayer
+    return gradientLayer
+  }
+
+  private func removeBackgroundGradientLayer() {
+    guard let backgroundGradientLayer else {
+      return
+    }
+    CATransaction.disableAnimations {
+      backgroundGradientLayer.removeFromSuperlayer()
+    }
+    self.backgroundGradientLayer = nil
+    // the animation that holds back the solid color while the gradient animates to it
+    removeAnimation(forKey: Constants.backgroundColorKeyPath)
   }
 }
 
@@ -202,292 +173,256 @@ public extension CALayer {
 
 public extension CALayer {
 
-  /// The gradient layer used for the background color animation.
-  private var animationGradientLayer: AnimatedGradientLayer? {
-    get {
-      getAssociatedObject(for: AssociateKey.animationGradientLayer) as? AnimatedGradientLayer
-    }
-    set {
-      setAssociatedObject(newValue, for: AssociateKey.animationGradientLayer)
-    }
-  }
-
-  /// The solid color animation of the layer.
-  private var solidColorAnimation: CABasicAnimation? {
-    get {
-      getAssociatedObject(for: AssociateKey.solidColorAnimation) as? CABasicAnimation
-    }
-    set {
-      setAssociatedObject(newValue, for: AssociateKey.solidColorAnimation)
-    }
-  }
-
   /// Animate the background color of the layer.
   ///
   /// The layer's `background` property will be updated to the new color.
   ///
   /// - Note: Animating from one gradient to another requires both gradients to have the same type (e.g. linear -> linear).
   ///   For mismatched types (e.g. linear -> radial), the background is updated to the new value without animation.
-  /// - Note: Animations involving a gradient run on a temporary gradient layer, inserted above the background gradient
-  ///   layer (if any) and below the layer's content sublayers. The temporary layer is removed when the animation ends.
-  /// - Note: Timings with a `delay` are not fully supported: the layer's background is updated to the target value
-  ///   immediately, so the layer shows the target value during the delay, before the animation starts.
   ///
   /// - Parameters:
   ///   - fromColor: The from color. If `nil`, the current background color will be used. Default is `nil`.
   ///   - toColor: The to color. If `nil`, the background color will be cleared.
   ///   - timing: The timing of the animation.
   func animateBackground(from fromColor: UnifiedColor? = nil, to toColor: UnifiedColor?, timing: AnimationTiming) {
-    let fromColor: UnifiedColor = fromColor ?? {
-      if let animationGradientLayer {
-        // has animation gradient layer, there's a in-progress animation, use the current background color
-        let presentation = animationGradientLayer.presentation() ?? animationGradientLayer
-        let colors = presentation.getColors()
-        let locations = presentation.getLocations()
-        let startPoint = presentation.getStartPoint()
-        let endPoint = presentation.getEndPoint()
-
-        switch animationGradientLayer.type {
-        case .axial:
-          // linear
-          return .linearGradient(LinearGradientColor(colors: colors, locations: locations, startPoint: startPoint, endPoint: endPoint))
-        case .radial:
-          // radial
-          return .radialGradient(RadialGradientColor(colors: colors, locations: locations, startPoint: startPoint, endPoint: endPoint))
-        case .conic:
-          // angular
-          return .angularGradient(AngularGradientColor(colors: colors, locations: locations, startPoint: startPoint, endPoint: endPoint))
-        default:
-          ChouTi.assertFailure("unsupported gradient type: \(animationGradientLayer.type)")
-          return .linearGradient(LinearGradientColor(colors: colors, locations: locations, startPoint: startPoint, endPoint: endPoint))
-        }
-      } else if solidColorAnimation != nil {
-        // has solid color animation, there's a in-progress animation, use the current background color
-        return UnifiedColor.color(Color.from(cgColor: presentation().assertNotNil("missing presentation layer")?.backgroundColor ?? backgroundColor ?? .clear))
-      } else {
-        // no animation, just use the model value
-        return background ?? UnifiedColor.color(Color.from(cgColor: backgroundColor ?? .clear))
-      }
-    }()
-
-    let toColor: UnifiedColor = toColor ?? UnifiedColor.color(.clear)
-
-    switch (fromColor, toColor) {
-    case (.color(let fromSolidColor), .color(let toSolidColor)):
-      // solid -> solid
-      ChouTi.assert(animationGradientLayer == nil, "animationGradientLayer should be nil")
-      animate(
-        keyPath: "backgroundColor",
-        timing: timing,
-        from: { _ in fromSolidColor.cgColor },
-        to: { _ in toSolidColor.cgColor },
-        updateAnimation: { [weak self] animation in
-          self?.solidColorAnimation = animation
-
-          animation.delegate = AnimationDelegate(
-            animationDidStop: { [weak self, weak animation] _, finished in
-              if self?.solidColorAnimation === animation {
-                self?.solidColorAnimation = nil
-              }
-            }
-          )
-        }
-      )
-    case (.color(let fromSolidColor), .gradient(let toGradientColor)):
-      // solid -> gradient
-      let (gradientLayer, animationId) = prepareAnimationGradientLayer(with: toGradientColor)
-      let teardownDelegate = makeTearDownAnimationDelegate(animationId: animationId)
-
-      gradientLayer.animate(
-        keyPath: "colors",
-        timing: timing,
-        from: { layer in
-          guard let colors = layer.colors else {
-            ChouTi.assertFailure("unexpected missing gradient colors")
-            return nil
-          }
-          return Array(repeating: fromSolidColor.cgColor, count: colors.count)
-        },
-        to: { layer in layer.colors },
-        updateAnimation: { $0.delegate = teardownDelegate }
-      )
-    case (.gradient(let fromGradientColor), .color(let toSolidColor)):
-      // gradient -> solid
-      let (gradientLayer, animationId) = prepareAnimationGradientLayer(with: fromGradientColor)
-      let teardownDelegate = makeTearDownAnimationDelegate(animationId: animationId)
-
-      gradientLayer.animate(
-        keyPath: "colors",
-        timing: timing,
-        from: { layer in layer.colors },
-        to: { layer in
-          guard let colors = layer.colors else {
-            ChouTi.assertFailure("unexpected missing gradient colors")
-            return nil
-          }
-          return Array(repeating: toSolidColor.cgColor, count: colors.count)
-        },
-        updateAnimation: { $0.delegate = teardownDelegate }
-      )
-    case (.gradient(let fromGradientColor), .gradient(let toGradientColor)):
-      // gradient -> gradient
-      ChouTi.assert(fromGradientColor.gradientLayerType == toGradientColor.gradientLayerType, "mismatch gradient layer type")
-      guard fromGradientColor.gradientLayerType == toGradientColor.gradientLayerType else {
-        // can't animate between different gradient layer types, skip the animation and let the background update below
-        // apply the new background directly. tear down any in-progress animation gradient layer so that it doesn't
-        // cover the new background.
-        tearDownAnimationGradientLayer()
-        break
-      }
-
-      let (gradientLayer, animationId) = prepareAnimationGradientLayer(with: toGradientColor)
-      let teardownDelegate = makeTearDownAnimationDelegate(animationId: animationId)
-
-      // Core Animation can't interpolate arrays of different lengths (the animation jumps discretely), so pad the
-      // shorter colors/locations to the same length. Repeating the last color/location adds zero-width gradient stops,
-      // which render identically to the original gradient.
-      let colorCount = max(fromGradientColor.colors.count, toGradientColor.colors.count)
-      let fromColors = fromGradientColor.colors.map(\.cgColor).padded(to: colorCount)
-      let toColors = toGradientColor.colors.map(\.cgColor).padded(to: colorCount)
-      let fromLocations = fromGradientColor.locationNSNumbers.padded(to: colorCount)
-      let toLocations = toGradientColor.locationNSNumbers.padded(to: colorCount)
-
-      gradientLayer.animate(
-        keyPath: "colors",
-        timing: timing,
-        from: { _ in fromColors },
-        to: { _ in toColors },
-        updateAnimation: { $0.delegate = teardownDelegate }
-      )
-      gradientLayer.animate(
-        keyPath: "locations",
-        timing: timing,
-        from: { _ in fromLocations },
-        to: { _ in toLocations }
-      )
-      gradientLayer.animate(
-        keyPath: "startPoint",
-        timing: timing,
-        from: { _ in fromGradientColor.startPoint.cgPoint },
-        to: { _ in toGradientColor.startPoint.cgPoint }
-      )
-      gradientLayer.animate(
-        keyPath: "endPoint",
-        timing: timing,
-        from: { _ in fromGradientColor.endPoint.cgPoint },
-        to: { _ in toGradientColor.endPoint.cgPoint }
-      )
-    }
+    let fromColor = fromColor ?? backgroundOnScreen
+    let toColor = toColor ?? .color(.clear)
 
     CATransaction.disableAnimations { // disable the implicit animation
-      background = toColor
-    }
-  }
+      switch (fromColor, toColor) {
+      case (.color(let fromSolidColor), .color(let toSolidColor)):
+        setBackground(toColor)
+        animate(
+          keyPath: Constants.backgroundColorKeyPath,
+          timing: timing,
+          from: { _ in fromSolidColor.cgColor },
+          to: { _ in toSolidColor.cgColor }
+        )
 
-  /// Prepare the animation gradient layer for a background animation.
-  ///
-  /// - Parameter gradientColor: The gradient color to set on the animation gradient layer, without an implicit animation.
-  /// - Returns: The animation gradient layer, tagged with a new animation id.
-  private func prepareAnimationGradientLayer(with gradientColor: GradientColorType) -> (gradientLayer: AnimatedGradientLayer, animationId: MachTimeId) {
-    let gradientLayer = CATransaction.disableAnimations {
-      let gradientLayer = prepareAnimationGradientLayer()
-      gradientLayer.setBackgroundGradientColor(gradientColor)
-      return gradientLayer
-    }
+      case (.color(let fromSolidColor), .gradient(let toGradientColor)):
+        setBackground(toColor)
+        removeAnimation(forKey: Constants.backgroundColorKeyPath)
+        let toGradient = Gradient(toGradientColor.gradientColor)
+        makeBackgroundGradientLayerIfNeeded().animateGradient(from: toGradient.filled(with: fromSolidColor), to: toGradient, timing: timing)
 
-    let animationId = MachTimeId.id()
-    gradientLayer.animationId = animationId
-    return (gradientLayer, animationId)
-  }
+      case (.gradient(let fromGradientColor), .color(let toSolidColor)):
+        animateBackground(from: fromGradientColor.gradientColor, to: toSolidColor, timing: timing)
 
-  /// Make an animation delegate that tears down the animation gradient layer when the animation stops.
-  ///
-  /// - Parameter animationId: The id of the animation that the delegate is attached to. The teardown only happens if the
-  ///   animation gradient layer's current animation id still matches this id, so that a stale animation's completion
-  ///   doesn't tear down the animation gradient layer reused by a newer animation.
-  /// - Returns: The animation delegate.
-  private func makeTearDownAnimationDelegate(animationId: MachTimeId) -> AnimationDelegate {
-    AnimationDelegate(
-      animationDidStop: { [weak self] _, _ in
-        if self?.animationGradientLayer?.animationId == animationId {
-          self?.tearDownAnimationGradientLayer()
+      case (.gradient(let fromGradientColor), .gradient(let toGradientColor)):
+        setBackground(toColor)
+        removeAnimation(forKey: Constants.backgroundColorKeyPath)
+
+        ChouTi.assert(fromGradientColor.gradientLayerType == toGradientColor.gradientLayerType, "mismatch gradient layer type")
+        guard fromGradientColor.gradientLayerType == toGradientColor.gradientLayerType else {
+          // can't animate between different gradient layer types
+          return
         }
+        makeBackgroundGradientLayerIfNeeded().animateGradient(
+          from: Gradient(fromGradientColor.gradientColor),
+          to: Gradient(toGradientColor.gradientColor),
+          timing: timing
+        )
+      }
+    }
+  }
+
+  /// Animates the background from a gradient to a solid color.
+  ///
+  /// The gradient layer animates to the solid color while the layer's own background color is held back, so that only one
+  /// of them shows at any time. When the animations end, the gradient layer is clear and the background color shows.
+  ///
+  /// - Parameters:
+  ///   - fromGradientColor: The gradient to animate from.
+  ///   - toSolidColor: The solid color to animate to.
+  ///   - timing: The timing of the animation.
+  private func animateBackground(from fromGradientColor: GradientColorType, to toSolidColor: Color, timing: AnimationTiming) {
+    setAssociatedObject(UnifiedColor.color(toSolidColor), for: AssociateKey.background)
+
+    var beginTime: CFTimeInterval = 0
+    animate(
+      keyPath: Constants.backgroundColorKeyPath,
+      timing: timing,
+      from: { _ in Color.clear.cgColor },
+      to: { _ in Color.clear.cgColor },
+      model: { _ in toSolidColor.cgColor },
+      updateAnimation: { beginTime = $0.beginTime }
+    )
+    isOpaque = toSolidColor.isOpaque
+
+    let gradientLayer = makeBackgroundGradientLayerIfNeeded()
+    gradientLayer.setGradient(fromGradientColor)
+    let fromGradient = Gradient(fromGradientColor)
+    gradientLayer.animateGradient(
+      from: fromGradient,
+      to: fromGradient.filled(with: toSolidColor),
+      model: fromGradient.filled(with: .clear),
+      timing: timing,
+      beginTime: beginTime,
+      completion: { [weak self, weak gradientLayer] in
+        // another animation can have taken over the gradient layer
+        guard let self, let gradientLayer, gradientLayer === backgroundGradientLayer, !gradientLayer.isAnimatingGradient else {
+          return
+        }
+        if case .gradient = background {
+          return
+        }
+        removeBackgroundGradientLayer()
       }
     )
+    if !gradientLayer.isAnimatingGradient {
+      removeBackgroundGradientLayer() // the timing has no duration
+    }
   }
 
-  private func prepareAnimationGradientLayer() -> AnimatedGradientLayer {
-    if let animationGradientLayer {
-      return animationGradientLayer
+  /// The background color on screen, while an animation can run.
+  private var backgroundOnScreen: UnifiedColor {
+    if let backgroundGradientLayer, backgroundGradientLayer.isAnimatingGradient, let shownLayer = backgroundGradientLayer.presentation() {
+      let gradient = Gradient(shownLayer)
+      switch shownLayer.type {
+      case .axial:
+        return .linearGradient(LinearGradientColor(colors: gradient.colors, locations: gradient.locations, startPoint: gradient.startPoint, endPoint: gradient.endPoint))
+      case .radial:
+        return .radialGradient(RadialGradientColor(colors: gradient.colors, locations: gradient.locations, startPoint: gradient.startPoint, endPoint: gradient.endPoint))
+      case .conic:
+        return .angularGradient(AngularGradientColor(colors: gradient.colors, locations: gradient.locations, startPoint: gradient.startPoint, endPoint: gradient.endPoint))
+      default:
+        ChouTi.assertFailure("unsupported gradient type: \(shownLayer.type)")
+      }
     }
-
-    let gradientLayer = AnimatedGradientLayer()
-
-    // insert the animation gradient layer below the layer's content sublayers so that the animating background doesn't
-    // cover the layer's content:
-    // - if there's a background gradient layer, insert just above it.
-    // - otherwise, insert at the bottom. if the background is updated to a gradient at the end of `animateBackground`,
-    //   the new background gradient layer is inserted at index 0, which places it right below this animation gradient layer.
-    let index: UInt32
-    if let backgroundGradientLayer,
-       let backgroundGradientLayerIndex = sublayers?.firstIndex(where: { $0 === backgroundGradientLayer })
-    {
-      index = UInt32(backgroundGradientLayerIndex) + 1
-    } else {
-      index = 0
+    if animation(forKey: Constants.backgroundColorKeyPath) != nil, let color = presentation()?.backgroundColor {
+      return .color(Color.from(cgColor: color))
     }
-    addBackgroundSublayer(gradientLayer, at: index)
-
-    self.animationGradientLayer = gradientLayer
-    return gradientLayer
-  }
-
-  private func tearDownAnimationGradientLayer() {
-    CATransaction.disableAnimations {
-      animationGradientLayer?.removeFromSuperlayer()
-    }
-    animationGradientLayer = nil
-  }
-
-  private func removeBackgroundGradientLayer() {
-    CATransaction.disableAnimations {
-      backgroundGradientLayer?.removeFromSuperlayer()
-    }
-    backgroundGradientLayer = nil
+    return background ?? .color(Color.from(cgColor: backgroundColor ?? Color.clear.cgColor))
   }
 }
 
-private final class AnimatedGradientLayer: BaseCAGradientLayer {
+// MARK: - Gradient
 
-  /// The id for the animation running on this layer.
-  var animationId: MachTimeId?
+/// The values of a gradient that animate.
+private struct Gradient {
+
+  var colors: [Color]
+  var locations: [CGFloat]
+  var startPoint: UnitPoint
+  var endPoint: UnitPoint
+
+  init(_ gradientColor: GradientColorType) {
+    colors = gradientColor.colors
+    locations = gradientColor.locationNSNumbers.map { CGFloat($0.doubleValue) }
+    startPoint = gradientColor.startPoint
+    endPoint = gradientColor.endPoint
+  }
+
+  init(_ layer: CAGradientLayer) {
+    colors = (layer.colors ?? []).map { Color.from(cgColor: $0 as! CGColor) } // swiftlint:disable:this force_cast
+    locations = (layer.locations ?? []).map { CGFloat($0.doubleValue) }
+    startPoint = UnitPoint(x: layer.startPoint.x, y: layer.startPoint.y)
+    endPoint = UnitPoint(x: layer.endPoint.x, y: layer.endPoint.y)
+  }
+
+  /// Returns the gradient that looks like a solid color.
+  ///
+  /// - Parameter solidColor: The solid color.
+  /// - Returns: The gradient, with the same locations and points.
+  func filled(with solidColor: Color) -> Gradient {
+    var gradient = self
+    // a clear color is black underneath, so an animation to or from it darkens the gradient. the gradient's own colors
+    // only fade
+    gradient.colors = solidColor.cgColor.alpha == 0
+      ? colors.map { $0.withAlphaComponent(0) }
+      : colors.map { _ in solidColor }
+    return gradient
+  }
+
+  /// Returns the gradient with more color stops, which looks the same.
+  ///
+  /// - Parameter count: The number of color stops to have.
+  /// - Returns: The gradient.
+  func padded(to count: Int) -> Gradient {
+    var gradient = self
+    gradient.colors = colors.padded(to: count)
+    gradient.locations = locations.padded(to: count)
+    return gradient
+  }
 }
 
 private extension CAGradientLayer {
 
-  /// Get the colors of the gradient layer.
-  func getColors() -> [Color] {
-    (colors ?? []).map { value -> Color in
-      Color.from(cgColor: value as! CGColor) // swiftlint:disable:this force_cast
+  /// Whether `animateGradient` is running.
+  var isAnimatingGradient: Bool {
+    animation(forKey: Constants.colorsKeyPath) != nil
+  }
+
+  /// Sets the gradient and ends a running animation of it.
+  ///
+  /// - Parameter gradientColor: The new gradient.
+  func setGradient(_ gradientColor: GradientColorType) {
+    removeGradientAnimations()
+    setBackgroundGradientColor(gradientColor)
+  }
+
+  /// Animates the gradient.
+  ///
+  /// - Parameters:
+  ///   - fromGradient: The gradient to animate from.
+  ///   - toGradient: The gradient to animate to.
+  ///   - model: The gradient to have when the animation ends. If `nil`, it's the gradient to animate to.
+  ///   - timing: The timing of the animation.
+  ///   - beginTime: The begin time of the animation. If `nil`, it begins as the timing says.
+  ///   - completion: Called when the animation ends or is replaced.
+  func animateGradient(from fromGradient: Gradient,
+                       to toGradient: Gradient,
+                       model: Gradient? = nil,
+                       timing: AnimationTiming,
+                       beginTime: CFTimeInterval? = nil,
+                       completion: (() -> Void)? = nil)
+  {
+    removeGradientAnimations()
+
+    // Core Animation can't interpolate arrays of different lengths (the animation jumps discretely), so pad the shorter
+    // colors/locations to the same length. Repeating the last color/location adds zero-width gradient stops, which render
+    // identically to the original gradient.
+    let count = max(fromGradient.colors.count, toGradient.colors.count)
+    let from = fromGradient.padded(to: count)
+    let to = toGradient.padded(to: count)
+    let model = model ?? toGradient
+
+    var beginTime = beginTime
+    func animate(_ keyPath: String, from: Any, to: Any, model: Any, completion: (() -> Void)? = nil) {
+      self.animate(
+        keyPath: keyPath,
+        timing: timing,
+        from: { _ in from },
+        to: { _ in to },
+        model: { _ in model },
+        updateAnimation: { animation in
+          // all of the animations begin at the same time
+          animation.beginTime = beginTime ?? animation.beginTime
+          beginTime = animation.beginTime
+          if let completion {
+            animation.delegate = AnimationDelegate(animationDidStop: { _, _ in completion() })
+          }
+        }
+      )
+    }
+
+    animate(Constants.colorsKeyPath, from: from.colors.map(\.cgColor), to: to.colors.map(\.cgColor), model: model.colors.map(\.cgColor), completion: completion)
+    if from.locations != to.locations {
+      animate(Constants.locationsKeyPath, from: from.locations, to: to.locations, model: model.locations)
+    }
+    if from.startPoint != to.startPoint {
+      animate(Constants.startPointKeyPath, from: from.startPoint.cgPoint, to: to.startPoint.cgPoint, model: model.startPoint.cgPoint)
+    }
+    if from.endPoint != to.endPoint {
+      animate(Constants.endPointKeyPath, from: from.endPoint.cgPoint, to: to.endPoint.cgPoint, model: model.endPoint.cgPoint)
     }
   }
 
-  func getLocations() -> [CGFloat] {
-    (locations ?? []).map { CGFloat($0.doubleValue) }
+  private func removeGradientAnimations() {
+    for keyPath in [Constants.colorsKeyPath, Constants.locationsKeyPath, Constants.startPointKeyPath, Constants.endPointKeyPath] {
+      removeAnimation(forKey: keyPath)
+    }
   }
-
-  func getStartPoint() -> UnitPoint {
-    UnitPoint(x: startPoint.x, y: startPoint.y)
-  }
-
-  func getEndPoint() -> UnitPoint {
-    UnitPoint(x: endPoint.x, y: endPoint.y)
-  }
-}
-
-private extension CGColor {
-
-  static let clear = Color.clear.cgColor
 }
 
 private extension Array {
@@ -504,19 +439,12 @@ private extension Array {
   }
 }
 
-// MARK: - Testing
+// MARK: - Constants
 
-#if DEBUG
-
-extension CALayer.Test {
-
-  var animationGradientLayer: BaseCAGradientLayer? {
-    host.animationGradientLayer
-  }
-
-  var solidColorAnimation: CABasicAnimation? {
-    host.solidColorAnimation
-  }
+private enum Constants {
+  static let backgroundColorKeyPath = "backgroundColor"
+  static let colorsKeyPath = "colors"
+  static let locationsKeyPath = "locations"
+  static let startPointKeyPath = "startPoint"
+  static let endPointKeyPath = "endPoint"
 }
-
-#endif
