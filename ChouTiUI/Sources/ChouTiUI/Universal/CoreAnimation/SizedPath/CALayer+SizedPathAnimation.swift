@@ -53,11 +53,18 @@ extension CALayer {
 
     // an animation that stays after its end can have begun long ago
     let runningAnimations = isPaused ? animations : animations.filter { !$0.isAtRest(at: now) }
-    var begin = runningAnimations.reduce(now) { min($0, $1.beginTime(ifUncommitted: now)) }
+    let resizeBegin = runningAnimations.reduce(now) { min($0, $1.beginTime(ifUncommitted: now)) }
+    let end = animations.map { $0.lastChangeTime(ifUncommitted: now) }.max() ?? now
+    // the time that has passed doesn't count towards the longest duration
+    var begin = max(resizeBegin, min(now, end - Constants.maximumKeyframesDuration))
     if let otherBeginTime = otherAnimations.map({ $0.beginTime(ifUncommitted: now) }).min() {
       begin = min(begin, otherBeginTime) - Constants.jumpDuration
     }
-    return sizedPathKeyframes(of: animations, at: now, from: begin, sizedPath: sizedPath)
+    if begin == 0 {
+      // 0 would make it wait for the commit. a layer that is paused at 0 has animations that begin there
+      begin = -Constants.jumpDuration
+    }
+    return sizedPathKeyframes(of: animations, at: now, from: begin, to: end, sizedPath: sizedPath)
   }
 
   // MARK: - Copy
@@ -89,10 +96,10 @@ extension CALayer {
 
   // MARK: - Keyframes
 
-  private func sizedPathKeyframes(of animations: [CAAnimation], at now: TimeInterval, from begin: TimeInterval, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
-    let lastChangeTime = animations.map { $0.lastChangeTime(ifUncommitted: now) }.max() ?? now
-    let duration = max(lastChangeTime - begin, Constants.frameDuration)
-    guard duration <= Constants.maximumKeyframesDuration else {
+  private func sizedPathKeyframes(of animations: [CAAnimation], at now: TimeInterval, from begin: TimeInterval, to end: TimeInterval, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
+    let duration = max(end - begin, Constants.frameDuration)
+    // a frame more, since the duration can be the longest one with a rounding error
+    guard duration <= Constants.maximumKeyframesDuration + Constants.frameDuration else {
       return nil
     }
     let samples = sampledPaths(from: begin, duration: duration, sizedPath: sizedPath) {

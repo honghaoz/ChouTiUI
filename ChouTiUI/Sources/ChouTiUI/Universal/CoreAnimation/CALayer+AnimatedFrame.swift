@@ -57,6 +57,11 @@ extension CALayer {
     return convertTime(now, from: nil) == convertTime(now + 1, from: nil)
   }
 
+  /// Whether the layer has a transform, or gets one from an animation. Its frame isn't at its size then.
+  var isTransformed: Bool {
+    !CATransform3DIsIdentity(transform) || animations().contains(where: \.animatesTransform)
+  }
+
   /// Returns the layer's animations, from the first to begin to the last, and in the order they were added when they begin together.
   ///
   /// That's how they show on screen. It's not the order of `animationKeys()`, which has an animation without a begin time
@@ -78,7 +83,7 @@ extension CALayer {
   ///   - animations: The layer's animations that change its frame, see `frameAnimations(at:)`.
   /// - Returns: The frame, or `nil` if it can't be evaluated, such as for keyframes along a path or a transformed layer.
   func animatedFrame(at time: TimeInterval, animations: [CAAnimation]) -> CGRect? {
-    guard CATransform3DIsIdentity(transform) else {
+    guard !isTransformed else {
       return nil
     }
     guard let geometry = animatedGeometry(FrameGeometry.frameKeyPaths, at: time, animations: animations, commitTime: time) else {
@@ -123,8 +128,9 @@ extension CAAnimation {
 
   /// Whether the animation begins at the commit or at an offset from it, which Core Animation then turns into a time.
   var isUncommitted: Bool {
-    // UIKit sets an offset for an animation with a delay
-    beginTime == 0 || value(forKey: Self.beginTimeModeKey) as? String == "relative"
+    let mode = value(forKey: Self.beginTimeModeKey) as? String
+    // UIKit sets an offset for an animation with a delay. on a layer that is paused at 0, the commit is at 0 too
+    return mode == "relative" || (beginTime == 0 && mode != "absolute")
   }
 
   /// Returns the time that the animation begins at.
@@ -153,6 +159,14 @@ extension CAAnimation {
   /// Whether the animation, or an animation in the group, animates the size.
   var animatesSize: Bool {
     animates(FrameGeometry.sizeKeyPaths)
+  }
+
+  /// Whether the animation, or an animation in the group, animates the transform.
+  fileprivate var animatesTransform: Bool {
+    if let group = self as? CAAnimationGroup {
+      return (group.animations ?? []).contains(where: \.animatesTransform)
+    }
+    return (self as? CAPropertyAnimation)?.keyPath?.split(separator: ".").first == "transform"
   }
 
   /// Whether the animation stays on its layer without changing it any more: it's paused, or finished and not removed.

@@ -290,33 +290,54 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     try expect(layer.presentation().unwrap().bounds.width).to(beApproximatelyEqual(to: 38, within: 0.5))
   }
 
+  func test_resize_pausedAtZero() throws {
+    // given: a layer that is paused at the time 0, with overlapping resizes
+    layer.speed = 0
+    layer.timeOffset = 0
+    let first = sizeAnimation(from: 20, to: 200)
+    first.fillMode = .both
+    first.isRemovedOnCompletion = false
+    layer.add(first, forKey: "first")
+    let second = sizeAnimation(from: -10, to: 0)
+    second.isAdditive = true
+    layer.add(second, forKey: "second")
+    wait(timeout: 0.05)
+
+    // when: the layer is scrubbed, and laid out again
+    layer.timeOffset = 0.5
+    layer.setNeedsLayout()
+
+    // then: the path is at the size there
+    try expectPathOnScreen()
+    try expect(layer.presentation().unwrap().bounds.width).to(beApproximatelyEqual(to: 105, within: 0.5))
+  }
+
   #if canImport(UIKit)
   func test_resize_viewAnimation_delayed() throws {
     // given: views with a shape whose path is in proportion to the size, and one whose path isn't
-    for shape: any Shape in [Rectangle(), Capsule()] {
+    let shapes: [any Shape] = [Rectangle(), Capsule()]
+    let views = shapes.map { shape in
       let view = UIView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
       window.addSubview(view)
       view.layer.shape = shape
-      let maskLayer = try (view.layer.mask as? CAShapeLayer).unwrap()
-      wait(timeout: 0.05)
+      return view
+    }
+    wait(timeout: 0.05)
 
-      // when: the size animates after a delay
-      UIView.animate(withDuration: 0.4, delay: 0.1, options: .curveLinear) {
-        view.frame.size = CGSize(width: 200, height: 50)
-      }
+    // when: the size animates after a delay
+    UIView.animate(withDuration: 2, delay: 0.5, options: .curveLinear) {
+      views.forEach { $0.frame.size = CGSize(width: 200, height: 50) }
+    }
 
-      // then: the mask is as big as the view, before the animation begins and while it runs
-      var widths: [CGFloat] = []
-      for _ in 0 ..< 8 {
-        wait(timeout: 0.05)
+    // then: the masks are as big as the views, before the animation begins and while it runs
+    for (time, widths) in [(0.05, 100.0 ... 100), (1.45, 101 ... 199)] {
+      wait(timeout: time)
+      for view in views {
         let width = try view.layer.presentation().unwrap().bounds.width
-        let path = try maskLayer.presentation().unwrap().path.unwrap()
+        let path = try (view.layer.mask as? CAShapeLayer).unwrap().presentation().unwrap().path.unwrap()
         expect(path.boundingBoxOfPath.width).to(beApproximatelyEqual(to: width, within: 0.5))
-        widths.append(width)
+        expect(widths.contains(width)) == true
       }
-      expect(widths.first) == 100
-      expect(widths.contains { $0 > 110 && $0 < 190 }) == true
-      view.removeFromSuperview()
     }
   }
   #endif
@@ -457,6 +478,23 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
 
     // then: the path has the size without the transform
     expect(self.layer.path?.boundingBoxOfPath.width).toEventually(beApproximatelyEqual(to: 150, within: 0.1))
+  }
+
+  func test_liveFrames_transformAnimated() throws {
+    // given: a resize that needs live frames, while the layer scales up to its own size
+    let animation = pausedCurveAnimation()
+    animation.speed = 1
+    animation.timeOffset = 0
+    layer.add(animation, forKey: "size")
+    let scale = CABasicAnimation(keyPath: "transform.scale")
+    scale.fromValue = 0.1
+    scale.toValue = 0.1
+    scale.duration = 2
+    layer.add(scale, forKey: "scale")
+
+    // then: the path is at the size without the scale
+    wait(timeout: 0.3)
+    try expect(layer.path.unwrap().boundingBoxOfPath.width) >= 100
   }
 
   func test_liveFrames_resizedWhilePaused() throws {

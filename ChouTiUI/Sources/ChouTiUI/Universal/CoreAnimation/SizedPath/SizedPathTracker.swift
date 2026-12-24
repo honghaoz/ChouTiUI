@@ -151,7 +151,7 @@ final class SizedPathTracker {
     if liveFrameToken == nil {
       liveFrameToken = layer?.onLiveFrameChange { [weak self] (layer: CAShapeLayer, frame) in
         // the frame has the transform
-        self?.setPath(size: CATransform3DIsIdentity(layer.transform) ? frame.size : layer.sizeOnScreen)
+        self?.setPath(size: layer.isTransformed ? layer.sizeOnScreen : frame.size)
       }
     }
     updatePath()

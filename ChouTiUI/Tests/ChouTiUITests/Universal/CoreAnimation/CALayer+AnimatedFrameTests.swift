@@ -106,6 +106,21 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     expect(self.layer.sizeAnimations(at: 10).map(\.beginTime)) == [5, -0.5]
   }
 
+  func test_animatedFrame_transformAnimated() {
+    // given: a resize, and an animation of the transform to none, by itself and in a group
+    let resize = basic("bounds.size.width", 100, 200)
+    let scale = basic("transform.scale", 0.5, 1)
+    for animation in [scale, group([scale])] {
+      layer.add(animation, forKey: "scale")
+
+      // then: the size is known, and the frame, which the transform changes, isn't
+      let time = Constants.beginTime + 0.5
+      expect(self.layer.animatedFrame(at: time, animations: [resize])) == nil
+      expect(self.layer.animatedSize(at: time, animations: [resize], commitTime: time)?.width) == 150
+    }
+    layer.removeAllAnimations()
+  }
+
   func test_animatedSize_otherAnimationInGroup() {
     // given: a group with a size animation, and one of the position that can't be evaluated
     let position = keyframes([0, 100, 50])

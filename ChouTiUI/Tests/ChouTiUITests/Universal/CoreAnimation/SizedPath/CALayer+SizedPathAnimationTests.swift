@@ -296,6 +296,21 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
     try expect(pathAnimation([first, second], at: 1002).unwrap().beginTime) == 1000
   }
 
+  func test_keyframes_longResizes() throws {
+    // given: a resize of 8 seconds, interrupted by another one
+    let first = basic("bounds.size.width", 100, 200)
+    first.duration = 8
+    let second = basic("bounds.size.width", 10, 0)
+    second.isAdditive = true
+    second.duration = 8
+    second.beginTime = 1005
+
+    // then: the time that has passed doesn't count towards the longest time to make keyframes for
+    let animation = try pathAnimation([first, second], at: 1005).unwrap()
+    expect(animation.beginTime).to(beApproximatelyEqual(to: 1003, within: 1e-6))
+    expect(self.width(of: animation, at: 1006)).to(beApproximatelyEqual(to: 175 + 8.75, within: 0.01))
+  }
+
   func test_keyframes_delayed() throws {
     // given: a resize that begins at an offset from its commit, as UIKit delays it
     let animation = basic("bounds.size.width", 20, 200)
