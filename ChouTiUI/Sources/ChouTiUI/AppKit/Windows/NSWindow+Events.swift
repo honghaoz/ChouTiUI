@@ -375,6 +375,8 @@ private class WindowEvent<Value> {
   }
 
   private func removeCallback(_ id: Int) {
+    assertOnMainThread()
+
     callbacks.removeValue(forKey: id)
     if callbacks.isEmpty {
       stopObserving()

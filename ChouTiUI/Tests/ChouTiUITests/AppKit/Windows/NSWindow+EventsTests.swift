@@ -758,6 +758,31 @@ class NSWindow_EventsTests: XCTestCase {
     }
   }
 
+  func test_cancel_offMainThread_asserts() {
+    for event in Self.events {
+      // given: a window with two callbacks
+      let window = makeWindow()
+      nonisolated(unsafe) let token = event.addCallback(window) {}
+      event.addCallback(window) {}
+      var assertionMessages: [String] = []
+      Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+        assertionMessages.append(message)
+      }
+      defer { Assert.resetTestAssertionFailureHandler() }
+
+      // when: one callback is cancelled off the main thread
+      let expectation = expectation(description: event.name)
+      DispatchQueue.global().async {
+        token.cancel()
+        expectation.fulfill()
+      }
+      wait(for: [expectation], timeout: 5)
+
+      // then: it asserts
+      expect(Set(assertionMessages), event.name) == ["Should be on main thread. Message: \"\""]
+    }
+  }
+
   func test_addCallback_inCallback() {
     for event in Self.events {
       // given: a window whose callback adds another callback
