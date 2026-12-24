@@ -420,6 +420,29 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     expect(self.layer.path?.boundingBoxOfPath.width).toEventually(beEqual(to: 200))
   }
 
+  func test_liveFrames_manyAnimations() throws {
+    // when: resizes are each interrupted by the next one, as in a drag
+    for index in 0 ..< 12 {
+      layer.bounds.size.width += 10
+      let animation = sizeAnimation(from: -10, to: 0)
+      animation.isAdditive = true
+      animation.duration = 1
+      layer.add(animation, forKey: "size \(index)")
+      layer.layoutIfNeeded()
+    }
+    wait(timeout: 0.2)
+
+    // then: the path follows on each frame
+    expect(self.layer.animation(forKey: "sizedPath")) == nil
+    let layerWidth = try layer.presentation().unwrap().bounds.width
+    expect(layerWidth) < 320
+    try expect(layer.path.unwrap().boundingBoxOfPath.width).to(beApproximatelyEqual(to: layerWidth, within: 5))
+
+    // then: the live frames stop when the resizes finish
+    expect(self.layer.test.liveFrameChangeBlocksCount).toEventually(beEqual(to: 0), timeout: 3)
+    expect(self.layer.path) == Self.sizedPath(CGSize(width: 320, height: 100))
+  }
+
   func test_liveFrames_pathChanged() {
     // given: a paused resize that can't be evaluated
     layer.add(pausedCurveAnimation(), forKey: "size")

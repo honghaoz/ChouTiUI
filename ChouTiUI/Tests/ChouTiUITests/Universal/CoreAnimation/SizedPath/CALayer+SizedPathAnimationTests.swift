@@ -157,6 +157,29 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
     expect(self.pathAnimation(animations, at: 1000)) == nil
   }
 
+  func test_keyframes_negativeValues() throws {
+    // given: a growing resize whose layer is made small right away, and keyframes that are below zero for a moment
+    let growing = basic("bounds.size.width", -300, 0)
+    growing.isAdditive = true
+    let dipping = keyframes("bounds.size.width", [100, 100, -50, 100, 100])
+    dipping.keyTimes = [0, 0.501, 0.502, 0.503, 1]
+    layer.bounds.size.width = 50
+
+    for animation in [growing, dipping] {
+      // when: the path is made
+      var sizes: [CGSize] = []
+      let pathAnimation = pathAnimation([animation], at: 1000) { size in
+        sizes.append(size)
+        return CGPath(rect: CGRect(origin: .zero, size: CGSize(width: abs(size.width), height: abs(size.height))), transform: nil)
+      }
+
+      // then: it has keyframes for the positive sizes that the layer shows
+      expect(pathAnimation is CAKeyframeAnimation) == true
+      expect((pathAnimation as? CAKeyframeAnimation)?.values?.count ?? 0) > 5
+      expect(sizes.contains { $0.width < 0 || $0.height < 0 }) == false
+    }
+  }
+
   func test_keyframes_springPastZero() throws {
     // given: a layer that shrinks to nothing with a spring that goes past it
     layer.bounds.size.width = 0

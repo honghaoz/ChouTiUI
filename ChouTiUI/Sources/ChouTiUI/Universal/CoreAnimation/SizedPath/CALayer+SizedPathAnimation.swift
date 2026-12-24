@@ -89,9 +89,10 @@ extension CALayer {
     var sizes = [bounds.size]
     let copy = animation.sizedPathCopy(size: bounds.size) { size in
       sizes.append(size)
-      return sizedPath(size)
+      // the layer shows a positive size, and a path can't be made for a negative one
+      return size.isNegative ? CGMutablePath() : sizedPath(size)
     }
-    guard let copy else {
+    guard let copy, !sizes.contains(where: \.isNegative) else {
       return nil
     }
     let begin = animation.beginTime(ifUncommitted: now)
@@ -262,6 +263,14 @@ extension CALayer {
 
     /// The most animations of the size to make keyframes for.
     static let maximumAnimationCount = 8
+  }
+}
+
+private extension CGSize {
+
+  /// Whether the width or the height is below zero.
+  var isNegative: Bool {
+    width < 0 || height < 0
   }
 }
 
