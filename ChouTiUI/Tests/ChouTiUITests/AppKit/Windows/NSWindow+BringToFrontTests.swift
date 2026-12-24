@@ -59,9 +59,11 @@ class NSWindow_BringToFrontTests: XCTestCase {
     // given: an active app
     let method = try XCTUnwrap(class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive)))
     let isActive: @convention(block) (NSApplication) -> Bool = { _ in true }
-    let original = method_setImplementation(method, imp_implementationWithBlock(isActive))
+    let implementation = imp_implementationWithBlock(isActive)
+    let original = method_setImplementation(method, implementation)
     defer {
       method_setImplementation(method, original)
+      imp_removeBlock(implementation)
     }
 
     let window = OrderWindow()
