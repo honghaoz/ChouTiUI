@@ -37,19 +37,22 @@ import ChouTi
  */
 
 private enum AssociateKey {
-  static let positionChangeBlocks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let positionChangeCallbacks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   static let positionKVOObservation = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 }
 
 public extension CALayer {
 
-  private var positionChangeBlocks: OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGPoint, CGPoint) -> Void>> {
-    get {
-      getAssociatedObject(for: AssociateKey.positionChangeBlocks) as? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGPoint, CGPoint) -> Void>> ?? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGPoint, CGPoint) -> Void>>()
+  private var positionChangeCallbacks: CallbackList<(CALayer, CGPoint, CGPoint) -> Void> {
+    if let callbacks = getAssociatedObject(for: AssociateKey.positionChangeCallbacks) as? CallbackList<(CALayer, CGPoint, CGPoint) -> Void> {
+      return callbacks
     }
-    set {
-      setAssociatedObject(newValue, for: AssociateKey.positionChangeBlocks)
-    }
+
+    let callbacks = CallbackList<(CALayer, CGPoint, CGPoint) -> Void>(didRemoveLast: { [weak self] in
+      self?.tearDownKVOObservation()
+    })
+    setAssociatedObject(callbacks, for: AssociateKey.positionChangeCallbacks)
+    return callbacks
   }
 
   /// This observation will be deallocated when the host object deallocates.
@@ -69,19 +72,7 @@ public extension CALayer {
   func onPositionChange(block: @escaping (_ layer: CALayer, _ old: CGPoint, _ new: CGPoint) -> Void) -> CancellableToken {
     assertOnMainThread()
 
-    let token = ValueCancellableToken(value: block) { [weak self] token in
-      guard let self else {
-        return
-      }
-      token.remove(from: &self.positionChangeBlocks)
-
-      // stop position KVO observation if there's no callbacks
-      if positionChangeBlocks.isEmpty {
-        self.tearDownKVOObservation()
-      }
-    }
-    token.store(in: &positionChangeBlocks)
-
+    let token = positionChangeCallbacks.add(block)
     setUpKVOObservation()
 
     return token
@@ -96,13 +87,9 @@ public extension CALayer {
       guard let self else {
         return
       }
-      for token in self.positionChangeBlocks.values {
-        token.value(
-          self,
-          change.oldValue.assertNotNil("unexpected nil old value") ?? layer.position,
-          change.newValue.assertNotNil("unexpected nil new value") ?? layer.position
-        )
-      }
+      let oldValue = change.oldValue.assertNotNil("unexpected nil old value") ?? layer.position
+      let newValue = change.newValue.assertNotNil("unexpected nil new value") ?? layer.position
+      self.positionChangeCallbacks.forEach { $0(self, oldValue, newValue) }
     }
   }
 

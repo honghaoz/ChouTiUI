@@ -319,9 +319,9 @@ private class WindowEvent<Value> {
   private let notifications: [Notification.Name: (NSWindow) -> Value]
   private var observers: [NSObjectProtocol] = []
 
-  /// The callbacks by id, in the order they were added.
-  private var callbacks = OrderedDictionary<Int, (Value) -> Void>()
-  private var nextCallbackId = 0
+  private lazy var callbacks = CallbackList<(Value) -> Void>(didRemoveLast: { [weak self] in
+    self?.stopObserving()
+  })
 
   /// Creates an event.
   ///
@@ -344,28 +344,10 @@ private class WindowEvent<Value> {
   func addCallback(_ callback: @escaping (Value) -> Void, to window: NSWindow) -> CancellableToken {
     assertOnMainThread()
 
-    // don't check `callbacks`: releasing the last callback can add a callback before the observers are removed
-    if observers.isEmpty {
+    if callbacks.isEmpty {
       startObserving(window)
     }
-
-    let id = nextCallbackId
-    nextCallbackId += 1
-    callbacks[id] = callback
-
-    // the token doesn't hold the callback, so a callback that captures its own token doesn't leak
-    return SimpleCancellableToken(cancelOnDeallocate: false, cancel: { [weak self] _ in
-      self?.removeCallback(id)
-    })
-  }
-
-  private func removeCallback(_ id: Int) {
-    assertOnMainThread()
-
-    callbacks.removeValue(forKey: id)
-    if callbacks.isEmpty {
-      stopObserving()
-    }
+    return callbacks.add(callback)
   }
 
   /// Starts observing the notifications that report the event.
@@ -405,9 +387,7 @@ private class WindowEvent<Value> {
   ///
   /// - Parameter value: Gets the current value for each callback, since an earlier callback can change it.
   func callCallbacks(value: () -> Value) {
-    for id in callbacks.keys {
-      callbacks[id]?(value())
-    }
+    callbacks.forEach { $0(value()) }
   }
 }
 

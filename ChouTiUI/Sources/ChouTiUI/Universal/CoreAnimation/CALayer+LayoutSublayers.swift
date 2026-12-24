@@ -38,20 +38,24 @@ import ChouTi
 private extension CALayer {
 
   private enum AssociateKey {
-    static let layoutSublayersBlocks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let layoutSublayersCallbacks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let layoutSublayersInterceptToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let viewLayoutInterceptToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   }
 
-  private typealias LayoutSublayersBlocks = OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer) -> Void>>
+  private var layoutSublayersCallbacks: CallbackList<(CALayer) -> Void> {
+    if let callbacks = getAssociatedObject(for: AssociateKey.layoutSublayersCallbacks) as? CallbackList<(CALayer) -> Void> {
+      return callbacks
+    }
 
-  private var layoutSublayersBlocks: LayoutSublayersBlocks {
-    get {
-      getAssociatedObject(for: AssociateKey.layoutSublayersBlocks) as? LayoutSublayersBlocks ?? LayoutSublayersBlocks()
-    }
-    set {
-      setAssociatedObject(newValue, for: AssociateKey.layoutSublayersBlocks)
-    }
+    let callbacks = CallbackList<(CALayer) -> Void>(didRemoveLast: { [weak self] in
+      self?.unhookLayoutSublayers()
+      #if canImport(AppKit)
+      self?.unhookViewLayout()
+      #endif
+    })
+    setAssociatedObject(callbacks, for: AssociateKey.layoutSublayersCallbacks)
+    return callbacks
   }
 
   private var layoutSublayersInterceptToken: CancellableToken? {
@@ -123,20 +127,7 @@ public extension CALayer {
   func onLayoutSublayers(_ block: @escaping (CALayer) -> Void) -> CancellableToken {
     assertOnMainThread()
 
-    let token = ValueCancellableToken(value: block) { [weak self] token in
-      guard let self else {
-        return
-      }
-      token.remove(from: &self.layoutSublayersBlocks)
-
-      if layoutSublayersBlocks.isEmpty {
-        unhookLayoutSublayers()
-        #if canImport(AppKit)
-        unhookViewLayout()
-        #endif
-      }
-    }
-    token.store(in: &layoutSublayersBlocks)
+    let token = layoutSublayersCallbacks.add(block)
 
     hookLayoutSublayersIfNeeded()
     #if canImport(AppKit)
@@ -160,9 +151,7 @@ public extension CALayer {
         return
       }
 
-      for token in layer.layoutSublayersBlocks.values {
-        token.value(layer)
-      }
+      layer.layoutSublayersCallbacks.forEach { $0(layer) }
     }
 
     layoutSublayersInterceptToken = token

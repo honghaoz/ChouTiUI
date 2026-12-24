@@ -40,20 +40,24 @@ import ChouTi
 private extension View {
 
   private enum AssociateKey {
-    static let layoutSubviewsBlocks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let layoutSubviewsCallbacks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let layoutSubviewsInterceptToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let frameBoundsInterceptTokenGroup = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   }
 
-  private typealias LayoutSubviewsBlocks = OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(View) -> Void>>
+  private var layoutSubviewsCallbacks: CallbackList<(View) -> Void> {
+    if let callbacks = getAssociatedObject(for: AssociateKey.layoutSubviewsCallbacks) as? CallbackList<(View) -> Void> {
+      return callbacks
+    }
 
-  private var layoutSubviewsBlocks: LayoutSubviewsBlocks {
-    get {
-      getAssociatedObject(for: AssociateKey.layoutSubviewsBlocks) as? LayoutSubviewsBlocks ?? LayoutSubviewsBlocks()
-    }
-    set {
-      setAssociatedObject(newValue, for: AssociateKey.layoutSubviewsBlocks)
-    }
+    let callbacks = CallbackList<(View) -> Void>(didRemoveLast: { [weak self] in
+      self?.unhookLayoutSubviews()
+      #if canImport(AppKit)
+      self?.unhookFrameBounds()
+      #endif
+    })
+    setAssociatedObject(callbacks, for: AssociateKey.layoutSubviewsCallbacks)
+    return callbacks
   }
 
   private var layoutSubviewsInterceptToken: CancellableToken? {
@@ -121,20 +125,7 @@ public extension View {
   func onLayoutSubviews(_ block: @escaping (View) -> Void) -> CancellableToken {
     assertOnMainThread()
 
-    let token = ValueCancellableToken(value: block) { [weak self] token in
-      guard let self else {
-        return
-      }
-      token.remove(from: &self.layoutSubviewsBlocks)
-
-      if layoutSubviewsBlocks.isEmpty {
-        unhookLayoutSubviews()
-        #if canImport(AppKit)
-        unhookFrameBounds()
-        #endif
-      }
-    }
-    token.store(in: &layoutSubviewsBlocks)
+    let token = layoutSubviewsCallbacks.add(block)
 
     hookLayoutSubviewsIfNeeded()
     #if canImport(AppKit)
@@ -164,9 +155,7 @@ public extension View {
         return
       }
 
-      for token in view.layoutSubviewsBlocks.values {
-        token.value(view)
-      }
+      view.layoutSubviewsCallbacks.forEach { $0(view) }
     }
 
     layoutSubviewsInterceptToken = token

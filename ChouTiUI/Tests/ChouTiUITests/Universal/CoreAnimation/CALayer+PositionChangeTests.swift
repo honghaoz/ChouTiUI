@@ -58,8 +58,7 @@ class CALayer_PositionChangeTests: XCTestCase {
     var callCount1 = 0
     var calledOldPosition1: CGPoint?
     var calledNewPosition1: CGPoint?
-    weak var token1: CancellableToken?
-    token1 = layer.onPositionChange(block: { layer, old, new in
+    let token1 = layer.onPositionChange(block: { layer, old, new in
       callCount1 += 1
       calledOldPosition1 = old
       calledNewPosition1 = new
@@ -76,8 +75,7 @@ class CALayer_PositionChangeTests: XCTestCase {
     var callCount2 = 0
     var calledOldPosition2: CGPoint?
     var calledNewPosition2: CGPoint?
-    weak var token2: CancellableToken?
-    token2 = layer.onPositionChange(block: { layer, old, new in
+    let token2 = layer.onPositionChange(block: { layer, old, new in
       callCount2 += 1
       calledOldPosition2 = old
       calledNewPosition2 = new
@@ -94,7 +92,7 @@ class CALayer_PositionChangeTests: XCTestCase {
     expect(calledNewPosition2) == CGPoint(x: 125, y: 180)
 
     // cancel callback 1
-    token1?.cancel()
+    token1.cancel()
     expect(layer.test.positionKVOObservation) != nil // still observing because of callback 2
 
     layer.position = CGPoint(x: 175, y: 240)
@@ -106,7 +104,7 @@ class CALayer_PositionChangeTests: XCTestCase {
     expect(calledNewPosition2) == CGPoint(x: 175, y: 240)
 
     // cancel callback 2
-    token2?.cancel()
+    token2.cancel()
     expect(layer.test.positionKVOObservation) == nil // not observing anymore
 
     layer.position = CGPoint(x: 225, y: 300)
@@ -144,5 +142,13 @@ class CALayer_PositionChangeTests: XCTestCase {
     }
 
     wait(for: [expectation], timeout: 1)
+  }
+
+  func test_onPositionChange_callbacks() {
+    testCallbacks(
+      makeObject: { CALayer() },
+      addCallback: { layer, callback in layer.onPositionChange { _, _, _ in callback() } },
+      trigger: { $0.position.x += 1 }
+    )
   }
 }

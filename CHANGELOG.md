@@ -12,6 +12,7 @@
 - Add `Toolbar`, a bar of buttons along the bottom of a page (iOS).
 - Add `BarShadowLayer` and `BarShadowNode` to draw the shadow of a bar in a page.
 - Add callbacks for the events of an `NSWindow`, such as `onWillClose(block:)` and `onKeyChanged(callImmediately:block:)` (macOS).
+- Fix a memory leak when a callback of `CALayer.onBoundsChange(block:)` cancels itself.
 
 ## [0.0.1](https://github.com/honghaoz/ChouTiUI/releases/tag/0.0.1) (2025-04-17)
 

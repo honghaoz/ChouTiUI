@@ -58,8 +58,7 @@ class CALayer_BoundsChangeTests: XCTestCase {
     var callCount1 = 0
     var calledOldBounds1: CGRect?
     var calledNewBounds1: CGRect?
-    weak var token1: CancellableToken?
-    token1 = layer.onBoundsChange(block: { layer, old, new in
+    let token1 = layer.onBoundsChange(block: { layer, old, new in
       callCount1 += 1
       calledOldBounds1 = old
       calledNewBounds1 = new
@@ -76,8 +75,7 @@ class CALayer_BoundsChangeTests: XCTestCase {
     var callCount2 = 0
     var calledOldBounds2: CGRect?
     var calledNewBounds2: CGRect?
-    weak var token2: CancellableToken?
-    token2 = layer.onBoundsChange(block: { layer, old, new in
+    let token2 = layer.onBoundsChange(block: { layer, old, new in
       callCount2 += 1
       calledOldBounds2 = old
       calledNewBounds2 = new
@@ -94,7 +92,7 @@ class CALayer_BoundsChangeTests: XCTestCase {
     expect(calledNewBounds2) == CGRect(x: 0, y: 0, width: 250, height: 380)
 
     // cancel callback 1
-    token1?.cancel()
+    token1.cancel()
     expect(layer.test.boundsKVOObservation) != nil // still observing because of callback 2
 
     layer.bounds = CGRect(x: 0, y: 0, width: 350, height: 480)
@@ -106,7 +104,7 @@ class CALayer_BoundsChangeTests: XCTestCase {
     expect(calledNewBounds2) == CGRect(x: 0, y: 0, width: 350, height: 480)
 
     // cancel callback 2
-    token2?.cancel()
+    token2.cancel()
     expect(layer.test.boundsKVOObservation) == nil // not observing anymore
 
     layer.bounds = CGRect(x: 0, y: 0, width: 450, height: 580)
@@ -129,8 +127,7 @@ class CALayer_BoundsChangeTests: XCTestCase {
     var callCount1 = 0
     var calledOldBounds1: CGRect?
     var calledNewBounds1: CGRect?
-    weak var token1: CancellableToken?
-    token1 = layer.onBoundsChange(block: { layer, old, new in
+    let token1 = layer.onBoundsChange(block: { layer, old, new in
       callCount1 += 1
       calledOldBounds1 = old
       calledNewBounds1 = new
@@ -147,8 +144,7 @@ class CALayer_BoundsChangeTests: XCTestCase {
     var callCount2 = 0
     var calledOldBounds2: CGRect?
     var calledNewBounds2: CGRect?
-    weak var token2: CancellableToken?
-    token2 = layer.onBoundsChange(block: { layer, old, new in
+    let token2 = layer.onBoundsChange(block: { layer, old, new in
       callCount2 += 1
       calledOldBounds2 = old
       calledNewBounds2 = new
@@ -165,7 +161,7 @@ class CALayer_BoundsChangeTests: XCTestCase {
     expect(calledNewBounds2) == CGRect(x: 0, y: 0, width: 250, height: 380)
 
     // cancel callback 1
-    token1?.cancel()
+    token1.cancel()
     expect(layer.test.boundsKVOObservation) != nil // still observing because of callback 2
 
     layer.frame = CGRect(x: 0, y: 0, width: 350, height: 480)
@@ -177,7 +173,7 @@ class CALayer_BoundsChangeTests: XCTestCase {
     expect(calledNewBounds2) == CGRect(x: 0, y: 0, width: 350, height: 480)
 
     // cancel callback 2
-    token2?.cancel()
+    token2.cancel()
     expect(layer.test.boundsKVOObservation) == nil // not observing anymore
 
     layer.frame = CGRect(x: 0, y: 0, width: 450, height: 580)
@@ -215,5 +211,13 @@ class CALayer_BoundsChangeTests: XCTestCase {
     }
 
     wait(for: [expectation], timeout: 1)
+  }
+
+  func test_onBoundsChange_callbacks() {
+    testCallbacks(
+      makeObject: { CALayer() },
+      addCallback: { layer, callback in layer.onBoundsChange { _, _, _ in callback() } },
+      trigger: { $0.bounds.size.width += 1 }
+    )
   }
 }

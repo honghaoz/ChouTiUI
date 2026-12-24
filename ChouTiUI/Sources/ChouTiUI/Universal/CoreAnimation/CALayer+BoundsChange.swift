@@ -37,19 +37,22 @@ import ChouTi
  */
 
 private enum AssociateKey {
-  static let boundsChangeBlocks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let boundsChangeCallbacks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   static let boundsKVOObservation = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 }
 
 public extension CALayer {
 
-  private var boundsChangeBlocks: OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect, CGRect) -> Void>> {
-    get {
-      getAssociatedObject(for: AssociateKey.boundsChangeBlocks) as? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect, CGRect) -> Void>> ?? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect, CGRect) -> Void>>()
+  private var boundsChangeCallbacks: CallbackList<(CALayer, CGRect, CGRect) -> Void> {
+    if let callbacks = getAssociatedObject(for: AssociateKey.boundsChangeCallbacks) as? CallbackList<(CALayer, CGRect, CGRect) -> Void> {
+      return callbacks
     }
-    set {
-      setAssociatedObject(newValue, for: AssociateKey.boundsChangeBlocks)
-    }
+
+    let callbacks = CallbackList<(CALayer, CGRect, CGRect) -> Void>(didRemoveLast: { [weak self] in
+      self?.tearDownKVOObservation()
+    })
+    setAssociatedObject(callbacks, for: AssociateKey.boundsChangeCallbacks)
+    return callbacks
   }
 
   /// This observation will be deallocated when the host object deallocates.
@@ -69,19 +72,7 @@ public extension CALayer {
   func onBoundsChange(block: @escaping (_ layer: CALayer, _ old: CGRect, _ new: CGRect) -> Void) -> CancellableToken {
     assertOnMainThread()
 
-    let token = ValueCancellableToken(value: block) { [weak self] token in
-      guard let self else {
-        return
-      }
-      token.remove(from: &self.boundsChangeBlocks)
-
-      // stop bounds KVO observation if there's no callbacks
-      if boundsChangeBlocks.isEmpty {
-        self.tearDownKVOObservation()
-      }
-    }
-    token.store(in: &boundsChangeBlocks)
-
+    let token = boundsChangeCallbacks.add(block)
     setUpKVOObservation()
 
     return token
@@ -96,13 +87,9 @@ public extension CALayer {
       guard let self else {
         return
       }
-      for token in self.boundsChangeBlocks.values {
-        token.value(
-          self,
-          change.oldValue.assertNotNil("unexpected nil old value") ?? layer.bounds,
-          change.newValue.assertNotNil("unexpected nil new value") ?? layer.bounds
-        )
-      }
+      let oldValue = change.oldValue.assertNotNil("unexpected nil old value") ?? layer.bounds
+      let newValue = change.newValue.assertNotNil("unexpected nil new value") ?? layer.bounds
+      self.boundsChangeCallbacks.forEach { $0(self, oldValue, newValue) }
     }
   }
 
