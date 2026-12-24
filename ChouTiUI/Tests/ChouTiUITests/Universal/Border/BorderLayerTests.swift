@@ -446,17 +446,17 @@ class BorderLayerTests: XCTestCase {
         // when: the layer resizes with keyframes in a group
         let animation = CAKeyframeAnimation(keyPath: "bounds.size.width")
         animation.values = [100, 400, 200]
-        animation.duration = 1
+        animation.duration = 10
         let group = CAAnimationGroup()
         group.animations = [animation]
-        group.duration = 1
+        group.duration = 10
         layer.bounds.size.width = 200
         layer.add(group, forKey: "size")
         wait(timeout: 0.1)
 
         // then: the border's layers follow the size on screen
         let bounds = try layer.presentation().unwrap().bounds
-        expect(bounds.width) > 120
+        expect(bounds.width) < 200 // it still animates
         let contentLayer = try layer.sublayers.unwrap()[0].presentation().unwrap()
         expect(contentLayer.frame.width).to(beApproximatelyEqual(to: bounds.width + 2 * expansion, within: 1))
         expect(contentLayer.frame.minX).to(beApproximatelyEqual(to: -expansion, within: 0.01))
@@ -500,7 +500,25 @@ class BorderLayerTests: XCTestCase {
     let width = try layer.presentation().unwrap().bounds.width
     expect(width) < 120
     try expect(layer.sublayers.unwrap()[0].presentation().unwrap().bounds.width).to(beApproximatelyEqual(to: width + 16, within: 0.5))
-    try expect(layer.mask.unwrap().presentation().unwrap().bounds.width).to(beApproximatelyEqual(to: width + 16, within: 0.5))
+    let maskLayer = try (layer.mask?.presentation() as? CAShapeLayer).unwrap()
+    expect(maskLayer.bounds.width).to(beApproximatelyEqual(to: width + 16, within: 0.5))
+    expect(maskLayer.path?.boundingBoxOfPath.width).to(beApproximatelyEqual(to: width + 16, within: 0.5))
+    expect((maskLayer.mask as? CAShapeLayer)?.path?.boundingBoxOfPath.width).to(beApproximatelyEqual(to: width + 16, within: 0.5))
+  }
+
+  func test_shape_doesNotInterceptOtherLayers() {
+    // given: the layout method that all layers share
+    let method = class_getMethodImplementation(CALayer.self, #selector(CALayer.layoutSublayers))
+
+    // when: a border with a shape is laid out
+    let layer = makeBorderLayer()
+    layer.borderContent = .color(.red)
+    layer.borderMask = .shape(Rectangle())
+    layer.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+    layer.layoutIfNeeded()
+
+    // then: the method is the same
+    expect(class_getMethodImplementation(CALayer.self, #selector(CALayer.layoutSublayers)) == method) == true
   }
 
   /// Verifies changing only the shape (same bounds and offset) refreshes the mask path immediately.

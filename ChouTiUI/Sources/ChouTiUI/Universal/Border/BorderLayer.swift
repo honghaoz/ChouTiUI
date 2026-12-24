@@ -259,8 +259,7 @@ public final class BorderLayer: CALayer {
       updateMaskLayerForCornerRadius(
         cornerRadius,
         cornerCurve: cornerCurve,
-        offset: offset,
-        contentExpansion: contentExpansion
+        offset: offset
       )
     case .shape(let shape, let offset):
       updateMaskLayerForShape(
@@ -386,8 +385,7 @@ public final class BorderLayer: CALayer {
 
   private func updateMaskLayerForCornerRadius(_ cornerRadius: CGFloat,
                                               cornerCurve: CALayerCornerCurve,
-                                              offset: CGFloat,
-                                              contentExpansion: CGFloat)
+                                              offset: CGFloat)
   {
     let borderMaskLayer: CALayer
     if let existingMaskLayer = self.borderMaskLayer, (existingMaskLayer as? MaskShapeLayer) == nil {
@@ -521,6 +519,10 @@ private class MaskShapeLayer: CAShapeLayer {
     strongDelegate = CALayer.DisableImplicitAnimationDelegate.shared
 
     // set up mask layer
+    //
+    // order matters here, the layer's own path comes before the mask, which observes the layer's properties, so that the
+    // interceptor only changes this layer's class instead of `CALayer`'s methods, see `InstanceMethodInterceptor`
+    updateSizedPaths()
     let maskLayer = BaseCAShapeLayer()
     setFullSizeMask(maskLayer)
     updateSizedPaths()

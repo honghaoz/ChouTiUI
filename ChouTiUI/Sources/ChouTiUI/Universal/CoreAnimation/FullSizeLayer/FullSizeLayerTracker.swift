@@ -69,7 +69,9 @@ final class FullSizeLayerTracker {
 
     func updateFrame(from hostBounds: CGRect) {
       layer.disableActions(for: "position", "bounds") {
-        layer.frame = hostBounds.expanded(by: expansion)
+        // the host layer can be too small for a negative expansion
+        let size = CGSize(width: max(0, hostBounds.width + 2 * expansion), height: max(0, hostBounds.height + 2 * expansion))
+        layer.frame = CGRect(x: hostBounds.midX - size.width / 2, y: hostBounds.midY - size.height / 2, width: size.width, height: size.height)
       }
     }
 
