@@ -37,26 +37,25 @@ extension CALayer {
   /// Core Animation can't add path animations together, so the animation replaces the path. It's one of two:
   /// - A copy of the size's animation, from path to path, when there is only one and the points of the path move in
   ///   proportion to the size. It's exact on every frame.
-  /// - Otherwise keyframes of the path for the size that all animations add up to.
+  /// - Otherwise keyframes of the path for the size that all animations add up to, from where the resize begins, so that
+  ///   the layer can be paused and scrubbed back.
   ///
   /// - Parameters:
+  ///   - animations: The layer's animations that change its size, see `sizeAnimations(at:)`.
   ///   - now: The current time, in the layer's time space.
   ///   - otherAnimations: The layer's other animations of the path. They show over this one, since it begins first.
   ///   - sizedPath: Returns the path for a size.
   /// - Returns: The animation, or `nil` when the size isn't known ahead of time or animates for too long.
-  func sizedPathAnimation(at now: TimeInterval, under otherAnimations: [CAAnimation] = [], sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
-    let animations = sizeAnimations(at: now)
+  func sizedPathAnimation(of animations: [CAAnimation], at now: TimeInterval, under otherAnimations: [CAAnimation] = [], sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
     if otherAnimations.isEmpty, animations.count == 1, let animation = sizedPathCopy(of: animations[0], at: now, sizedPath: sizedPath) {
       return animation
     }
 
-    var begin: TimeInterval?
-    if isPaused {
-      // the layer can be scrubbed back to where the size begins to animate
-      begin = animations.map { $0.beginTime(ifUncommitted: now) }.min().map { min($0, now) }
-    }
+    // an animation that stays after its end can have begun long ago
+    let runningAnimations = isPaused ? animations : animations.filter { !$0.isAtRest(at: now) }
+    var begin = runningAnimations.reduce(now) { min($0, $1.beginTime(ifUncommitted: now)) }
     if let otherBeginTime = otherAnimations.map({ $0.beginTime(ifUncommitted: now) }).min() {
-      begin = min(begin ?? now, otherBeginTime) - Constants.jumpDuration
+      begin = min(begin, otherBeginTime) - Constants.jumpDuration
     }
     return sizedPathKeyframes(of: animations, at: now, from: begin, sizedPath: sizedPath)
   }
@@ -90,39 +89,39 @@ extension CALayer {
 
   // MARK: - Keyframes
 
-  private func sizedPathKeyframes(of animations: [CAAnimation], at now: TimeInterval, from givenBegin: TimeInterval?, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
-    let begin = givenBegin ?? now
-    let lastChangeTime = animations.compactMap { $0.lastChangeTime(ifUncommitted: now) }.max() ?? now
+  private func sizedPathKeyframes(of animations: [CAAnimation], at now: TimeInterval, from begin: TimeInterval, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
+    let lastChangeTime = animations.map { $0.lastChangeTime(ifUncommitted: now) }.max() ?? now
     let duration = max(lastChangeTime - begin, Constants.frameDuration)
     guard duration <= Constants.maximumKeyframesDuration else {
       return nil
     }
-    let sizes = sampledSizes(from: begin, duration: duration) { animatedSize(at: $0, animations: animations, commitTime: now) }
-    guard let sizes else {
+    let samples = sampledPaths(from: begin, duration: duration, sizedPath: sizedPath) {
+      animatedSize(at: $0, animations: animations, commitTime: now)
+    }
+    guard let samples else {
       return nil
     }
 
     var paths: [CGPath] = []
     var keyTimes: [NSNumber] = []
-    var lastPoints: PathPoints?
-    for (time, size) in sizes {
-      let path = sizedPath(size)
-      let points = PathPoints(path)
-      if let lastPath = paths.last, let lastPoints, !points.hasSameSegments(as: lastPoints) {
+    var lastSample: PathSample?
+    for sample in samples {
+      let keyTime = NSNumber(value: (sample.time - begin) / duration)
+      if let lastSample, !sample.points.hasSameSegments(as: lastSample.points) {
         // Core Animation can't go from one to the other, so it jumps
-        paths.append(lastPath)
-        keyTimes.append(NSNumber(value: (time - begin) / duration))
+        paths.append(lastSample.path)
+        keyTimes.append(keyTime)
       }
-      paths.append(path)
-      keyTimes.append(NSNumber(value: (time - begin) / duration))
-      lastPoints = points
+      paths.append(sample.path)
+      keyTimes.append(keyTime)
+      lastSample = sample
     }
 
     let animation = CAKeyframeAnimation(keyPath: "path")
     animation.values = paths
     animation.keyTimes = keyTimes
-    if givenBegin != nil || !animations.allSatisfy(\.isUncommitted) {
-      // otherwise they all begin at the commit, and so does this one
+    if begin < now || !animations.allSatisfy(\.isUncommitted) {
+      // otherwise they all wait for the commit, and so does this one
       animation.beginTime = begin
     }
     animation.duration = duration
@@ -134,20 +133,36 @@ extension CALayer {
     return animation
   }
 
-  /// Returns the sizes on every frame, and more of them where straight lines between the frames would be off, such as when
-  /// the size jumps.
+  /// The path at a time.
+  private struct PathSample {
+
+    let time: TimeInterval
+    let size: CGSize
+    let path: CGPath
+    let points: PathPoints
+
+    init(time: TimeInterval, size: CGSize, sizedPath: (CGSize) -> CGPath) {
+      self.time = time
+      self.size = size
+      self.path = sizedPath(size)
+      self.points = PathPoints(path)
+    }
+  }
+
+  /// Returns the paths on every frame, and more of them where straight lines between the frames would be off, such as when
+  /// the size jumps, or when the path gets other segments.
   ///
   /// - Parameters:
-  ///   - begin: The time of the first size.
-  ///   - duration: The time from the first size to the last.
+  ///   - begin: The time of the first path.
+  ///   - duration: The time from the first path to the last.
+  ///   - sizedPath: Returns the path for a size.
   ///   - size: Returns the size at a time.
-  /// - Returns: The sizes, or `nil` if one of them isn't known.
-  private func sampledSizes(from begin: TimeInterval, duration: TimeInterval, size: (TimeInterval) -> CGSize?) -> [(time: TimeInterval, size: CGSize)]? {
-    typealias Sample = (time: TimeInterval, size: CGSize)
-    var samples: [Sample] = []
+  /// - Returns: The paths, or `nil` if one of the sizes isn't known.
+  private func sampledPaths(from begin: TimeInterval, duration: TimeInterval, sizedPath: (CGSize) -> CGPath, size: (TimeInterval) -> CGSize?) -> [PathSample]? {
+    var samples: [PathSample] = []
 
-    /// Adds the sizes after a sample up to another one.
-    func addSamples(from start: Sample, to end: Sample) -> Bool {
+    /// Adds the paths after a sample up to another one.
+    func addSamples(from start: PathSample, to end: PathSample) -> Bool {
       if end.time - start.time > Constants.jumpDuration {
         let middleTime = (start.time + end.time) / 2
         guard let middleSize = size(middleTime) else {
@@ -155,8 +170,8 @@ extension CALayer {
         }
         let widthError = abs(middleSize.width - (start.size.width + end.size.width) / 2)
         let heightError = abs(middleSize.height - (start.size.height + end.size.height) / 2)
-        if max(widthError, heightError) > Constants.sizeTolerance {
-          let middle = (time: middleTime, size: middleSize)
+        if max(widthError, heightError) > Constants.sizeTolerance || !end.points.hasSameSegments(as: start.points) {
+          let middle = PathSample(time: middleTime, size: middleSize, sizedPath: sizedPath)
           return addSamples(from: start, to: middle) && addSamples(from: middle, to: end)
         }
       }
@@ -170,11 +185,12 @@ extension CALayer {
       guard let size = size(time) else {
         return nil
       }
+      let sample = PathSample(time: time, size: size, sizedPath: sizedPath)
       guard let last = samples.last else {
-        samples.append((time, size))
+        samples.append(sample)
         continue
       }
-      guard addSamples(from: last, to: (time, size)) else {
+      guard addSamples(from: last, to: sample) else {
         return nil
       }
     }

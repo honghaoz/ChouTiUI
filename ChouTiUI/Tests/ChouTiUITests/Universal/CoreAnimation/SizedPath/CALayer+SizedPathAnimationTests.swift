@@ -235,7 +235,7 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
   func test_keyframes_otherSegments() throws {
     // given: a shape with other segments from a width on
     let sizedPath = { (size: CGSize) in
-      size.width < 150 ? CGPath(rect: CGRect(origin: .zero, size: size), transform: nil) : CGPath(ellipseIn: CGRect(origin: .zero, size: size), transform: nil)
+      size.width < 150.3 ? CGPath(rect: CGRect(origin: .zero, size: size), transform: nil) : CGPath(ellipseIn: CGRect(origin: .zero, size: size), transform: nil)
     }
 
     // then: the path doesn't go from one to the other, it jumps
@@ -245,6 +245,7 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
     let changes = points.indices.dropFirst().filter { !points[$0].hasSameSegments(as: points[$0 - 1]) }
     expect(changes.count) == 1
     expect(keyTimes[changes[0]]) == keyTimes[changes[0] - 1]
+    expect(keyTimes[changes[0]].doubleValue).to(beApproximatelyEqual(to: 0.503, within: 1e-4))
   }
 
   func test_keyframes_kept() throws {
@@ -263,19 +264,51 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
     expect(animation.fillMode) == .forwards
   }
 
-  func test_keyframes_pausedLayer() throws {
-    // given: a layer that is paused in the middle of overlapping resizes
-    layer.speed = 0
-    layer.timeOffset = 1000.75
+  func test_keyframes_midResize() throws {
+    // given: overlapping resizes that began a while ago
     let first = basic("bounds.size.width", 100, 200)
     let second = basic("bounds.size.width", 10, 0)
     second.isAdditive = true
 
-    // then: the path has keyframes from their begin on, for a layer that is scrubbed back
+    // then: the path has keyframes from their begin on, so that the layer can be paused and scrubbed back
     let animation = try pathAnimation([first, second], at: 1000.75).unwrap()
     expect(animation.beginTime) == 1000
     expect(self.width(of: animation, at: 1000.25)).to(beApproximatelyEqual(to: 132.5, within: 0.01))
     expect(self.width(of: animation, at: 1000.75)).to(beApproximatelyEqual(to: 177.5, within: 0.01))
+
+    // when: the first one ended long ago, and stays on the layer
+    first.beginTime = 100
+    first.isRemovedOnCompletion = false
+    first.fillMode = .forwards
+    let otherAnimation = try pathAnimation([first, second], at: 1000.75).unwrap()
+
+    // then: the keyframes don't go back to it
+    expect(otherAnimation.beginTime) == 1000
+    expect(self.width(of: otherAnimation, at: 1000.75)).to(beApproximatelyEqual(to: 202.5, within: 0.01))
+
+    // when: the layer is paused after the end of resizes that stay
+    layer.speed = 0
+    layer.timeOffset = 1002
+    first.beginTime = 1000
+    second.isRemovedOnCompletion = false
+
+    // then: it can be scrubbed back too
+    try expect(pathAnimation([first, second], at: 1002).unwrap().beginTime) == 1000
+  }
+
+  func test_keyframes_delayed() throws {
+    // given: a resize that begins at an offset from its commit, as UIKit delays it
+    let animation = basic("bounds.size.width", 20, 200)
+    animation.beginTime = 0.5
+    animation.fillMode = .both
+    animation.setValue("relative", forKey: "beginTimeMode")
+
+    // then: the path begins at the commit, and waits for the delay
+    let pathAnimation = try pathAnimation([animation], at: 1000, sizedPath: { Capsule().path(in: CGRect(origin: .zero, size: $0)) }).unwrap()
+    expect(pathAnimation.beginTime) == 0
+    expect(pathAnimation.duration).to(beApproximatelyEqual(to: 1.5, within: 1e-6))
+    expect(self.width(of: pathAnimation, at: 0.4)).to(beApproximatelyEqual(to: 20, within: 0.01))
+    expect(self.width(of: pathAnimation, at: 1)).to(beApproximatelyEqual(to: 110, within: 0.1))
   }
 
   // MARK: - None
@@ -303,7 +336,7 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
     layer.add(animation, forKey: "size")
 
     // then: it isn't a copy, whose corners would be too small
-    let pathAnimation = try layer.sizedPathAnimation(at: 0) { size in
+    let pathAnimation = try layer.sizedPathAnimation(of: [animation], at: 0) { size in
       let radius = min(20, size.width / 2, size.height / 2)
       return CGPath(roundedRect: CGRect(origin: .zero, size: size), cornerWidth: radius, cornerHeight: radius, transform: nil)
     }.unwrap()
@@ -317,7 +350,7 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
     for (index, animation) in animations.enumerated() {
       layer.add(animation, forKey: "\(index)")
     }
-    return layer.sizedPathAnimation(at: now, sizedPath: sizedPath ?? { CGPath(rect: CGRect(origin: .zero, size: $0), transform: nil) })
+    return layer.sizedPathAnimation(of: layer.sizeAnimations(at: now), at: now, sizedPath: sizedPath ?? { CGPath(rect: CGRect(origin: .zero, size: $0), transform: nil) })
   }
 
   /// Returns a linear animation that takes 1 second.

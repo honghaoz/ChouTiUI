@@ -97,7 +97,7 @@ extension CALayer {
   /// - Parameters:
   ///   - time: The time, in the layer's time space.
   ///   - animations: The layer's animations that change its size, see `sizeAnimations(at:)`.
-  ///   - commitTime: The time that an animation begins at if it isn't committed yet.
+  ///   - commitTime: The time of the commit for the animations that aren't committed yet.
   /// - Returns: The size, or `nil` if an animation can't be evaluated.
   func animatedSize(at time: TimeInterval, animations: [CAAnimation], commitTime: TimeInterval) -> CGSize? {
     animatedGeometry(FrameGeometry.sizeKeyPaths, at: time, animations: animations, commitTime: commitTime).map { CGSize(width: $0.width, height: $0.height) }
@@ -121,29 +121,23 @@ extension CALayer {
 
 extension CAAnimation {
 
-  /// Whether the animation waits for the commit to begin.
+  /// Whether the animation begins at the commit or at an offset from it, which Core Animation then turns into a time.
   var isUncommitted: Bool {
-    beginTime == 0 && !isBeginTimeRelative
+    // UIKit sets an offset for an animation with a delay
+    beginTime == 0 || value(forKey: Self.beginTimeModeKey) as? String == "relative"
   }
 
   /// Returns the time that the animation begins at.
   ///
-  /// - Parameter commitTime: The time that it begins at if it isn't committed yet.
+  /// - Parameter commitTime: The time of the commit if it isn't committed yet.
   func beginTime(ifUncommitted commitTime: TimeInterval) -> TimeInterval {
-    if isBeginTimeRelative {
-      return commitTime + beginTime
-    }
-    return beginTime == 0 ? commitTime : beginTime
+    isUncommitted ? commitTime + beginTime : beginTime
   }
 
   /// Returns the time after which the animation shows the same: its end, or its begin when it's paused.
   ///
-  /// - Parameter commitTime: The time that it begins at if it isn't committed yet.
-  /// - Returns: The time, or `nil` when it always shows the same.
-  func lastChangeTime(ifUncommitted commitTime: TimeInterval) -> TimeInterval? {
-    guard !isBeginTimeRelative else {
-      return nil
-    }
+  /// - Parameter commitTime: The time of the commit if it isn't committed yet.
+  func lastChangeTime(ifUncommitted commitTime: TimeInterval) -> TimeInterval {
     let begin = beginTime(ifUncommitted: commitTime)
     return speed > 0 ? begin + activeDuration / TimeInterval(speed) : begin
   }
@@ -168,7 +162,7 @@ extension CAAnimation {
     let elapsedTime = elapsedTime(at: time)
     if speed == 0 {
       // a paused animation shows once it begins
-      return elapsedTime >= 0 || isBeginTimeRelative
+      return elapsedTime >= 0
     }
     return !isRemovedOnCompletion && isFinished(elapsedTime: elapsedTime)
   }
@@ -179,14 +173,9 @@ extension CAAnimation {
   ///
   /// - Parameters:
   ///   - time: The time, in the layer's time space.
-  ///   - commitTime: The time that it begins at if it isn't committed yet, the given time by default.
+  ///   - commitTime: The time of the commit if it isn't committed yet, the given time by default.
   fileprivate func elapsedTime(at time: TimeInterval, ifUncommitted commitTime: TimeInterval? = nil) -> TimeInterval {
-    isBeginTimeRelative ? -beginTime : time - beginTime(ifUncommitted: commitTime ?? time)
-  }
-
-  /// Whether the begin time is an offset from the commit, as UIKit sets when it pauses an animation.
-  private var isBeginTimeRelative: Bool {
-    value(forKey: Self.beginTimeModeKey) as? String == "relative"
+    time - beginTime(ifUncommitted: commitTime ?? time)
   }
 
   private static let beginTimeModeKey = String("emiTnigeb".reversed() + "Mode") // beginTimeMode

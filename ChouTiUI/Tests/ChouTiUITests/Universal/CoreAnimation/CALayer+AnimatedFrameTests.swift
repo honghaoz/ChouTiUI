@@ -93,16 +93,16 @@ class CALayer_AnimatedFrameTests: XCTestCase {
   }
 
   func test_animations_order_relativeBeginTime() {
-    // given: an animation that began a while ago, and one that UIKit pauses at its middle
+    // given: an animation that began a while ago, and one that begins half a second before its commit
     let first = basic("bounds.size.width", 0, 1)
     first.beginTime = 5
     layer.add(first, forKey: "first")
-    let paused = basic("bounds.size.width", 0, 1)
-    paused.beginTime = -0.5
-    paused.setValue("relative", forKey: "beginTimeMode")
-    layer.add(paused, forKey: "paused")
+    let uncommitted = basic("bounds.size.width", 0, 1)
+    uncommitted.beginTime = -0.5
+    uncommitted.setValue("relative", forKey: "beginTimeMode")
+    layer.add(uncommitted, forKey: "uncommitted")
 
-    // then: the paused one is the last to begin
+    // then: the uncommitted one is the last to begin
     expect(self.layer.sizeAnimations(at: 10).map(\.beginTime)) == [5, -0.5]
   }
 
@@ -146,10 +146,12 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     // a paused one doesn't end
     animation.speed = 0
     expect(animation.lastChangeTime(ifUncommitted: 10)) == 5
-    // one that UIKit pauses doesn't begin either
+    // a delayed one begins at an offset from the commit
     animation.setValue("relative", forKey: "beginTimeMode")
-    expect(animation.isUncommitted) == false
-    expect(animation.lastChangeTime(ifUncommitted: 10)) == nil
+    expect(animation.isUncommitted) == true
+    expect(animation.lastChangeTime(ifUncommitted: 10)) == 15
+    animation.speed = 0.5
+    expect(animation.lastChangeTime(ifUncommitted: 10)) == 39
   }
 
   func test_noAnimations() {
@@ -206,7 +208,7 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     expect(self.layer.animatedFrame(at: 5000, animations: [animation])?.midX) == 0
   }
 
-  func test_relativeBeginTime() {
+  func test_relativeBeginTime() throws {
     // given: an uncommitted animation that begins at an offset from the commit
     let animation = basic("position.x", 0, 100)
     animation.beginTime = 0.5
@@ -214,6 +216,18 @@ class CALayer_AnimatedFrameTests: XCTestCase {
 
     // then: it hasn't begun, so the layer is at its own frame
     expect(self.layer.animatedFrame(at: 5000, animations: [animation])) == layer.frame
+
+    // when: it's delayed the way UIKit does
+    let delayed = basic("bounds.size.width", 0, 100)
+    delayed.beginTime = 0.5
+    delayed.fillMode = .both
+    delayed.setValue("relative", forKey: "beginTimeMode")
+
+    // then: it's at its start until the delay after the commit has passed, and then it runs
+    let widths: [(time: TimeInterval, width: CGFloat)] = [(5000, 0), (5000.5, 0), (5001, 50), (5001.4, 90)]
+    for (time, width) in widths {
+      try expect(layer.animatedSize(at: time, animations: [delayed], commitTime: 5000).unwrap().width).to(beApproximatelyEqual(to: width, within: 1e-3))
+    }
   }
 
   func test_isAtRest() {
@@ -299,8 +313,13 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     // then: it's at rest once it has begun
     expect(animation.isAtRest(at: Constants.beginTime - 1)) == false
     expect(animation.isAtRest(at: Constants.beginTime + 1)) == true
+
+    // then: one that begins at an offset from the commit is at rest when the offset has passed
     animation.setValue("relative", forKey: "beginTimeMode")
-    expect(animation.isAtRest(at: 0)) == true
+    animation.beginTime = 0.5
+    expect(animation.isAtRest(at: 10)) == false
+    animation.beginTime = 0
+    expect(animation.isAtRest(at: 10)) == true
   }
 
   func test_finished_noDuration() {

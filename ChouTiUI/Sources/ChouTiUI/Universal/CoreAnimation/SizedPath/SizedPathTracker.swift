@@ -36,7 +36,7 @@ import ChouTi
 /// Keeps a shape layer's path at its size, including while the size animates.
 ///
 /// While the size animates, the layer has a path animation made from the size's animations, so Core Animation moves both
-/// on the same frame. See `CALayer.sizedPathAnimation(at:sizedPath:)`.
+/// on the same frame. See `CALayer.sizedPathAnimation(of:at:under:sizedPath:)`.
 final class SizedPathTracker {
 
   /// Returns the path for a size.
@@ -131,7 +131,7 @@ final class SizedPathTracker {
       return
     }
 
-    guard let animation = layer.sizedPathAnimation(at: now, under: layer.otherPathAnimations, sizedPath: sizedPath) else {
+    guard let animation = layer.sizedPathAnimation(of: animations, at: now, under: layer.otherPathAnimations, sizedPath: sizedPath) else {
       removeAnimation()
       startLiveFrames()
       return

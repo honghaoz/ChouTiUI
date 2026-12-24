@@ -157,22 +157,21 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
   }
 
   func test_resize_beginTimesKnownAfterCommit() throws {
-    // given: a layer in the middle of a resize
-    layer.add(sizeAnimation(from: 0, to: 300), forKey: "size")
+    // given: a layer in the middle of an additive resize
+    let animation = sizeAnimation(from: -200, to: 0)
+    animation.isAdditive = true
+    layer.add(animation, forKey: "size")
     wait(timeout: 0.1)
 
     // when: another one begins, in a commit that takes long
-    let animation = sizeAnimation(from: 100, to: 0)
-    animation.isAdditive = true
+    animation.fromValue = 100
     layer.add(animation, forKey: "other")
     layer.layoutIfNeeded()
-    let begin = layer.convertTime(CACurrentMediaTime(), from: nil)
     Thread.sleep(forTimeInterval: 0.1)
     wait(timeout: 0.1)
 
-    // then: the path's keyframes are made again, from when the animations are known to begin
-    let pathAnimation = try layer.animation(forKey: "sizedPath").unwrap()
-    expect(pathAnimation.beginTime) > begin + 0.09
+    // then: the path's keyframes are made again, for when the animations are known to begin
+    try expectPathOnScreen()
   }
 
   func test_resize_cancelled() {
@@ -272,6 +271,55 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     let beginTimes = try ["sizedPath", "group"].map { try layer.animation(forKey: $0).unwrap().beginTime }
     expect(beginTimes[0]) < beginTimes[1]
   }
+
+  func test_resize_pausedAndScrubbedBack() throws {
+    // given: overlapping resizes
+    layer.add(sizeAnimation(from: 20, to: 200), forKey: "first")
+    wait(timeout: 0.2)
+    let second = sizeAnimation(from: -10, to: 0)
+    second.isAdditive = true
+    layer.add(second, forKey: "second")
+    wait(timeout: 0.1)
+
+    // when: the layer is paused before the second one
+    layer.speed = 0
+    layer.timeOffset = try layer.animation(forKey: "first").unwrap().beginTime + 0.1
+
+    // then: the path is at the size there
+    try expectPathOnScreen()
+    try expect(layer.presentation().unwrap().bounds.width).to(beApproximatelyEqual(to: 38, within: 0.5))
+  }
+
+  #if canImport(UIKit)
+  func test_resize_viewAnimation_delayed() throws {
+    // given: views with a shape whose path is in proportion to the size, and one whose path isn't
+    for shape: any Shape in [Rectangle(), Capsule()] {
+      let view = UIView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+      window.addSubview(view)
+      view.layer.shape = shape
+      let maskLayer = try (view.layer.mask as? CAShapeLayer).unwrap()
+      wait(timeout: 0.05)
+
+      // when: the size animates after a delay
+      UIView.animate(withDuration: 0.4, delay: 0.1, options: .curveLinear) {
+        view.frame.size = CGSize(width: 200, height: 50)
+      }
+
+      // then: the mask is as big as the view, before the animation begins and while it runs
+      var widths: [CGFloat] = []
+      for _ in 0 ..< 8 {
+        wait(timeout: 0.05)
+        let width = try view.layer.presentation().unwrap().bounds.width
+        let path = try maskLayer.presentation().unwrap().path.unwrap()
+        expect(path.boundingBoxOfPath.width).to(beApproximatelyEqual(to: width, within: 0.5))
+        widths.append(width)
+      }
+      expect(widths.first) == 100
+      expect(widths.contains { $0 > 110 && $0 < 190 }) == true
+      view.removeFromSuperview()
+    }
+  }
+  #endif
 
   func test_resize_transactionTimingFunction() throws {
     // when: the width and the height animate in a transaction that has a timing function
