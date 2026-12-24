@@ -144,6 +144,26 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
 
   // MARK: - Keyframes
 
+  func test_keyframes_springPastZero() throws {
+    // given: a layer that shrinks to nothing with a spring that goes past it
+    layer.bounds.size.width = 0
+    let animation = CASpringAnimation(keyPath: "bounds.size.width")
+    animation.stiffness = 200
+    animation.damping = 14
+    animation.fromValue = 200
+    animation.toValue = 0
+    animation.duration = 0.9
+    animation.beginTime = 1000
+
+    // when: the width is on the other side of zero
+    let size = try layer.animatedSize(at: 1000.23, animations: [animation], commitTime: 1000).unwrap()
+    expect(size.width) > 30
+
+    // then: the path has the positive width that Core Animation shows, instead of a copy that goes negative
+    let pathAnimation = try (pathAnimation([animation], at: 1000) as? CAKeyframeAnimation).unwrap()
+    expect(self.width(of: pathAnimation, at: 1000.23)).to(beApproximatelyEqual(to: size.width, within: 0.1))
+  }
+
   func test_keyframes_pathNotInProportion() throws {
     // given: a shape whose corners change with the size
     let animation = basic("bounds.size.width", 20, 200)

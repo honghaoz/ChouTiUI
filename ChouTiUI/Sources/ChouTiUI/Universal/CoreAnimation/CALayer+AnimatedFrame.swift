@@ -109,9 +109,14 @@ extension CALayer {
   ///   - time: The time, in the layer's time space.
   ///   - animations: The layer's animations that change its size, see `sizeAnimations(at:)`.
   ///   - commitTime: The time of the commit for the animations that aren't committed yet.
-  /// - Returns: The size, or `nil` if an animation can't be evaluated.
-  func animatedSize(at time: TimeInterval, animations: [CAAnimation], commitTime: TimeInterval) -> CGSize? {
-    animatedGeometry(FrameGeometry.sizeKeyPaths, at: time, animations: animations, commitTime: commitTime).map { CGSize(width: $0.width, height: $0.height) }
+  ///   - allowsNegativeSize: Whether an animation can give a negative size, which Core Animation shows as a positive one.
+  /// - Returns: The size, or `nil` if an animation can't be evaluated, or gives a negative size that isn't allowed.
+  func animatedSize(at time: TimeInterval, animations: [CAAnimation], commitTime: TimeInterval, allowsNegativeSize: Bool = true) -> CGSize? {
+    let geometry = animatedGeometry(FrameGeometry.sizeKeyPaths, at: time, animations: animations, commitTime: commitTime)
+    guard let geometry, allowsNegativeSize || !geometry.hadNegativeSize else {
+      return nil
+    }
+    return CGSize(width: geometry.width, height: geometry.height)
   }
 
   /// Returns the geometry that animations give the layer at a time.
@@ -318,6 +323,7 @@ extension CAAnimation {
       geometry[keyPath: component] = animation.isAdditive ? geometry[keyPath: component] + value : value
     }
     // Core Animation turns a negative size positive
+    geometry.hadNegativeSize = geometry.hadNegativeSize || geometry.width < 0 || geometry.height < 0
     geometry.width = abs(geometry.width)
     geometry.height = abs(geometry.height)
     return true
@@ -396,6 +402,9 @@ private extension CAKeyframeAnimation {
 
 /// The parts of a layer's geometry that make its frame.
 private struct FrameGeometry {
+
+  /// Whether an animation gave a negative size, which was turned positive.
+  var hadNegativeSize = false
 
   var x: CGFloat
   var y: CGFloat

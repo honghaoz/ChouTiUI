@@ -36,6 +36,9 @@ struct PathPoints {
   private var segments: [CGPathElementType] = []
   private var points: [CGPoint] = []
 
+  /// Initialize the segments and the points of a path.
+  ///
+  /// - Parameter path: The path.
   init(_ path: CGPath) {
     path.applyWithBlock { element in
       let element = element.pointee
@@ -56,7 +59,10 @@ struct PathPoints {
     }
   }
 
-  /// Whether another path has the same segments, so that Core Animation can go from one to the other point by point.
+  /// Returns whether another path has the same segments, so that Core Animation can go from one to the other point by point.
+  ///
+  /// - Parameter other: The other path.
+  /// - Returns: `true` if both have the same kinds of segments in the same order.
   func hasSameSegments(as other: PathPoints) -> Bool {
     segments == other.segments
   }
@@ -71,6 +77,12 @@ struct PathPoints {
   ///   - sizedPath: Returns the path for a size.
   /// - Returns: Whether the points move in proportion to the size between the two sizes.
   static func areProportional(from minSize: CGSize, to maxSize: CGSize, sizedPath: (CGSize) -> CGPath) -> Bool {
+    /// Returns the path's points for a size.
+    ///
+    /// - Parameters:
+    ///   - x: How far the width is from the smallest to the largest, from 0 to 1.
+    ///   - y: How far the height is from the smallest to the largest, from 0 to 1.
+    /// - Returns: The points.
     func points(_ x: CGFloat, _ y: CGFloat) -> PathPoints {
       PathPoints(sizedPath(CGSize(
         width: minSize.width + (maxSize.width - minSize.width) * x,

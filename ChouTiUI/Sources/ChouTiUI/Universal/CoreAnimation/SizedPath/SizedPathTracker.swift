@@ -58,6 +58,11 @@ final class SizedPathTracker {
 
   private var isUpdatingAnimation = false
 
+  /// Initialize a tracker, and set the layer's path.
+  ///
+  /// - Parameters:
+  ///   - layer: The layer whose path follows its size. The tracker doesn't retain it.
+  ///   - sizedPath: Returns the path for a size.
   init(layer: CAShapeLayer, sizedPath: @escaping (CGSize) -> CGPath) {
     self.layer = layer
     self.sizedPath = sizedPath
@@ -99,6 +104,9 @@ final class SizedPathTracker {
     setPath(size: liveFrameToken == nil ? layer.bounds.size : layer.sizeOnScreen)
   }
 
+  /// Sets the path without an implicit animation.
+  ///
+  /// - Parameter size: The size to make the path for.
   private func setPath(size: CGSize) {
     guard let layer else {
       return

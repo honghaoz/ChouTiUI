@@ -136,6 +136,10 @@ public extension CALayer {
     maskLayer.sizedPath = Self.sizedPath(of: shape)
   }
 
+  /// Returns a block that makes a shape's path for a size, for `CAShapeLayer.sizedPath`.
+  ///
+  /// - Parameter shape: The shape.
+  /// - Returns: The block.
   private static func sizedPath(of shape: any Shape) -> (CGSize) -> CGPath {
     { size in shape.path(in: CGRect(origin: .zero, size: size)) }
   }
