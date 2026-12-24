@@ -81,5 +81,5 @@ extension CALayer {
 private enum Constants {
 
   /// The key of an animation that is added without one.
-  static let defaultKey = "animation"
+  static let defaultKey = "io.chouti.ChouTiUI.animation"
 }

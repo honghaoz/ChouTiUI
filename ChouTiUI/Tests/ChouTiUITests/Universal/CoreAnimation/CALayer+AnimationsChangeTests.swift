@@ -94,6 +94,12 @@ class CALayer_AnimationsChangeTests: XCTestCase {
     expect(callCount) == 2
     expect(layer.animations().compactMap { ($0 as? CABasicAnimation)?.keyPath }) == ["opacity", "bounds"]
 
+    // when: an animation is added with a common key
+    layer.add(CABasicAnimation(keyPath: "position"), forKey: "animation")
+
+    // then: it doesn't replace the ones without a key
+    expect(layer.animations().compactMap { ($0 as? CABasicAnimation)?.keyPath }) == ["opacity", "bounds", "position"]
+
     // when: all animations are removed
     layer.removeAllAnimations()
 
