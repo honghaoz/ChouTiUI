@@ -344,7 +344,8 @@ private class WindowEvent<Value> {
   func addCallback(_ callback: @escaping (Value) -> Void, to window: NSWindow) -> CancellableToken {
     assertOnMainThread()
 
-    if callbacks.isEmpty {
+    // don't check `callbacks`: releasing the last callback can add a callback before the observers are removed
+    if observers.isEmpty {
       startObserving(window)
     }
 

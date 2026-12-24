@@ -753,6 +753,37 @@ class NSWindow_EventsTests: XCTestCase {
     }
   }
 
+  func test_cancel_last_addsAgainWhenReleased() {
+    for event in Self.events {
+      // given: a window whose only callback keeps an object that adds another callback when it's deallocated
+      let window = makeWindow()
+      var callCount = 0
+      var newToken: CancellableToken?
+      let token = autoreleasepool {
+        let object = NSObject()
+        object.onDeallocate {
+          newToken = event.addCallback(window) { callCount += 1 }
+        }
+        return event.addCallback(window) { _ = object }
+      }
+
+      // when: the event happens after the callback is cancelled
+      token.cancel()
+      expect(newToken, event.name) != nil
+      post(event, window)
+
+      // then: the new callback is called once
+      expect(callCount, event.name) == 1
+
+      // when: the event happens after the new callback is cancelled too
+      newToken?.cancel()
+      post(event, window)
+
+      // then: it isn't called again
+      expect(callCount, event.name) == 1
+    }
+  }
+
   func test_cancel_inEarlierCallback() {
     for event in Self.events {
       // given: a window whose first callback cancels the second one
