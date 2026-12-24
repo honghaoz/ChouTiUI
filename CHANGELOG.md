@@ -10,6 +10,7 @@
 - Add `TopHighlightLayer`, a layer that draws a thin bright line along a rounded rectangle's top edge.
 - Add `KeyEquivalent`, a keyboard shortcut.
 - Add `Toolbar`, a bar of buttons along the bottom of a page (iOS).
+- Add `ListView`, a scrolling list of rows.
 - Add `BarShadowLayer` and `BarShadowNode` to draw the shadow of a bar in a page.
 - Add callbacks for the events of an `NSWindow`, such as `onWillClose(block:)` and `onKeyChanged(callImmediately:block:)` (macOS).
 - Fix a memory leak when a callback of `CALayer.onBoundsChange(block:)` cancels itself.

@@ -1,0 +1,592 @@
+//
+//  ListViewTests.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/23/26.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+@testable import ChouTi
+@testable import ComposeUI
+
+import ChouTiTest
+
+@testable import ChouTiUI
+
+@MainActor
+class ListViewTests: XCTestCase {
+
+  func test_rows() {
+    // given: a list with rows
+    let listView = makeListView(["a", "b", "c"])
+
+    // then: they are from top to bottom
+    expect(listView.rows.map(\.id)) == ["a", "b", "c"]
+    expect(listView.listButtons.map(\.frame)) == [
+      CGRect(x: 0, y: 0, width: 320, height: 48),
+      CGRect(x: 0, y: 48, width: 320, height: 48),
+      CGRect(x: 0, y: 96, width: 320, height: 48),
+    ]
+  }
+
+  func test_rows_standardIds() {
+    // given: a list with row ids that ComposeUI uses for its own nodes
+    let listView = makeListView(["B", "C", "S"])
+    let buttons = listView.listButtons
+
+    // when: it refreshes
+    listView.refresh(animated: false)
+
+    // then: the rows keep their views
+    expect(listView.listButtons) == buttons
+  }
+
+  func test_rows_changes() {
+    // given: a list with rows
+    let listView = makeListView(["a", "b"])
+    let button = listView.listButtons[1]
+
+    // when: rows change one after another
+    listView.rows.insert(row("new"), at: 0)
+    listView.rows.remove(at: 1)
+    listView.setRows(listView.rows + [row("c")], animated: false)
+
+    // then: the list has the new rows, and shows them together in its next refresh
+    expect(listView.rows.map(\.id)) == ["new", "b", "c"]
+    expect(self.titles(in: listView)) == ["a", "b"]
+    expect(self.titles(in: listView)).toEventually(beEqual(to: ["new", "b", "c"]))
+
+    // then: a row that stays keeps its view
+    expect(listView.listButtons[1]) === button
+  }
+
+  func test_rows_duplicateIds() {
+    // given: a handler of assertion failures
+    var messages: [String] = []
+    ChouTi.Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      messages.append(message)
+    }
+    defer { ChouTi.Assert.resetTestAssertionFailureHandler() }
+
+    // when: two rows have the same id
+    ListView().rows = [row("a"), row("a")]
+
+    // then: it asserts
+    expect(messages) == ["the ids of a list's rows must be unique"]
+  }
+
+  func test_fewRows() {
+    // given: a list shorter than its view, with a bar over its top
+    let listView = makeListView(["a", "b"], topInset: 50)
+
+    // then: the rows are at the top, and separators go on to the bottom of the view
+    expect(listView.listButtons.map(\.frame.minY)) == [0, 48]
+    expect(listView.separatorFrames.map(\.maxY)) == Array(stride(from: 50 + 48, through: 480, by: 48))
+
+    // then: there is nothing to scroll, but the list still bounces, only up and down
+    expect(listView.contentSize) == CGSize(width: 320, height: 430)
+    expect(listView.isScrollEnabled) == true
+    expect(listView.alwaysBounceVertical) == true
+    expect(listView.alwaysBounceHorizontal) == false
+  }
+
+  func test_manyRows() {
+    // given: a list longer than its view
+    let listView = makeListView((0 ..< 100).map { "\($0)" })
+
+    // then: it scrolls over its rows, and makes only the visible ones
+    expect(listView.contentSize) == CGSize(width: 320, height: 4800)
+    expect(listView.listButtons.count) == 10
+  }
+
+  func test_customRows_heights() {
+    // given: a list with a row whose text wraps, and a row below it
+    func makeRows(_ text: String) -> [ListRow] {
+      [
+        ListRow(id: "text", content: { _ in LabelNode(text).numberOfLines(0).fixedSize(width: false, height: true) }, action: {}),
+        row("a"),
+      ]
+    }
+    let text = String(repeating: "text ", count: 40)
+    let listView = makeListView([])
+    listView.setRows(makeRows(text), animated: false)
+    listView.refresh(animated: false)
+    let height = listView.listButtons[0].bounds.height
+    expect(height) > 48
+    expect(listView.listButtons[1].frame.minY) == height
+
+    // when: the list gets wider
+    listView.frame.size.width = 640
+    listView.layoutIfNeeded()
+
+    // then: the text takes fewer lines, and the row below it follows
+    let wideHeight = listView.listButtons[0].bounds.height
+    expect(wideHeight) < height
+    expect(listView.listButtons[0].bounds.width) == 640
+    expect(listView.listButtons[1].frame.minY) == wideHeight
+
+    // when: a row with the same id has other content
+    listView.setRows(makeRows("text"), animated: false)
+    listView.refresh(animated: false)
+
+    // then: it's measured again
+    expect(listView.listButtons.map(\.frame.minY)) == [0, 48]
+  }
+
+  func test_customRows_contentFollowsWidth() throws {
+    for (width, newWidth) in [(320, 640), (640, 320)] as [(CGFloat, CGFloat)] {
+      // given: a list with a row whose text wraps
+      let text = String(repeating: "text ", count: 120)
+      let listView = ListView(rows: [
+        ListRow(id: "text", content: { _ in LabelNode(text).numberOfLines(0).fixedSize(width: false, height: true) }, action: {}),
+      ])
+      listView.frame = CGRect(x: 0, y: 0, width: width, height: 480)
+      listView.refresh(animated: false)
+      let button = listView.listButtons[0]
+      button.refresh(animated: false)
+      let height = button.bounds.height
+
+      // when: the list's width changes
+      listView.frame.size.width = newWidth
+      listView.layoutIfNeeded()
+      button.layoutIfNeeded()
+
+      // then: the text fills the row at its new height, and the row doesn't scroll
+      expect(button.bounds.height) != height
+      expect(try listView.labels.first.unwrap().frame) == button.bounds
+      expect(button.contentSize) == button.bounds.size
+      expect(button.isScrollEnabled) == false
+    }
+  }
+
+  func test_customRows_memory() {
+    // given: a list of custom rows that keep an object each
+    let objects = NSHashTable<NSObject>.weakObjects()
+    let listView = ListView(rows: (0 ..< 400).map { index in
+      ListRow(id: "\(index)") { _ in
+        let object = NSObject()
+        objects.add(object)
+        return LayerNode<CALayer>(update: { _, _ in _ = object }).height(48)
+      }
+    })
+    func aliveCount() -> Int {
+      autoreleasepool { objects.allObjects.count }
+    }
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    listView.refresh(animated: false)
+
+    // when: it scrolls to its end three times
+    for _ in 0 ..< 3 {
+      for y in stride(from: 0, to: 400 * 48, by: 480) {
+        autoreleasepool {
+          listView.contentOffset.y = CGFloat(y)
+          listView.layoutIfNeeded()
+        }
+      }
+    }
+
+    // then: there is one for each row
+    expect(aliveCount()) <= 400
+
+    // when: its width changes many times, and it shows other rows in between
+    for step in 0 ..< 50 {
+      autoreleasepool {
+        listView.contentOffset.y = CGFloat(step) * 300
+        listView.frame.size.width = CGFloat(321 + step)
+        listView.layoutIfNeeded()
+      }
+    }
+
+    // then: only the ones for the last width are kept
+    expect(aliveCount()) <= 40
+  }
+
+  func test_customRows_memory_sameWidth() {
+    // given: a list of custom rows that keep an object each
+    let objects = NSHashTable<NSObject>.weakObjects()
+    let listView = ListView(rows: (0 ..< 400).map { index in
+      ListRow(id: "\(index)") { _ in
+        let object = NSObject()
+        objects.add(object)
+        return LayerNode<CALayer>(update: { _, _ in _ = object }).height(48)
+      }
+    })
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    #if canImport(AppKit)
+    // a scroll bar that takes space, so the list is laid out with and without it
+    listView.scrollerStyle = .legacy
+    listView.scrollIndicatorBehavior = .auto
+    #endif
+    listView.refresh(animated: false)
+
+    // when: its height and side insets change many times
+    for step in 0 ..< 50 {
+      autoreleasepool {
+        listView.frame.size.height = CGFloat(480 + step % 2)
+        listView.contentInset.left = CGFloat(step)
+        listView.layoutIfNeeded()
+      }
+    }
+
+    // then: the rows aren't made again
+    expect(autoreleasepool { objects.allObjects.count }) <= 40
+  }
+
+  func test_resize_notAnimated() {
+    // given: a list with a row that animates its changes
+    var isAnimated: [Bool] = []
+    let listView = ListView(rows: [
+      ListRow(id: "a") { _ in
+        LayerNode<CALayer>(update: { _, context in isAnimated.append(context.animationTiming != nil) })
+          .height(48)
+          .animation(.easeInEaseOut(duration: 1))
+      },
+    ])
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    listView.refresh(animated: false)
+    isAnimated = []
+
+    // when: its width changes without an animation
+    listView.frame.size.width = 400
+    listView.layoutIfNeeded()
+
+    // then: the row doesn't animate
+    expect(isAnimated.isEmpty) == false
+    expect(isAnimated.contains(true)) == false
+  }
+
+  #if canImport(UIKit)
+  func test_resize_animated() throws {
+    // given: a list in a window
+    let listView = makeListView(["a", "b"])
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+    CATransaction.flush()
+
+    // when: its width changes in an animation, such as in a rotation
+    UIView.animate(withDuration: 0.3) {
+      listView.frame.size.width = 300
+      listView.layoutIfNeeded()
+    }
+
+    // then: its rows follow it
+    let button = try listView.listButtons.first.unwrap()
+    expect(button.frame.width) == 300
+    expect(button.layer.animationKeys()?.isEmpty) == false
+  }
+  #endif
+
+  #if canImport(AppKit)
+  func test_select_remakesOnlyVisibleRows() {
+    // given: a long list of custom rows
+    var madeRows: Set<Int> = []
+    let listView = ListView(rows: (0 ..< 1000).map { index in
+      ListRow(
+        id: "\(index)",
+        content: { _ in
+          madeRows.insert(index)
+          return Spacer(height: 60)
+        },
+        action: {}
+      )
+    })
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    listView.refresh(animated: false)
+    expect(madeRows.count) == 1000
+    madeRows = []
+
+    // when: a row is tapped
+    expect(listView.listButtons[0].accessibilityPerformPress()) == true
+    listView.refresh(animated: false)
+
+    // then: it's selected, and only the visible rows are made again
+    expect(listView.listButtons.map(\.isSelected)) == [true] + Array(repeating: false, count: 7)
+    expect(madeRows) == Set(0 ..< 8)
+
+    // when: it scrolls away, is deselected, and comes back
+    listView.contentOffset.y = 6000
+    listView.layoutIfNeeded()
+    expect(listView.listButtons.contains { $0.isSelected }) == false
+    listView.deselectRow()
+    listView.refresh(animated: false)
+    listView.contentOffset.y = 0
+    listView.layoutIfNeeded()
+
+    // then: it's not selected
+    expect(listView.listButtons.count) == 8
+    expect(listView.listButtons.contains { $0.isSelected }) == false
+  }
+
+  func test_select_higherHighlightedContent() {
+    // given: a custom row whose content is higher while it's highlighted
+    let listView = ListView(rows: [
+      ListRow(id: "a", content: { isHighlighted in Spacer(height: isHighlighted ? 120 : 60) }, action: {}),
+      row("b"),
+    ])
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    listView.refresh(animated: false)
+
+    // when: it's tapped
+    expect(listView.listButtons[0].accessibilityPerformPress()) == true
+    listView.refresh(animated: false)
+
+    // then: it keeps its height, clear of the next row
+    expect(listView.listButtons.map(\.isSelected)) == [true, false]
+    expect(listView.listButtons.map(\.frame.minY)) == [0, 60]
+    expect(listView.listButtons.map(\.frame.height)) == [60, 48]
+  }
+  #endif
+
+  func test_sizeThatFits_keepsShownRows() {
+    // given: a list whose first row takes more lines in a narrow list
+    let text = String(repeating: "text ", count: 40)
+    let listView = ListView(rows: [
+      ListRow(id: "text", content: { _ in LabelNode(text).numberOfLines(0).fixedSize(width: false, height: true) }, action: {}),
+    ] + (0 ..< 50).map { row("\($0)") })
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    listView.refresh(animated: false)
+    let height = listView.listButtons[0].frame.height
+    expect(height) > 48
+
+    // when: it's measured at another width, and then scrolls
+    _ = listView.sizeThatFits(CGSize(width: 1280, height: 480))
+    listView.contentOffset.y = 1
+    listView.layoutIfNeeded()
+
+    // then: the rows stay where they are
+    expect(listView.listButtons[0].frame.height) == height
+    expect(listView.listButtons[1].frame.minY) == height
+  }
+
+  func test_look() {
+    // given: a list
+    let listView = ListView()
+
+    // then: it's white, and light also in a dark window
+    expect(listView.backgroundColor) == .white
+    expect((listView as ScrollView).overrideTheme) == .light
+  }
+
+  #if canImport(AppKit)
+  func test_rowHighlight() {
+    // given: a list of a row without a highlight and a row with its own
+    let listView = ListView(rows: [
+      ListRow(id: "a", title: "a") {},
+      ListRow(id: "b", title: "b", highlight: .color(.red)) {},
+    ])
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+
+    // when: press both
+    listView.listButtons.forEach { $0.buttonTest.handlePress(with: .began) }
+
+    // then: the first one has the list's highlight, which is blue
+    expect(listView.listButtons.map(\.highlightLayers.count)).toEventually(beEqual(to: [1, 0]))
+    expect(listView.listButtons.map { $0.layers(withColor: .red).count }) == [0, 1]
+
+    // when: the list's highlight changes
+    listView.rowHighlight = .color(.green)
+    let highlights = { listView.listButtons.map { [$0.layers(withColor: .green).count, $0.layers(withColor: .red).count] } }
+
+    // then: only the row without its own highlight follows it
+    expect(highlights()).toEventually(beEqual(to: [[1, 0], [0, 1]]))
+  }
+  #endif
+
+  #if canImport(UIKit)
+  func test_contentInset() {
+    let ids = (0 ..< 100).map { "\($0)" }
+    for isSetFirst in [true, false] {
+      // given: a list longer than its view
+      let listView = ListView(rows: ids.map(row))
+
+      // when: a bar covers its top, before or after the list gets its frame
+      if isSetFirst {
+        listView.contentInset.top = 50
+      }
+      listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+      listView.refresh(animated: false)
+      if !isSetFirst {
+        listView.contentInset.top = 50
+        listView.refresh(animated: false)
+      }
+
+      // then: the first row starts below the bar
+      expect(listView.contentOffset.y) == -50
+    }
+  }
+
+  func test_contentInset_pulledDown() {
+    // given: a list below a bar, pulled down past its top
+    let listView = makeListView((0 ..< 100).map { "\($0)" }, topInset: 50)
+    listView.contentOffset.y = -120
+
+    // when: the same insets are set again, such as in a layout
+    listView.contentInset = UIEdgeInsets(top: 50, left: 0, bottom: 0, right: 0)
+
+    // then: the rows stay in place
+    expect(listView.contentOffset.y) == -120
+  }
+
+  func test_contentInset_scrolled() {
+    // given: a list that is scrolled down
+    let listView = makeListView((0 ..< 100).map { "\($0)" })
+    listView.contentOffset.y = 200
+
+    // when: its insets change
+    listView.contentInset = UIEdgeInsets(top: 50, left: 0, bottom: 20, right: 0)
+
+    // then: the rows stay in place, and the scroll indicator follows the insets
+    expect(listView.contentOffset.y) == 200
+    expect(listView.verticalScrollIndicatorInsets.top) == 50
+    expect(listView.verticalScrollIndicatorInsets.bottom) == 20
+  }
+  #endif
+
+  #if canImport(AppKit)
+  func test_tap() {
+    // given: a list in a window
+    var tapped: [String] = []
+    let listView = ListView(rows: ["a", "b"].map { id in
+      ListRow(id: id, title: id) { tapped.append(id) }
+    })
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+
+    // when: press a row
+    listView.listButtons[0].buttonTest.handlePress(with: .began)
+
+    // then: it's highlighted after a moment
+    expect(self.highlightedTitles(in: listView)) == []
+    expect(self.highlightedTitles(in: listView)).toEventually(beEqual(to: ["a"]))
+    expect(tapped) == []
+
+    // when: release it
+    listView.listButtons[0].buttonTest.handlePress(with: .ended)
+
+    // then: its action is called, and it stays highlighted
+    expect(tapped) == ["a"]
+    expect(self.highlightedTitles(in: listView)) == ["a"]
+    expect(listView.listButtons[0].buttonTest.shownState).toEventually(beEqual(to: .selected))
+    expect(self.highlightedTitles(in: listView)) == ["a"]
+
+    // when: tap another row
+    listView.listButtons[1].buttonTest.handlePress(with: .began)
+    listView.listButtons[1].buttonTest.handlePress(with: .ended)
+
+    // then: only that one stays highlighted
+    expect(listView.listButtons.map(\.buttonTest.shownState)).toEventually(beEqual(to: [.normal, .selected]))
+    expect(self.highlightedTitles(in: listView)).toEventually(beEqual(to: ["b"]))
+
+    // when: deselect it
+    listView.deselectRow()
+
+    // then: no row is highlighted
+    expect(self.highlightedTitles(in: listView)).toEventually(beEqual(to: []))
+    expect(listView.listButtons.map(\.buttonTest.shownState)) == [.normal, .normal]
+  }
+
+  func test_tap_removedRow() {
+    // given: a list whose tapped row is highlighted
+    let listView = ListView(rows: [row("a"), row("b")])
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+    listView.listButtons[0].buttonTest.handlePress(with: .began)
+    listView.listButtons[0].buttonTest.handlePress(with: .ended)
+    expect(listView.listButtons.map(\.buttonTest.shownState)).toEventually(beEqual(to: [.selected, .normal]))
+
+    // when: other rows change
+    listView.setRows([row("a"), row("c")], animated: false)
+    listView.refresh(animated: false)
+
+    // then: it stays highlighted
+    expect(listView.listButtons.map(\.isSelected)) == [true, false]
+
+    // when: the row is removed and comes back
+    listView.setRows([row("c")], animated: false)
+    listView.refresh(animated: false)
+    listView.setRows([row("a"), row("c")], animated: false)
+    listView.refresh(animated: false)
+
+    // then: it's not highlighted
+    expect(listView.listButtons.map(\.isSelected)) == [false, false]
+  }
+
+  func test_tap_deselectInAction() {
+    // given: a list with a row that opens nothing
+    let listView = ListView()
+    listView.rows = [ListRow(id: "a", title: "a") { [weak listView] in listView?.deselectRow() }]
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+
+    // when: tap it
+    listView.listButtons[0].buttonTest.handlePress(with: .began)
+    listView.listButtons[0].buttonTest.handlePress(with: .ended)
+
+    // then: its highlight ends
+    expect(self.highlightedTitles(in: listView)) == ["a"]
+    expect(self.highlightedTitles(in: listView)).toEventually(beEqual(to: []))
+  }
+
+  /// The titles of the rows that show a highlight.
+  private func highlightedTitles(in listView: ListView) -> [String?] {
+    listView.listButtons.filter { !$0.highlightLayers.isEmpty }.map { $0.accessibilityLabel() }
+  }
+  #endif
+
+  // MARK: - Helpers
+
+  /// Makes a list and lays it out.
+  ///
+  /// - Parameters:
+  ///   - ids: The ids of the rows, which are also their titles.
+  ///   - topInset: The height of the bar over the list's top.
+  /// - Returns: The list.
+  private func makeListView(_ ids: [String], topInset: CGFloat = 0) -> ListView {
+    let listView = ListView(rows: ids.map(row))
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    listView.contentInset.top = topInset
+    listView.refresh(animated: false)
+    return listView
+  }
+
+  private func row(_ id: String) -> ListRow {
+    ListRow(id: id, title: id) {}
+  }
+
+  private func titles(in listView: ListView) -> [String?] {
+    #if canImport(AppKit)
+    return listView.listButtons.map { $0.accessibilityLabel() }
+    #endif
+    #if canImport(UIKit)
+    return listView.listButtons.map(\.accessibilityLabel)
+    #endif
+  }
+}
