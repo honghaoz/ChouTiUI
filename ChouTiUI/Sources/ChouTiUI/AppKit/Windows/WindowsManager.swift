@@ -70,14 +70,13 @@ public final class WindowsManager {
   ///   - assertMemoryLeak: Whether to assert in debug builds that the window is deallocated after it's released.
   ///   - completion: The block to call when the window is open, with whether its transition finished. An
   ///     `OpenTransitionWindow` calls it after its transition. For other windows, it's called before this method returns.
-  public func show(
-    _ window: NSWindow,
-    makeKey: Bool = true,
-    appActivation: NSWindow.AppActivation = .always,
-    releaseOnClose: Bool = true,
-    assertMemoryLeak: Bool = true,
-    completion: ((_ isFinished: Bool) -> Void)? = nil
-  ) {
+  public func show(_ window: NSWindow,
+                   makeKey: Bool = true,
+                   appActivation: NSWindow.AppActivation = .always,
+                   releaseOnClose: Bool = true,
+                   assertMemoryLeak: Bool = true,
+                   completion: ((_ isFinished: Bool) -> Void)? = nil)
+  {
     assertOnMainThread()
 
     let managedWindow = managedWindows[ObjectIdentifier(window)] ?? ManagedWindow(window)
@@ -101,15 +100,14 @@ public final class WindowsManager {
   ///   - makeWindow: Makes the window.
   /// - Returns: The window.
   @discardableResult
-  public func showWindow(
-    identifier: String,
-    makeKey: Bool = true,
-    appActivation: NSWindow.AppActivation = .always,
-    releaseOnClose: Bool = true,
-    assertMemoryLeak: Bool = true,
-    completion: ((_ isFinished: Bool) -> Void)? = nil,
-    makeWindow: () -> NSWindow
-  ) -> NSWindow {
+  public func showWindow(identifier: String,
+                         makeKey: Bool = true,
+                         appActivation: NSWindow.AppActivation = .always,
+                         releaseOnClose: Bool = true,
+                         assertMemoryLeak: Bool = true,
+                         completion: ((_ isFinished: Bool) -> Void)? = nil,
+                         makeWindow: () -> NSWindow) -> NSWindow
+  {
     assertOnMainThread()
 
     let managedWindow = managedWindow(identifier: identifier) ?? {
@@ -124,12 +122,11 @@ public final class WindowsManager {
     return managedWindow.window
   }
 
-  private func show(
-    _ managedWindow: ManagedWindow,
-    makeKey: Bool,
-    appActivation: NSWindow.AppActivation,
-    completion: ((_ isFinished: Bool) -> Void)?
-  ) {
+  private func show(_ managedWindow: ManagedWindow,
+                    makeKey: Bool,
+                    appActivation: NSWindow.AppActivation,
+                    completion: ((_ isFinished: Bool) -> Void)?)
+  {
     let window = managedWindow.window
     keep(managedWindow)
 
