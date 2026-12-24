@@ -166,7 +166,7 @@ public extension NSWindow {
   /// - Parameter block: The callback, with the window's size.
   /// - Returns: A token to cancel the callback. The callback stays added if the token isn't kept.
   @discardableResult
-  func onWillResize(block: @escaping (_ size: CGSize) -> Void) -> CancellableToken {
+  func onWillStartLiveResize(block: @escaping (_ size: CGSize) -> Void) -> CancellableToken {
     events.willStartLiveResize.addCallback(block, to: self)
   }
 
@@ -186,7 +186,7 @@ public extension NSWindow {
   /// - Parameter block: The callback, with the window's size.
   /// - Returns: A token to cancel the callback. The callback stays added if the token isn't kept.
   @discardableResult
-  func onEndResize(block: @escaping (_ size: CGSize) -> Void) -> CancellableToken {
+  func onDidEndLiveResize(block: @escaping (_ size: CGSize) -> Void) -> CancellableToken {
     events.didEndLiveResize.addCallback(block, to: self)
   }
 }

@@ -376,36 +376,36 @@ class NSWindow_EventsTests: XCTestCase {
 
   // MARK: - Resize
 
-  func test_onWillResize_onEndResize() {
+  func test_onWillStartLiveResize_onDidEndLiveResize() {
     // given: a window with a callback for the start and the end of a live resize
     let window = makeWindow()
-    var willResizeSizes: [CGSize] = []
-    var endResizeSizes: [CGSize] = []
-    window.onWillResize { willResizeSizes.append($0) }
-    window.onEndResize { endResizeSizes.append($0) }
+    var willStartSizes: [CGSize] = []
+    var didEndSizes: [CGSize] = []
+    window.onWillStartLiveResize { willStartSizes.append($0) }
+    window.onDidEndLiveResize { didEndSizes.append($0) }
 
     // when: a live resize starts
     post(NSWindow.willStartLiveResizeNotification, window)
 
     // then: the start callback gets the size before the resize
-    expect(willResizeSizes) == [CGSize(width: 500, height: 500)]
-    expect(endResizeSizes) == []
+    expect(willStartSizes) == [CGSize(width: 500, height: 500)]
+    expect(didEndSizes) == []
 
     // when: the live resize changes the size, then ends
     window.setContentSize(CGSize(width: 300, height: 200))
     post(NSWindow.didEndLiveResizeNotification, window)
 
     // then: the end callback gets the size after the resize
-    expect(willResizeSizes) == [CGSize(width: 500, height: 500)]
-    expect(endResizeSizes) == [CGSize(width: 300, height: 200)]
+    expect(willStartSizes) == [CGSize(width: 500, height: 500)]
+    expect(didEndSizes) == [CGSize(width: 300, height: 200)]
   }
 
-  func test_onWillResize_onEndResize_notLiveResize() {
+  func test_onWillStartLiveResize_onDidEndLiveResize_notLiveResize() {
     // given: a window with a callback for the start and the end of a live resize
     let window = makeWindow()
     var callCount = 0
-    window.onWillResize { _ in callCount += 1 }
-    window.onEndResize { _ in callCount += 1 }
+    window.onWillStartLiveResize { _ in callCount += 1 }
+    window.onDidEndLiveResize { _ in callCount += 1 }
 
     // when: the window resizes without a live resize
     window.setContentSize(CGSize(width: 300, height: 200))
@@ -826,9 +826,9 @@ class NSWindow_EventsTests: XCTestCase {
     Event(name: "onFullScreenModeChanged", notification: NSWindow.didEnterFullScreenNotification) { window, callback in window.onFullScreenModeChanged { _ in callback() } },
     Event(name: "onWillMove", notification: NSWindow.willMoveNotification) { window, callback in window.onWillMove { _ in callback() } },
     Event(name: "onMoved", notification: NSWindow.didMoveNotification) { window, callback in window.onMoved { _ in callback() } },
-    Event(name: "onWillResize", notification: NSWindow.willStartLiveResizeNotification) { window, callback in window.onWillResize { _ in callback() } },
+    Event(name: "onWillStartLiveResize", notification: NSWindow.willStartLiveResizeNotification) { window, callback in window.onWillStartLiveResize { _ in callback() } },
     Event(name: "onResized", notification: NSWindow.didResizeNotification) { window, callback in window.onResized { _ in callback() } },
-    Event(name: "onEndResize", notification: NSWindow.didEndLiveResizeNotification) { window, callback in window.onEndResize { _ in callback() } },
+    Event(name: "onDidEndLiveResize", notification: NSWindow.didEndLiveResizeNotification) { window, callback in window.onDidEndLiveResize { _ in callback() } },
     Event(name: "onFrameChanged (move)", notification: NSWindow.didMoveNotification) { window, callback in window.onFrameChanged { _ in callback() } },
     Event(name: "onFrameChanged (resize)", notification: NSWindow.didResizeNotification) { window, callback in window.onFrameChanged { _ in callback() } },
     Event(name: "onWillMiniaturize", notification: NSWindow.willMiniaturizeNotification) { window, callback in window.onWillMiniaturize(block: callback) },
