@@ -67,20 +67,7 @@ public extension NSWindow {
   /// - Returns: A token to cancel the callback. The callback stays added if the token isn't kept.
   @discardableResult
   func onKeyChanged(callImmediately: Bool = false, block: @escaping (_ isKey: Bool) -> Void) -> CancellableToken {
-    // an earlier callback can change the key state, which reports the event again inside the first report, so keep the
-    // last value for each callback instead of sharing it
-    var lastIsKey = isKeyWindow
-    let token = events.keyChange.addCallback({ isKey in
-      guard isKey != lastIsKey else {
-        return
-      }
-      lastIsKey = isKey
-      block(isKey)
-    }, to: self)
-    if callImmediately {
-      block(isKeyWindow)
-    }
-    return token
+    events.keyChange.addCallback(block, to: self, callImmediately: callImmediately)
   }
 }
 
@@ -96,11 +83,7 @@ public extension NSWindow {
   /// - Returns: A token to cancel the callback. The callback stays added if the token isn't kept.
   @discardableResult
   func onMainChanged(callImmediately: Bool = false, block: @escaping (_ isMain: Bool) -> Void) -> CancellableToken {
-    let token = events.mainChange.addCallback(block, to: self)
-    if callImmediately {
-      block(isMainWindow)
-    }
-    return token
+    events.mainChange.addCallback(block, to: self, callImmediately: callImmediately)
   }
 }
 
@@ -298,20 +281,17 @@ private final class WindowEvents {
 
   let willClose = WindowWillCloseEvent([NSWindow.willCloseNotification: { _ in }])
 
-  let keyChange = WindowEvent<Bool>(
-    [
-      // the window can report that it became key before `isKeyWindow` is true, so read the state instead of assuming it,
-      // and read it again when the app becomes active
-      NSWindow.didBecomeKeyNotification: { $0.isKeyWindow },
-      NSWindow.didResignKeyNotification: { $0.isKeyWindow },
-    ],
-    appNotifications: [NSApplication.didBecomeActiveNotification: { $0.isKeyWindow }]
+  // the window can report that it became key before `isKeyWindow` is true, so check again when the app becomes active
+  let keyChange = WindowStateEvent(
+    { $0.isKeyWindow },
+    windowNotifications: [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification],
+    appNotifications: [NSApplication.didBecomeActiveNotification]
   )
 
-  let mainChange = WindowEvent<Bool>([
-    NSWindow.didBecomeMainNotification: { _ in true },
-    NSWindow.didResignMainNotification: { _ in false },
-  ])
+  let mainChange = WindowStateEvent(
+    { $0.isMainWindow },
+    windowNotifications: [NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification]
+  )
 
   let fullScreenWillChange = WindowEvent<Bool>([
     NSWindow.willEnterFullScreenNotification: { _ in true },
@@ -432,6 +412,57 @@ private class WindowEvent<Value> {
     for id in callbacks.keys {
       callbacks[id]?(value())
     }
+  }
+}
+
+// MARK: - WindowStateEvent
+
+/// The event of a change of a window's state, such as whether it's the key window.
+///
+/// It calls a callback only when the state differs from the last one that the callback knows.
+private final class WindowStateEvent: WindowEvent<Bool> {
+
+  private let state: (NSWindow) -> Bool
+
+  /// Creates an event.
+  ///
+  /// - Parameters:
+  ///   - state: Gets the current state from the window.
+  ///   - windowNotifications: The notifications that the window posts when the state may have changed.
+  ///   - appNotifications: The notifications that the app posts when the state may have changed.
+  init(_ state: @escaping (NSWindow) -> Bool, windowNotifications: [Notification.Name], appNotifications: [Notification.Name] = []) {
+    self.state = state
+    super.init(
+      Dictionary(uniqueKeysWithValues: windowNotifications.map { ($0, state) }),
+      appNotifications: Dictionary(uniqueKeysWithValues: appNotifications.map { ($0, state) })
+    )
+  }
+
+  /// Adds a callback.
+  ///
+  /// - Parameters:
+  ///   - callback: The callback.
+  ///   - window: The window of the event.
+  ///   - callImmediately: Whether to also call the callback immediately, with the current state.
+  /// - Returns: A token to cancel the callback.
+  func addCallback(_ callback: @escaping (Bool) -> Void, to window: NSWindow, callImmediately: Bool) -> CancellableToken {
+    // an earlier callback can change the state, which reports the event again inside the first report, so keep the last
+    // state for each callback instead of sharing it
+    var lastState = state(window)
+    let token = addCallback(
+      { state in
+        guard state != lastState else {
+          return
+        }
+        lastState = state
+        callback(state)
+      },
+      to: window
+    )
+    if callImmediately {
+      callback(state(window))
+    }
+    return token
   }
 }
 

@@ -277,17 +277,65 @@ class NSWindow_EventsTests: XCTestCase {
     var values: [Bool] = []
     window.onMainChanged { values.append($0) }
 
-    // when: the window becomes main, then resigns main
+    // when: the window becomes main
+    window.isMainWindow = true
     window.becomeMain()
+
+    // then: the callback gets true
+    expect(values) == [true]
+
+    // when: the window resigns main
+    window.isMainWindow = false
     window.resignMain()
 
-    // then: the callback gets both changes
+    // then: the callback gets false
     expect(values) == [true, false]
+  }
+
+  func test_onMainChanged_withoutChange() {
+    // given: a main window with a callback
+    let window = makeWindow()
+    window.isMainWindow = true
+    var callCount = 0
+    window.onMainChanged { _ in callCount += 1 }
+
+    // when: the window reports that it became main again
+    window.becomeMain()
+
+    // then: the callback isn't called
+    expect(callCount) == 0
+  }
+
+  func test_onMainChanged_otherWindowBecomesMainInEarlierCallback() {
+    // given: a window whose first callback makes another window main
+    let window = makeWindow()
+    let otherWindow = makeWindow()
+    var values1: [Bool] = []
+    var values2: [Bool] = []
+    var otherValues: [Bool] = []
+    window.onMainChanged { [weak window] isMain in
+      values1.append(isMain)
+      if let window, isMain {
+        self.setMain(false, window)
+        self.setMain(true, otherWindow)
+      }
+    }
+    window.onMainChanged { values2.append($0) }
+    otherWindow.onMainChanged { otherValues.append($0) }
+
+    // when: the window becomes main
+    setMain(true, window)
+
+    // then: the second callback isn't called, since the window isn't main again when its turn comes
+    expect(values1) == [true, false]
+    expect(values2) == []
+    expect(otherValues) == [true]
   }
 
   func test_onMainChanged_callImmediately() {
     // given: a main window and another window
-    let mainWindow = MainWindow()
+    let mainWindow = makeWindow()
+    mainWindow.isMainWindow = true
     let otherWindow = makeWindow()
     var values: [Bool] = []
 
@@ -303,6 +351,12 @@ class NSWindow_EventsTests: XCTestCase {
 
     // then: it isn't called
     expect(values) == [true, false]
+
+    // when: the main window resigns main
+    setMain(false, mainWindow)
+
+    // then: both of its callbacks are called
+    expect(values) == [true, false, false, false]
   }
 
   // MARK: - Full Screen
@@ -895,25 +949,41 @@ class NSWindow_EventsTests: XCTestCase {
   ]
 
   /// Posts an event's notification, after making the change that it reports.
-  private func post(_ event: Event, _ window: TestWindow) {
-    if event.notification == NSWindow.didBecomeKeyNotification {
+  private func post(_ event: Event, _ window: StateWindow) {
+    switch event.notification {
+    case NSWindow.didBecomeKeyNotification:
       window.isKeyWindow.toggle()
+    case NSWindow.didBecomeMainNotification:
+      window.isMainWindow.toggle()
+    default:
+      break
     }
     post(event.notification, window)
   }
 
   /// Sets whether a window is the key window, then posts the notification that reports it.
-  private func setKey(_ isKey: Bool, _ window: TestWindow) {
+  private func setKey(_ isKey: Bool, _ window: StateWindow) {
     window.isKeyWindow = isKey
     post(isKey ? NSWindow.didBecomeKeyNotification : NSWindow.didResignKeyNotification, window)
+  }
+
+  /// Sets whether a window is the main window, then posts the notification that reports it.
+  private func setMain(_ isMain: Bool, _ window: StateWindow) {
+    window.isMainWindow = isMain
+    post(isMain ? NSWindow.didBecomeMainNotification : NSWindow.didResignMainNotification, window)
   }
 
   private func postAppDidBecomeActive() {
     NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApplication.shared)
   }
 
-  private func makeWindow() -> TestWindow {
-    let window = TestWindow()
+  private func makeWindow() -> StateWindow {
+    let window = StateWindow(
+      contentRect: CGRect(x: 0, y: 0, width: 500, height: 500),
+      styleMask: [.closable, .miniaturizable, .resizable],
+      backing: .buffered,
+      defer: false
+    )
     window.isReleasedWhenClosed = false
     return window
   }
@@ -923,10 +993,21 @@ class NSWindow_EventsTests: XCTestCase {
   }
 }
 
-/// A window that is always the main window.
-private final class MainWindow: NSWindow {
+/// A window with a key and main state to set.
+private final class StateWindow: NSWindow {
 
-  override var isMainWindow: Bool { true }
+  private var isKey = false
+  private var isMain = false
+
+  override var isKeyWindow: Bool {
+    get { isKey }
+    set { isKey = newValue }
+  }
+
+  override var isMainWindow: Bool {
+    get { isMain }
+    set { isMain = newValue }
+  }
 }
 
 /// A window with an occlusion state to set.
