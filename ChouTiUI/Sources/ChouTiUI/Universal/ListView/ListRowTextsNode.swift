@@ -52,10 +52,19 @@ struct ListRowTextsNode: ComposeNode {
   /// The space between the titles and the detail text.
   private let spacing: CGFloat
 
-  init(titles: [LabelNode], detail: LabelNode?, spacing: CGFloat) {
+  /// Creates the node.
+  ///
+  /// - Parameters:
+  ///   - titles: The titles, from top to bottom.
+  ///   - detail: The detail text, or `nil` for none.
+  ///   - spacing: The space between the titles and the detail text.
+  ///   - isChecked: Whether VoiceOver says that the titles are selected, for a row that isn't a button.
+  init(titles: [LabelNode], detail: LabelNode?, spacing: CGFloat, isChecked: Bool = false) {
     self.titles = VStack(spacing: 0) {
       for title in titles {
         title.fixedSize(width: false, height: true)
+          .onUpdate { renderable, _ in renderable.view?.setSelectedForAccessibility(isChecked) }
+          .onResetForReuse { $0.view?.setSelectedForAccessibility(false) }
       }
     }
     self.detail = detail?.fixedSize(width: false, height: true)

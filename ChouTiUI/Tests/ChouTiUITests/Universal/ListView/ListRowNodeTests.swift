@@ -294,6 +294,32 @@ class ListRowNodeTests: XCTestCase {
     expect(view.listButtons.isEmpty) == true
   }
 
+  func test_noAction_accessibility() throws {
+    // given: a list with a checked row that doesn't take taps
+    let listView = ListView(rows: [ListRow(id: "a", title: "Title", detail: "Detail", accessory: .checkmark)])
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    listView.refresh(animated: false)
+
+    // then: its title says that it's selected
+    expect(listView.labels.map(\.saysSelected)) == [true, false]
+
+    // when: it's not checked anymore
+    listView.setRows([ListRow(id: "a", title: "Title", detail: "Detail")], animated: false)
+    listView.refresh(animated: false)
+
+    // then: its title doesn't say so
+    expect(listView.labels.map(\.saysSelected)) == [false, false]
+
+    // when: the checked row makes way for another row, which can take over its labels
+    listView.setRows([ListRow(id: "a", title: "Title", accessory: .checkmark)], animated: false)
+    listView.refresh(animated: false)
+    listView.setRows([ListRow(id: "b") { _ in LabelNode("b") }], animated: false)
+    listView.refresh(animated: false)
+
+    // then: the new row doesn't say so
+    expect(listView.labels.contains { $0.saysSelected }) == false
+  }
+
   func test_accessibility() throws {
     for (accessory, isSelected, saysSelected) in [
       (ListRow.Accessory.arrow, false, false),
@@ -370,6 +396,16 @@ private extension View {
   /// Whether the view's content fades to a new one.
   var isFading: Bool {
     layer()?.animation(forKey: kCATransition) != nil
+  }
+
+  /// Whether VoiceOver says that the view is selected.
+  var saysSelected: Bool {
+    #if canImport(AppKit)
+    return isAccessibilitySelected()
+    #endif
+    #if canImport(UIKit)
+    return accessibilityTraits.contains(.selected)
+    #endif
   }
 
   /// Whether the view has any animations.

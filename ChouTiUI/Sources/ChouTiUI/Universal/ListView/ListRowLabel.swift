@@ -62,7 +62,8 @@ struct ListRowLabel {
           subtitle.map { makeText($0, font: Constants.subtitleFont, color: highlightedColor ?? Constants.subtitleColor) },
         ].compactMap { $0 },
         detail: detail.map { makeText($0, font: Constants.detailFont, color: highlightedColor ?? Constants.detailColor).textAlignment(.right) },
-        spacing: Constants.spacing
+        spacing: Constants.spacing,
+        isChecked: accessory == .checkmark
       )
 
       switch accessory {

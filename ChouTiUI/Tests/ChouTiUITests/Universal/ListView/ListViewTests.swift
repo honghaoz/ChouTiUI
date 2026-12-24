@@ -181,7 +181,7 @@ class ListViewTests: XCTestCase {
     }
   }
 
-  func test_customRows_keepsOneNodePerRow() {
+  func test_customRows_memory() {
     // given: a list of custom rows that keep an object each
     let objects = NSHashTable<NSObject>.weakObjects()
     let listView = ListView(rows: (0 ..< 400).map { index in
@@ -191,11 +191,14 @@ class ListViewTests: XCTestCase {
         return LayerNode<CALayer>(update: { _, _ in _ = object }).height(48)
       }
     })
+    func aliveCount() -> Int {
+      autoreleasepool { objects.allObjects.count }
+    }
     listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
     listView.refresh(animated: false)
 
-    // when: it scrolls to its end twice, and its width changes
-    for _ in 0 ..< 2 {
+    // when: it scrolls to its end three times
+    for _ in 0 ..< 3 {
       for y in stride(from: 0, to: 400 * 48, by: 480) {
         autoreleasepool {
           listView.contentOffset.y = CGFloat(y)
@@ -203,16 +206,44 @@ class ListViewTests: XCTestCase {
         }
       }
     }
-    for width in 321 ..< 340 {
+
+    // then: there is one for each row
+    expect(aliveCount()) <= 400
+
+    // when: its width changes many times, and it shows other rows in between
+    for step in 0 ..< 50 {
       autoreleasepool {
-        listView.frame.size.width = CGFloat(width)
+        listView.contentOffset.y = CGFloat(step) * 300
+        listView.frame.size.width = CGFloat(321 + step)
         listView.layoutIfNeeded()
       }
     }
 
-    // then: there is one for each row
-    expect(objects.allObjects.count) <= 400
+    // then: only the ones for the last width are kept
+    expect(aliveCount()) <= 40
   }
+
+  #if canImport(UIKit)
+  func test_resize_animated() throws {
+    // given: a list in a window
+    let listView = makeListView(["a", "b"])
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+    CATransaction.flush()
+
+    // when: its width changes in an animation, such as in a rotation
+    UIView.animate(withDuration: 0.3) {
+      listView.frame.size.width = 300
+      listView.layoutIfNeeded()
+    }
+
+    // then: its rows follow it
+    let button = try listView.listButtons.first.unwrap()
+    expect(button.frame.width) == 300
+    expect(button.layer.animationKeys()?.isEmpty) == false
+  }
+  #endif
 
   #if canImport(AppKit)
   func test_select_remakesOnlyVisibleRows() {

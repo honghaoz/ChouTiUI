@@ -117,16 +117,11 @@ extension ListRow {
     .onUpdate { renderable, _ in
       #if canImport(AppKit)
       renderable.view?.setAccessibilityLabel(accessibilityLabel)
-      renderable.view?.setAccessibilitySelected(isSelected || isChecked)
       #endif
       #if canImport(UIKit)
       renderable.view?.accessibilityLabel = accessibilityLabel
-      if isSelected || isChecked {
-        renderable.view?.accessibilityTraits.insert(.selected)
-      } else {
-        renderable.view?.accessibilityTraits.remove(.selected)
-      }
       #endif
+      renderable.view?.setSelectedForAccessibility(isSelected || isChecked)
     }
   }
 
@@ -199,5 +194,22 @@ extension ListRow {
     static let pressedStateDelay: TimeInterval = 0.1
 
     static let highlightFadeTiming: AnimationTiming = .easeInEaseOut(duration: 0.3)
+  }
+}
+
+extension View {
+
+  /// Sets whether VoiceOver says that the view is selected.
+  func setSelectedForAccessibility(_ isSelected: Bool) {
+    #if canImport(AppKit)
+    setAccessibilitySelected(isSelected)
+    #endif
+    #if canImport(UIKit)
+    if isSelected {
+      accessibilityTraits.insert(.selected)
+    } else {
+      accessibilityTraits.remove(.selected)
+    }
+    #endif
   }
 }

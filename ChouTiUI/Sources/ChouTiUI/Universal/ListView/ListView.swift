@@ -148,6 +148,22 @@ public final class ListView: ComposeView {
 
   // MARK: - ComposeView
 
+  /// The width that the list was last refreshed for.
+  private var refreshedWidth: CGFloat?
+
+  override public func refresh(animated: Bool = true) {
+    refreshedWidth = bounds.width
+    super.refresh(animated: animated)
+  }
+
+  override public func layoutSubviews() {
+    // the rows are made and measured for a width, so a new width starts over instead of adding to the old rows
+    if bounds.width != refreshedWidth {
+      setNeedsRefresh()
+    }
+    super.layoutSubviews()
+  }
+
   @ComposeContentBuilder
   override public var content: ComposeContent {
     let selectedRowId = selectedRowId
