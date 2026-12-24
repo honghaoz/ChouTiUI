@@ -607,6 +607,71 @@ class NavigationSwipeGestureTests: XCTestCase {
     expect(gesture.recognizer.isEnabled) == true
   }
 
+  func test_follow_began_cancelsRecognizedGestures() {
+    // given: a touch in a page, which recognizers in the page and around it follow
+    let (gesture, container, window) = makeGesture(mode: .edge)
+    defer { window.close() }
+    let page = PlainPage()
+    let button = UIView()
+    container.addSubview(page)
+    page.addSubview(button)
+    let began = MockRecognizer(state: .began, view: button)
+    let changed = MockRecognizer(state: .changed, view: page)
+    let possible = MockRecognizer(state: .possible, view: button)
+    let onContainer = MockRecognizer(state: .changed, view: container)
+    let aroundContainer = MockRecognizer(state: .changed, view: container.superview)
+    let withoutTouch = MockRecognizer(state: .changed, view: button)
+    let touch = MockTouch(at: CGPoint(x: 5, y: 300), on: button, recognizers: [began, changed, possible, onContainer, aroundContainer, gesture.recognizer])
+
+    // when: the touch lands
+    expect(gesture.gestureRecognizer(gesture.recognizer, shouldReceive: touch)) == true
+
+    // then: every recognizer goes on
+    expect(began.cancelCount) == 0
+
+    // when: the swipe starts
+    gesture.follow(.began, translation: 0, velocity: 100, time: 10)
+
+    // then: the recognizers in the page that recognized the touch are cancelled, and work for the next touch
+    expect(began.cancelCount) == 1
+    expect(began.isEnabled) == true
+    expect(changed.cancelCount) == 1
+    expect(changed.isEnabled) == true
+
+    // then: the others go on
+    expect(possible.cancelCount) == 0
+    expect(onContainer.cancelCount) == 0
+    expect(aroundContainer.cancelCount) == 0
+    expect(withoutTouch.cancelCount) == 0
+
+    // when: the finger moves and lifts
+    gesture.follow(.changed, translation: 10, velocity: 100, time: 10.1)
+    gesture.follow(.ended, translation: 10, velocity: 100, time: 10.1)
+
+    // then: nothing is cancelled again
+    expect(began.cancelCount) == 1
+    expect(container.events) == ["begin top", "drag 10.0 100.0", "end 10.0 100.0"]
+  }
+
+  func test_follow_began_refused_keepsRecognizedGestures() {
+    // given: a container that refuses to swipe, and a touch that a button in it recognized
+    let (gesture, container, window) = makeGesture(mode: .edge)
+    defer { window.close() }
+    container.beginsSwipe = false
+    let button = UIView()
+    container.addSubview(button)
+    let press = MockRecognizer(state: .began, view: button)
+    let touch = MockTouch(at: CGPoint(x: 5, y: 300), on: button, recognizers: [press])
+    expect(gesture.gestureRecognizer(gesture.recognizer, shouldReceive: touch)) == true
+
+    // when: the recognizer begins
+    gesture.follow(.began, translation: 0, velocity: 100, time: 10)
+
+    // then: no swipe starts, so the button keeps its press
+    expect(container.events) == ["begin top"]
+    expect(press.cancelCount) == 0
+  }
+
   func test_follow_began_withoutTouch() {
     // given: a gesture that took no touch
     let (gesture, container, window) = makeGesture(mode: .edge)
@@ -644,6 +709,63 @@ class NavigationSwipeGestureTests: XCTestCase {
     let gesture = NavigationSwipeGesture(mode: mode)
     container.addGestureRecognizer(gesture.recognizer)
     return (gesture, container, window)
+  }
+}
+
+/// A recognizer in a fixed state, which counts how many times it's cancelled.
+private final class MockRecognizer: UIGestureRecognizer {
+
+  /// How many times the recognizer was turned off, which cancels it.
+  private(set) var cancelCount = 0
+
+  private let mockState: State
+
+  override var state: State {
+    get { mockState }
+    set {}
+  }
+
+  override var isEnabled: Bool {
+    didSet {
+      if !isEnabled {
+        cancelCount += 1
+      }
+    }
+  }
+
+  init(state: State, view: UIView?) {
+    mockState = state
+    super.init(target: nil, action: nil)
+    view?.addGestureRecognizer(self)
+  }
+}
+
+/// A touch at a fixed point, which recognizers follow.
+private final class MockTouch: UITouch {
+
+  private let point: CGPoint
+  private let touchedView: UIView
+  private let recognizers: [UIGestureRecognizer]
+
+  override var view: UIView? { touchedView }
+
+  override var gestureRecognizers: [UIGestureRecognizer]? { recognizers }
+
+  /// Initialize a touch.
+  ///
+  /// - Parameters:
+  ///   - point: Where the touch is, in any view.
+  ///   - view: The view that the touch starts on.
+  ///   - recognizers: The recognizers that follow the touch.
+  init(at point: CGPoint, on view: UIView, recognizers: [UIGestureRecognizer]) {
+    self.point = point
+    touchedView = view
+    self.recognizers = recognizers
+    super.init()
+  }
+
+  override func location(in view: UIView?) -> CGPoint {
+    point
   }
 }
 

@@ -118,6 +118,9 @@ final class NavigationSwipeGesture: NSObject, UIGestureRecognizerDelegate {
   /// The recognizer of the swipe, which the container adds.
   let recognizer = UIPanGestureRecognizer()
 
+  /// The recognizer's touch.
+  private weak var touch: UITouch?
+
   /// The view that the recognizer's touch started on.
   private weak var touchView: View?
 
@@ -320,6 +323,7 @@ final class NavigationSwipeGesture: NSObject, UIGestureRecognizerDelegate {
         stop()
         return
       }
+      cancelRecognizedGestures(in: container)
     case .changed:
       moveTime = time
       container.dragSwipe(by: translation, velocity: velocity)
@@ -337,13 +341,33 @@ final class NavigationSwipeGesture: NSObject, UIGestureRecognizerDelegate {
     }
   }
 
+  /// Cancels the gestures in the container that already recognized the touch, as the swipe takes it over.
+  ///
+  /// A button's press recognizes along with every other gesture, so without this, it would tap as the finger lifts.
+  ///
+  /// - Parameter container: The container.
+  private func cancelRecognizedGestures(in container: View) {
+    for recognizer in touch?.gestureRecognizers ?? [] where recognizer.state == .began || recognizer.state == .changed {
+      // the swipe itself, and the gestures around the container, go on
+      if let view = recognizer.view, container.isDescendant(of: view) {
+        continue
+      }
+      recognizer.isEnabled = false
+      recognizer.isEnabled = true
+    }
+  }
+
   // MARK: - UIGestureRecognizerDelegate
 
   func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
     guard let container else {
       return false
     }
-    return receiveTouch(at: touch.location(in: container), on: touch.view)
+    guard receiveTouch(at: touch.location(in: container), on: touch.view) else {
+      return false
+    }
+    self.touch = touch
+    return true
   }
 
   func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
