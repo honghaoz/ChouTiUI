@@ -33,6 +33,7 @@
 import AppKit
 
 /// A window that opens with a transition.
+@preconcurrency @MainActor
 public protocol OpenTransitionWindow: NSWindow {
 
   /// Adds a completion block for the current opening, or for the next time the window is ordered front if it isn't
