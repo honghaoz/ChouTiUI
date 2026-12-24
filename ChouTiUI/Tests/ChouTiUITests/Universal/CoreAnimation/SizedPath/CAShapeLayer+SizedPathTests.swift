@@ -209,6 +209,51 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     expect(presentationLayer.bounds.width) < 250
   }
 
+  func test_resize_sizeChangedMidResize() throws {
+    // given: a layer in the middle of a resize
+    let animation = sizeAnimation(from: -100, to: 0)
+    animation.isAdditive = true
+    layer.add(animation, forKey: "size")
+    wait(timeout: 0.05)
+
+    // when: the size changes without an animation
+    layer.bounds.size.width = 300
+
+    // then: the path follows the sum
+    try expectPathOnScreen()
+  }
+
+  func test_resize_pathAnimated() throws {
+    // given: a layer whose path animates
+    let pathAnimation = CABasicAnimation(keyPath: "path")
+    pathAnimation.fromValue = Self.sizedPath(CGSize(width: 10, height: 10))
+    pathAnimation.toValue = Self.sizedPath(CGSize(width: 20, height: 20))
+    pathAnimation.duration = 1
+    layer.add(pathAnimation, forKey: "path")
+
+    // when: the size animates too, in the same commit
+    layer.add(sizeAnimation(from: 100, to: 200), forKey: "size")
+    wait(timeout: 0.05)
+
+    // then: the animation for the size begins first, so that the other one shows over it
+    var beginTimes = try ["sizedPath", "path"].map { try layer.animation(forKey: $0).unwrap().beginTime }
+    expect(beginTimes[0]) < beginTimes[1]
+
+    // when: another resize begins later
+    layer.add(sizeAnimation(from: 150, to: 200), forKey: "size")
+    wait(timeout: 0.05)
+
+    // then: it's the same
+    beginTimes = try ["sizedPath", "path"].map { try layer.animation(forKey: $0).unwrap().beginTime }
+    expect(beginTimes[0]) < beginTimes[1]
+
+    // when: the path's animation is removed
+    layer.removeAnimation(forKey: "path")
+
+    // then: the path follows the size
+    try expectPathOnScreen()
+  }
+
   // MARK: - Live Frames
 
   func test_liveFrames() throws {
@@ -254,6 +299,53 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     expect(self.layer.path?.boundingBoxOfPath.width).to(beApproximatelyEqual(to: 75, within: 0.1))
   }
 
+  func test_liveFrames_sizeChanged() {
+    // given: a height resize that can't be evaluated, which is paused
+    let animation = pausedCurveAnimation()
+    animation.keyPath = "bounds.size.height"
+    layer.add(animation, forKey: "size")
+    expect(self.layer.path?.boundingBoxOfPath.height).toEventually(beApproximatelyEqual(to: 150, within: 0.1))
+    expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
+
+    // when: the width changes without an animation
+    layer.bounds.size.width = 300
+
+    // then: the path has it too
+    expect(self.layer.path?.boundingBoxOfPath.width).toEventually(beEqual(to: 300))
+    expect(self.layer.path?.boundingBoxOfPath.height).to(beApproximatelyEqual(to: 150, within: 0.1))
+  }
+
+  func test_liveFrames_delayed() {
+    // when: the size changes, and endless resizes begin later
+    layer.bounds.size.width = 300
+    let beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + 100
+    for keyPath in ["bounds.size.width", "bounds.size.height"] {
+      let animation = CABasicAnimation(keyPath: keyPath)
+      animation.fromValue = 10
+      animation.toValue = 20
+      animation.duration = 1
+      animation.repeatCount = .infinity
+      animation.beginTime = beginTime
+      layer.add(animation, forKey: keyPath)
+    }
+    wait(timeout: 0.1)
+
+    // then: the path has the new size until then
+    expect(self.layer.path?.boundingBoxOfPath.width) == 300
+  }
+
+  func test_liveFrames_transformed() {
+    // given: a layer with a transform
+    layer.transform = CATransform3DMakeScale(2, 2, 1)
+
+    // when: it has a resize that can't be evaluated
+    layer.add(pausedCurveAnimation(), forKey: "size")
+    wait(timeout: 0.1)
+
+    // then: the path has the size without the transform
+    expect(self.layer.path?.boundingBoxOfPath.width).toEventually(beApproximatelyEqual(to: 150, within: 0.1))
+  }
+
   func test_liveFrames_stopWhilePaused() {
     // given: a paused resize that can't be evaluated
     layer.add(pausedCurveAnimation(), forKey: "size")
@@ -281,7 +373,7 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     return animation
   }
 
-  private func pausedCurveAnimation() -> CAAnimation {
+  private func pausedCurveAnimation() -> CAKeyframeAnimation {
     let animation = CAKeyframeAnimation(keyPath: "bounds.size.width")
     animation.values = [100, 150, 200]
     animation.calculationMode = .cubic

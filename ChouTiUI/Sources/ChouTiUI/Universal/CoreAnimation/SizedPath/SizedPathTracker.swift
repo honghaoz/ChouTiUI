@@ -56,9 +56,6 @@ final class SizedPathTracker {
   /// The token of the live frames, while the size has animations that a path animation can't be made from.
   private var liveFrameToken: CancellableToken?
 
-  /// The size of the last live frame, `nil` without live frames.
-  private var liveSize: CGSize?
-
   private var isUpdatingAnimation = false
 
   init(layer: CAShapeLayer, sizedPath: @escaping (CGSize) -> CGPath) {
@@ -94,12 +91,20 @@ final class SizedPathTracker {
     removeAnimation()
   }
 
+  /// Sets the path for the layer's size, or for the size on screen while there are live frames.
   private func updatePath() {
     guard let layer else {
       return
     }
+    setPath(size: liveFrameToken == nil ? layer.bounds.size : layer.sizeOnScreen)
+  }
+
+  private func setPath(size: CGSize) {
+    guard let layer else {
+      return
+    }
     layer.disableActions(for: "path") {
-      layer.path = sizedPath(liveSize ?? layer.bounds.size)
+      layer.path = sizedPath(size)
     }
   }
 
@@ -126,7 +131,7 @@ final class SizedPathTracker {
     }
 
     let now = layer.convertTime(CACurrentMediaTime(), from: nil)
-    guard let animation = layer.sizedPathAnimation(at: now, sizedPath: sizedPath) else {
+    guard let animation = layer.sizedPathAnimation(at: now, under: layer.otherPathAnimations, sizedPath: sizedPath) else {
       removeAnimation()
       startLiveFrames()
       return
@@ -134,7 +139,7 @@ final class SizedPathTracker {
     stopLiveFrames()
     layer.add(animation, forKey: Constants.animationKey)
 
-    if animations.contains(where: \.isUncommitted), !animations.allSatisfy(\.isUncommitted) {
+    if !animation.isUncommitted, animations.contains(where: \.isUncommitted) {
       // some animations begin at the commit, a bit later than the time they are summed for. sum them again once it's known
       RunLoop.main.perform(inModes: [.common]) { [weak layer] in
         layer?.setNeedsLayout()
@@ -146,12 +151,11 @@ final class SizedPathTracker {
     guard let layer, liveFrameToken == nil else {
       return
     }
-    liveSize = layer.presentation()?.bounds.size
-    updatePath()
-    liveFrameToken = layer.onLiveFrameChange { [weak self] (_: CAShapeLayer, frame) in
-      self?.liveSize = frame.size
-      self?.updatePath()
+    liveFrameToken = layer.onLiveFrameChange { [weak self] (layer: CAShapeLayer, frame) in
+      // the frame has the transform
+      self?.setPath(size: CATransform3DIsIdentity(layer.transform) ? frame.size : layer.sizeOnScreen)
     }
+    updatePath()
   }
 
   private func stopLiveFrames() {
@@ -160,15 +164,30 @@ final class SizedPathTracker {
     }
     liveFrameToken?.cancel()
     liveFrameToken = nil
-    liveSize = nil
     updatePath()
   }
 
   // MARK: - Constants
 
-  private enum Constants {
+  fileprivate enum Constants {
 
     /// The key of the path animation.
     static let animationKey = "sizedPath"
+  }
+}
+
+private extension CAShapeLayer {
+
+  /// The animations of the path that aren't made from the size, such as when the shape animates.
+  var otherPathAnimations: [CAAnimation] {
+    (animationKeys() ?? []).filter { $0 != SizedPathTracker.Constants.animationKey }
+      .compactMap { animation(forKey: $0) as? CAPropertyAnimation }
+      .filter { $0.keyPath == "path" }
+  }
+
+  /// The size that the layer has on screen.
+  var sizeOnScreen: CGSize {
+    let now = convertTime(CACurrentMediaTime(), from: nil)
+    return animatedSize(at: now, animations: sizeAnimations(), commitTime: now) ?? presentation()?.bounds.size ?? bounds.size
   }
 }

@@ -41,14 +41,17 @@ extension CALayer {
   ///
   /// - Parameters:
   ///   - now: The current time, in the layer's time space.
+  ///   - otherAnimations: The layer's other animations of the path. They show over this one, since it begins first.
   ///   - sizedPath: Returns the path for a size.
   /// - Returns: The animation, or `nil` when the size isn't known ahead of time or animates for too long.
-  func sizedPathAnimation(at now: TimeInterval, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
+  func sizedPathAnimation(at now: TimeInterval, under otherAnimations: [CAAnimation] = [], sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
     let animations = sizeAnimations()
-    if animations.count == 1, let animation = sizedPathCopy(of: animations[0], at: now, sizedPath: sizedPath) {
+    if otherAnimations.isEmpty, animations.count == 1, let animation = sizedPathCopy(of: animations[0], at: now, sizedPath: sizedPath) {
       return animation
     }
-    return sizedPathKeyframes(of: animations, at: now, sizedPath: sizedPath)
+    let otherBeginTime = otherAnimations.map { $0.beginTime(ifUncommitted: now) }.min()
+    let begin = otherBeginTime.map { min($0, now) - Constants.jumpDuration }
+    return sizedPathKeyframes(of: animations, at: now, from: begin, sizedPath: sizedPath)
   }
 
   // MARK: - Copy
@@ -80,17 +83,18 @@ extension CALayer {
 
   // MARK: - Keyframes
 
-  private func sizedPathKeyframes(of animations: [CAAnimation], at now: TimeInterval, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
-    let changeTimes = animations.flatMap { $0.changeTimes(ifUncommitted: now) }.filter { $0 > now }
-    let duration = max((changeTimes.max() ?? now) - now, Constants.frameDuration)
+  private func sizedPathKeyframes(of animations: [CAAnimation], at now: TimeInterval, from givenBegin: TimeInterval?, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
+    let begin = givenBegin ?? now
+    let changeTimes = animations.flatMap { $0.changeTimes(ifUncommitted: now) }.filter { $0 > begin }
+    let duration = max((changeTimes.max() ?? now) - begin, Constants.frameDuration)
     guard duration <= Constants.maximumKeyframesDuration else {
       return nil
     }
 
     // the size can jump when an animation begins or ends, so there is a keyframe right before it too
     let frameCount = Int((duration / Constants.frameDuration).rounded(.up))
-    var times = (0 ... frameCount).map { now + duration * TimeInterval($0) / TimeInterval(frameCount) }
-    times += changeTimes.flatMap { [$0 - Constants.jumpDuration, $0] }.filter { $0 > now }
+    var times = (0 ... frameCount).map { begin + duration * TimeInterval($0) / TimeInterval(frameCount) }
+    times += changeTimes.flatMap { [$0 - Constants.jumpDuration, $0] }.filter { $0 > begin }
     times.sort()
 
     var paths: [CGPath] = []
@@ -105,19 +109,19 @@ extension CALayer {
       if let lastPath = paths.last, let lastPoints, !points.hasSameSegments(as: lastPoints) {
         // Core Animation can't go from one to the other, so it jumps
         paths.append(lastPath)
-        keyTimes.append(NSNumber(value: (time - now) / duration))
+        keyTimes.append(NSNumber(value: (time - begin) / duration))
       }
       paths.append(path)
-      keyTimes.append(NSNumber(value: (time - now) / duration))
+      keyTimes.append(NSNumber(value: (time - begin) / duration))
       lastPoints = points
     }
 
     let animation = CAKeyframeAnimation(keyPath: "path")
     animation.values = paths
     animation.keyTimes = keyTimes
-    if !animations.allSatisfy(\.isUncommitted) {
+    if givenBegin != nil || !animations.allSatisfy(\.isUncommitted) {
       // otherwise they all begin at the commit, and so does this one
-      animation.beginTime = now
+      animation.beginTime = begin
     }
     animation.duration = duration
     if animations.contains(where: { $0.speed == 0 || !$0.isRemovedOnCompletion }) {

@@ -250,6 +250,32 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     expect(self.frame([animation], at: 1.5)?.width) == 20
   }
 
+  func test_finished_rounding() {
+    // given: an animation whose end time rounds down when the begin time is taken off it
+    let animation = basic("bounds.size.width", 10, 20)
+    animation.duration = 0.3
+    expect((Constants.beginTime + 0.3) - Constants.beginTime) < 0.3
+
+    // then: it's over at its end
+    expect(self.frame([animation], at: 0.3)) == layer.frame
+    animation.isRemovedOnCompletion = false
+    expect(self.frame([animation], at: 0.3)) == layer.frame
+    expect(animation.isAtRest(at: Constants.beginTime + 0.3)) == true
+    animation.fillMode = .forwards
+    expect(self.frame([animation], at: 0.3)?.width) == 20
+  }
+
+  func test_finished_noDuration() {
+    // given: an animation without a duration, which Core Animation chooses
+    let animation = basic("bounds.size.width", 10, 20)
+    animation.duration = 0
+
+    // then: nothing tells when it ends
+    expect(self.frame([animation], at: 0.1)) == nil
+    animation.isRemovedOnCompletion = false
+    expect(animation.isAtRest(at: Constants.beginTime + 0.1)) == false
+  }
+
   // MARK: - Not Supported
 
   func test_notSupported() {

@@ -1218,11 +1218,10 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     // when: the frame animates, and finishes
     layer.position.x = 150
     layer.add(positionAnimation(from: 60, to: 150, duration: 0.2), forKey: "position")
-    expect(self.layer.test.isLiveFrameTicking).toEventually(beTrue())
-    expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
 
     // then: the final frame is reported, while the other animation goes on
-    expect(capturedFrames.last) == CGRect(x: 100, y: 20, width: 100, height: 200)
+    expect(capturedFrames.last).toEventually(beEqual(to: CGRect(x: 100, y: 20, width: 100, height: 200)))
+    expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
     expect(self.layer.animationKeys()) == ["opacity"]
   }
 
@@ -1285,9 +1284,8 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     layer.add(animation, forKey: "position")
 
     // then: the frame on screen is reported, and the ticks stop
-    expect(self.layer.test.isLiveFrameTicking).toEventually(beTrue())
+    expect(capturedFrames.last?.origin.x).toEventually(beApproximatelyEqual(to: 55, within: 0.5))
     expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
-    try expect(capturedFrames.last.unwrap().origin.x).to(beApproximatelyEqual(to: 55, within: 0.5))
 
     // when: the paused animation is removed
     layer.removeAnimation(forKey: "position")
@@ -1310,10 +1308,9 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     layer.add(animation, forKey: "position")
 
     // then: its last frame is reported, and the ticks stop
-    expect(self.layer.test.isLiveFrameTicking).toEventually(beTrue())
+    expect(capturedFrames.last?.origin.x).toEventually(beApproximatelyEqual(to: 100, within: 0.01))
     expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
     expect(self.layer.animationKeys()) == ["position"]
-    try expect(capturedFrames.last.unwrap().origin.x).to(beApproximatelyEqual(to: 100, within: 0.01))
   }
 
   func test_onLiveFrameChange_addedMidAnimation() throws {
@@ -1340,7 +1337,7 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
       capturedFrames.append(frame)
     }
     layer.add(positionAnimation(from: 60, to: 150, duration: 0.2), forKey: "position")
-    expect(self.layer.test.isLiveFrameTicking).toEventually(beTrue())
+    expect(capturedFrames.isEmpty).toEventually(beFalse())
     layer.sublayers?.forEach { $0.removeAllAnimations() }
     wait(timeout: 0.3)
 

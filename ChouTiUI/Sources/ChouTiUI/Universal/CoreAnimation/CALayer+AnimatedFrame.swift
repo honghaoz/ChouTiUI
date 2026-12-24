@@ -180,8 +180,13 @@ extension CAAnimation {
   /// Whether the animation has ended.
   ///
   /// - Parameter elapsedTime: The time since the animation began.
+  /// - Returns: Whether it has ended, `false` when nothing tells when it ends.
   fileprivate func isFinished(elapsedTime: TimeInterval) -> Bool {
-    elapsedTime * TimeInterval(speed) >= activeDuration
+    guard duration > 0, speed > 0 else {
+      return false
+    }
+    // the elapsed time at the end can round to less than the duration
+    return elapsedTime >= activeDuration / TimeInterval(speed) - Constants.timeTolerance
   }
 
   /// The time in the animation's duration that it shows, with its repeats.
@@ -192,14 +197,14 @@ extension CAAnimation {
     guard elapsedTime >= 0 || fillMode == .backwards || fillMode == .both else {
       return nil
     }
-    let activeTime = max(elapsedTime, 0) * TimeInterval(speed)
     let isFinished = isFinished(elapsedTime: elapsedTime)
     if isFinished, fillMode != .forwards, fillMode != .both {
       return nil
     }
 
     // the time offset moves what the animation shows, but not when it begins and ends, so it can go on in a next cycle
-    let time = min(activeTime, activeDuration) + timeOffset
+    let activeTime = isFinished ? activeDuration : max(elapsedTime, 0) * TimeInterval(speed)
+    let time = activeTime + timeOffset
     var cycle = (time / duration).rounded(.down)
     if isFinished, cycle > 0, cycle * duration == time {
       cycle -= 1 // it ends at the end of its last cycle, not at the start of a next one
@@ -369,4 +374,12 @@ private struct FrameGeometry {
       return nil
     }
   }
+}
+
+// MARK: - Constants
+
+private enum Constants {
+
+  /// The error of a time that is worked out from other times, too short to be seen.
+  static let timeTolerance: TimeInterval = 1e-6
 }
