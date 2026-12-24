@@ -218,6 +218,20 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
     expect(self.width(of: animation, at: 1001.0001)).to(beApproximatelyEqual(to: 205, within: 0.01))
   }
 
+  func test_keyframes_jumpInside() throws {
+    // given: a resize that jumps between its values, with another one over it
+    let discrete = keyframes("bounds.size.width", [100, 200, 150])
+    discrete.calculationMode = .discrete
+    discrete.keyTimes = [0, 0.4567, 0.7, 1]
+    let other = basic("bounds.size.width", 10, 0)
+    other.isAdditive = true
+
+    // then: the path jumps with it
+    let animation = try pathAnimation([discrete, other], at: 1000).unwrap()
+    expect(self.width(of: animation, at: 1000.4566)).to(beApproximatelyEqual(to: 105.43, within: 0.1))
+    expect(self.width(of: animation, at: 1000.4568)).to(beApproximatelyEqual(to: 205.43, within: 0.1))
+  }
+
   func test_keyframes_otherSegments() throws {
     // given: a shape with other segments from a width on
     let sizedPath = { (size: CGSize) in

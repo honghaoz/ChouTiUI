@@ -68,18 +68,19 @@ class CALayer_AnimatedFrameTests: XCTestCase {
   }
 
   func test_animations_order() {
-    // given: animations that begin at different times, two of them together, and one that begins at the commit
-    for (key, beginTime) in [("a", 3.0), ("b", 0), ("c", 1), ("d", 2), ("e", 1)] {
+    // given: animations that begin at different times, two of them together, one at the commit, and one later
+    let later = CACurrentMediaTime() + 100
+    for (key, beginTime) in [("later", later), ("a", 3), ("b", 0), ("c", 1), ("d", 2), ("e", 1)] {
       let animation = basic("bounds.size.width", 0, 1)
       animation.beginTime = beginTime
       layer.add(animation, forKey: key)
     }
 
     // then: they are in the order that they begin
-    expect(self.layer.sizeAnimations().map(\.beginTime)) == [1, 1, 2, 3, 0]
+    expect(self.layer.sizeAnimations().map(\.beginTime)) == [1, 1, 2, 3, 0, later]
     expect(self.layer.sizeAnimations()[0]) === layer.animation(forKey: "c")
     expect(self.layer.sizeAnimations()[1]) === layer.animation(forKey: "e")
-    expect(self.layer.frameAnimations().map(\.beginTime)) == [1, 1, 2, 3, 0]
+    expect(self.layer.frameAnimations().map(\.beginTime)) == [1, 1, 2, 3, 0, later]
   }
 
   func test_sizeAnimations() {
@@ -102,28 +103,28 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     expect(self.layer.animatedSize(at: 10.5, animations: [animation], commitTime: 10)) == CGSize(width: 150, height: 100)
   }
 
-  func test_changeTimes() {
+  func test_lastChangeTime() {
     let animation = basic("bounds.size.width", 100, 200)
     animation.duration = 2
     animation.beginTime = 0
     animation.speed = 0.5
 
-    // it begins at the commit, and ends after its duration at its speed
+    // it ends after its duration at its speed, from the commit or from its begin time
     expect(animation.isUncommitted) == true
-    expect(animation.changeTimes(ifUncommitted: 10)) == [10, 14]
+    expect(animation.lastChangeTime(ifUncommitted: 10)) == 14
     animation.beginTime = 5
     expect(animation.isUncommitted) == false
-    expect(animation.changeTimes(ifUncommitted: 10)) == [5, 9]
+    expect(animation.lastChangeTime(ifUncommitted: 10)) == 9
     animation.repeatCount = 3
     animation.autoreverses = true
-    expect(animation.changeTimes(ifUncommitted: 10)) == [5, 29]
+    expect(animation.lastChangeTime(ifUncommitted: 10)) == 29
     // a paused one doesn't end
     animation.speed = 0
-    expect(animation.changeTimes(ifUncommitted: 10)) == [5]
+    expect(animation.lastChangeTime(ifUncommitted: 10)) == 5
     // one that UIKit pauses doesn't begin either
     animation.setValue("relative", forKey: "beginTimeMode")
     expect(animation.isUncommitted) == false
-    expect(animation.changeTimes(ifUncommitted: 10)) == []
+    expect(animation.lastChangeTime(ifUncommitted: 10)) == nil
   }
 
   func test_noAnimations() {
@@ -265,6 +266,18 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     expect(self.frame([animation], at: 0.3)?.width) == 20
   }
 
+  func test_isAtRest_pausedBeforeBegin() {
+    // given: a paused animation that begins later
+    let animation = basic("bounds.size.width", 10, 20)
+    animation.speed = 0
+
+    // then: it's at rest once it has begun
+    expect(animation.isAtRest(at: Constants.beginTime - 1)) == false
+    expect(animation.isAtRest(at: Constants.beginTime + 1)) == true
+    animation.setValue("relative", forKey: "beginTimeMode")
+    expect(animation.isAtRest(at: 0)) == true
+  }
+
   func test_finished_noDuration() {
     // given: an animation without a duration, which Core Animation chooses
     let animation = basic("bounds.size.width", 10, 20)
@@ -291,10 +304,16 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     let wrongValue = keyframes([0, CGPoint.zero])
     let cumulative = basic("position.x", 0, 100)
     cumulative.isCumulative = true
+    let easedSpring = CASpringAnimation(keyPath: "position.x")
+    easedSpring.fromValue = 0
+    easedSpring.toValue = 100
+    easedSpring.beginTime = Constants.beginTime
+    easedSpring.duration = 1
+    easedSpring.timingFunction = CAMediaTimingFunction(name: .easeIn)
     let backwards = basic("position.x", 0, 100)
     backwards.speed = -1
 
-    for (name, animation) in [("path", path), ("cubic", cubic), ("paced", paced), ("key time", missingKeyTime), ("value", wrongValue), ("cumulative", cumulative), ("backwards", backwards), ("in a group", group([path]))] as [(String, CAAnimation)] {
+    for (name, animation) in [("path", path), ("cubic", cubic), ("paced", paced), ("key time", missingKeyTime), ("value", wrongValue), ("cumulative", cumulative), ("eased spring", easedSpring), ("backwards", backwards), ("in a group", group([path]))] as [(String, CAAnimation)] {
       expect(self.frame([animation], at: 0.5), name) == nil
     }
   }
@@ -378,10 +397,36 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     add("group, ease", group([basic("position.x", 0, 100)])) { $0.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut) }
     add("group, later child", group([basic("position.x", 0, 100)])) { ($0 as? CAAnimationGroup)?.animations?.first?.beginTime = 0.3 }
     add("group, short child", group([basic("position.x", 0, 100)])) { ($0 as? CAAnimationGroup)?.animations?.first?.duration = 0.4 }
+    add("group, stays", group([basic("position.x", 0, 100)])) { $0.fillMode = .both
+      $0.isRemovedOnCompletion = false
+    }
+    add("keyframes, key times inside the ends", keyframes([0, 100, 50])) { ($0 as? CAKeyframeAnimation)?.keyTimes = [0.2, 0.5, 0.8] }
+    add("reverses, before its start", basic("position.x", 0, 100)) { $0.autoreverses = true
+      $0.speed = 0
+      $0.timeOffset = -0.2
+    }
+    add("negative size", basic("bounds.size.width", -100, 50)) { _ in }
+    for (name, from, to, by) in [("additive, from", 30, nil, nil), ("additive, to", nil, 30, nil), ("additive, by", nil, nil, 30)] as [(String, CGFloat?, CGFloat?, CGFloat?)] {
+      add(name, basic("position.x", 0, 0)) {
+        let animation = $0 as? CABasicAnimation
+        animation?.isAdditive = true
+        animation?.fromValue = from
+        animation?.toValue = to
+        animation?.byValue = by
+      }
+    }
 
-    for (name, animation) in animations {
+    // on top of another animation
+    let base = basic("position.x", 300, 200)
+    base.beginTime = Constants.beginTime - 0.2
+    base.duration = 5
+    let cases = animations.map { ($0.name, [$0.animation]) } + animations.map { ("\($0.name), over another", [base, $0.animation]) }
+
+    for (name, animations) in cases {
       layer.removeAllAnimations()
-      layer.add(animation, forKey: "animation")
+      for (index, animation) in animations.enumerated() {
+        layer.add(animation, forKey: "\(index)")
+      }
       let frameAnimations = layer.frameAnimations()
       for elapsedTime in [-0.1, 0.05, 0.3, 0.62, 0.95, 1.2, 1.45, 2.3] {
         // when: the time is set

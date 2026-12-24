@@ -254,6 +254,43 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     try expectPathOnScreen()
   }
 
+  func test_resize_pathAnimatedInGroup() throws {
+    // given: a layer whose path animates in a group
+    let pathAnimation = CABasicAnimation(keyPath: "path")
+    pathAnimation.fromValue = Self.sizedPath(CGSize(width: 10, height: 10))
+    pathAnimation.toValue = Self.sizedPath(CGSize(width: 20, height: 20))
+    let group = CAAnimationGroup()
+    group.animations = [pathAnimation]
+    group.duration = 1
+    layer.add(group, forKey: "group")
+
+    // when: the size animates too
+    layer.add(sizeAnimation(from: 100, to: 200), forKey: "size")
+    wait(timeout: 0.05)
+
+    // then: the group shows over the animation for the size
+    let beginTimes = try ["sizedPath", "group"].map { try layer.animation(forKey: $0).unwrap().beginTime }
+    expect(beginTimes[0]) < beginTimes[1]
+  }
+
+  func test_resize_frozen() throws {
+    // given: a layer whose time stands still at zero, where animations have no begin time after the commit either
+    layer.speed = 0
+    var layoutCount = 0
+    layer.onLayoutSublayers { _ in layoutCount += 1 }
+
+    // when: its size and its path animate
+    let pathAnimation = CABasicAnimation(keyPath: "path")
+    pathAnimation.fromValue = Self.sizedPath(CGSize(width: 10, height: 10))
+    pathAnimation.duration = 1
+    layer.add(pathAnimation, forKey: "path")
+    layer.add(sizeAnimation(from: 100, to: 200), forKey: "size")
+    wait(timeout: 0.2)
+
+    // then: it isn't laid out over and over
+    expect(layoutCount) < 4
+  }
+
   // MARK: - Live Frames
 
   func test_liveFrames() throws {
@@ -344,6 +381,54 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
 
     // then: the path has the size without the transform
     expect(self.layer.path?.boundingBoxOfPath.width).toEventually(beApproximatelyEqual(to: 150, within: 0.1))
+  }
+
+  func test_liveFrames_resizedWhilePaused() throws {
+    // given: a paused layer with endless resizes
+    for keyPath in ["bounds.size.width", "bounds.size.height"] {
+      let animation = CABasicAnimation(keyPath: keyPath)
+      animation.fromValue = -20
+      animation.toValue = 0
+      animation.isAdditive = true
+      animation.duration = 1
+      animation.repeatCount = .infinity
+      layer.add(animation, forKey: keyPath)
+    }
+    wait(timeout: 0.1)
+    let time = layer.convertTime(CACurrentMediaTime(), from: nil)
+    layer.speed = 0
+    layer.timeOffset = time
+    wait(timeout: 0.1)
+
+    // when: it's resized
+    layer.bounds.size.width = 400
+    let resize = sizeAnimation(from: -200, to: 0)
+    resize.isAdditive = true
+    layer.add(resize, forKey: "resize")
+    wait(timeout: 0.1)
+
+    // then: the path has the size on screen
+    let width = try layer.presentation().unwrap().bounds.width
+    expect(width) < 220
+    expect(self.layer.path?.boundingBoxOfPath.width).to(beApproximatelyEqual(to: width, within: 0.1))
+  }
+
+  func test_liveFrames_shortResizeBeforeDelayedOne() {
+    // given: a short resize, and one that begins too late to know ahead of time
+    let now = layer.convertTime(CACurrentMediaTime(), from: nil)
+    for delay in [0.0, 100] {
+      let animation = sizeAnimation(from: 100, to: 200)
+      animation.beginTime = now + delay
+      animation.duration = 0.1
+      layer.add(animation, forKey: "\(delay)")
+    }
+    layer.layoutIfNeeded()
+
+    // when: the first tick comes after the short one has ended
+    layer.test.tickLiveFrame(at: now + 0.2)
+
+    // then: the path is back at the layer's size
+    expect(self.layer.path?.boundingBoxOfPath.width) == 200
   }
 
   func test_liveFrames_stopWhilePaused() {

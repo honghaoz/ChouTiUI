@@ -129,11 +129,11 @@ public extension CALayer {
     }
     token.store(in: &frameChangeBlocks)
 
-    lastNotifiedFrames[ObjectIdentifier(token)] = frame // set initial last notified frame
-
     setUpFrameObservation()
 
-    if !frameAnimations().isEmpty {
+    if frameAnimations().isEmpty {
+      lastNotifiedFrames[ObjectIdentifier(token)] = frame // set initial last notified frame
+    } else {
       // the frame already animates
       startTicker()
     }

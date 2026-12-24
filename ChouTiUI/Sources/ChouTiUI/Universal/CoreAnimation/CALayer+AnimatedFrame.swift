@@ -34,12 +34,12 @@ extension CALayer {
 
   /// The layer's animations that change its frame, in the order that Core Animation applies them.
   func frameAnimations() -> [CAAnimation] {
-    animationsInBeginOrder().filter(\.animatesFrame)
+    animationsInBeginOrder().filter { $0.animates(FrameGeometry.frameKeyPaths) }
   }
 
   /// The layer's animations that change its size, in the order that Core Animation applies them.
   func sizeAnimations() -> [CAAnimation] {
-    animationsInBeginOrder().filter(\.animatesSize)
+    animationsInBeginOrder().filter { $0.animates(FrameGeometry.sizeKeyPaths) }
   }
 
   /// The layer's animations, from the first to begin to the last, and in the order they were added when they begin together.
@@ -47,8 +47,9 @@ extension CALayer {
   /// That's how they show on screen. It's not the order of `animationKeys()`, which has an animation without a begin time
   /// first, as if it began before the others, although it begins at the commit. `presentation()` has that order too.
   private func animationsInBeginOrder() -> [CAAnimation] {
-    animations().enumerated()
-      .map { (index: $0.offset, beginTime: $0.element.beginTime(ifUncommitted: .infinity), animation: $0.element) }
+    let commitTime = convertTime(CACurrentMediaTime(), from: nil)
+    return animations().enumerated()
+      .map { (index: $0.offset, beginTime: $0.element.beginTime(ifUncommitted: commitTime), animation: $0.element) }
       .sorted { ($0.beginTime, $0.index) < ($1.beginTime, $1.index) }
       .map(\.animation)
   }
@@ -89,13 +90,14 @@ extension CALayer {
   }
 
   private func animatedGeometry(at time: TimeInterval, animations: [CAAnimation], commitTime: TimeInterval) -> FrameGeometry? {
-    var geometry = FrameGeometry(position: position, size: bounds.size)
+    let modelGeometry = FrameGeometry(position: position, size: bounds.size)
+    var geometry = modelGeometry
     for animation in animations {
       let elapsedTime = animation.elapsedTime(at: time, ifUncommitted: commitTime)
       if animation.isRemovedOnCompletion, animation.isFinished(elapsedTime: elapsedTime) {
         continue
       }
-      guard animation.apply(to: &geometry, elapsedTime: elapsedTime) else {
+      guard animation.apply(to: &geometry, modelGeometry: modelGeometry, elapsedTime: elapsedTime) else {
         return nil
       }
     }
@@ -117,38 +119,41 @@ extension CAAnimation {
     beginTime == 0 ? commitTime : beginTime
   }
 
-  /// Returns the times that the animation begins and ends at, when what it shows can jump.
+  /// Returns the time after which the animation shows the same: its end, or its begin when it's paused.
   ///
   /// - Parameter commitTime: The time that it begins at if it isn't committed yet.
-  func changeTimes(ifUncommitted commitTime: TimeInterval) -> [TimeInterval] {
+  /// - Returns: The time, or `nil` when it always shows the same.
+  func lastChangeTime(ifUncommitted commitTime: TimeInterval) -> TimeInterval? {
     guard !isBeginTimeRelative else {
-      return []
+      return nil
     }
     let begin = beginTime(ifUncommitted: commitTime)
-    return speed > 0 ? [begin, begin + activeDuration / TimeInterval(speed)] : [begin]
+    return speed > 0 ? begin + activeDuration / TimeInterval(speed) : begin
+  }
+
+  /// Whether the animation, or an animation in the group, animates one of the key paths.
+  func animates(_ keyPaths: Set<String>) -> Bool {
+    if let group = self as? CAAnimationGroup {
+      return (group.animations ?? []).contains { $0.animates(keyPaths) }
+    }
+    return (self as? CAPropertyAnimation)?.keyPath.map { keyPaths.contains($0) } ?? false
   }
 
   /// Whether the animation, or an animation in the group, animates the size.
   var animatesSize: Bool {
-    if let group = self as? CAAnimationGroup {
-      return (group.animations ?? []).contains { $0.animatesSize }
-    }
-    return (self as? CAPropertyAnimation)?.keyPath.map { FrameGeometry.sizeKeyPaths.contains($0) } ?? false
+    animates(FrameGeometry.sizeKeyPaths)
   }
 
   /// Whether the animation stays on its layer without changing it any more: it's paused, or finished and not removed.
   ///
   /// - Parameter time: The time, in the layer's time space.
   func isAtRest(at time: TimeInterval) -> Bool {
-    speed == 0 || (!isRemovedOnCompletion && isFinished(elapsedTime: elapsedTime(at: time)))
-  }
-
-  /// Whether the animation, or an animation in the group, animates the frame.
-  fileprivate var animatesFrame: Bool {
-    if let group = self as? CAAnimationGroup {
-      return (group.animations ?? []).contains { $0.animatesFrame }
+    let elapsedTime = elapsedTime(at: time)
+    if speed == 0 {
+      // a paused animation shows once it begins
+      return elapsedTime >= 0 || isBeginTimeRelative
     }
-    return (self as? CAPropertyAnimation)?.keyPath.map { FrameGeometry.keyPaths[$0] != nil } ?? false
+    return !isRemovedOnCompletion && isFinished(elapsedTime: elapsedTime)
   }
 
   // MARK: - Timing
@@ -203,14 +208,13 @@ extension CAAnimation {
     }
 
     // the time offset moves what the animation shows, but not when it begins and ends, so it can go on in a next cycle
-    let activeTime = isFinished ? activeDuration : max(elapsedTime, 0) * TimeInterval(speed)
+    //
+    // a finished animation stays right before its end, not at the start of a next cycle
+    let activeTime = isFinished ? activeDuration - Constants.endOffset : max(elapsedTime, 0) * TimeInterval(speed)
     let time = activeTime + timeOffset
-    var cycle = (time / duration).rounded(.down)
-    if isFinished, cycle > 0, cycle * duration == time {
-      cycle -= 1 // it ends at the end of its last cycle, not at the start of a next one
-    }
+    let cycle = (time / duration).rounded(.down)
     let cycleTime = time - cycle * duration
-    let isReversed = autoreverses && cycle.truncatingRemainder(dividingBy: 2) == 1
+    let isReversed = autoreverses && abs(cycle.truncatingRemainder(dividingBy: 2)) == 1
     return isReversed ? duration - cycleTime : cycleTime
   }
 
@@ -220,21 +224,29 @@ extension CAAnimation {
   ///
   /// - Parameters:
   ///   - geometry: The geometry that the animations before this one give the layer.
+  ///   - modelGeometry: The layer's geometry without animations.
   ///   - elapsedTime: The time since the animation began.
   /// - Returns: Whether the animation can be evaluated.
-  fileprivate func apply(to geometry: inout FrameGeometry, elapsedTime: TimeInterval) -> Bool {
+  fileprivate func apply(to geometry: inout FrameGeometry, modelGeometry: FrameGeometry, elapsedTime: TimeInterval) -> Bool {
     guard duration > 0, speed >= 0 else {
       return false
     }
     guard let time = shownTime(elapsedTime: elapsedTime) else {
       return true
     }
-    // an animation without a timing function is linear
-    let progress = progress(for: Float(time / duration)).map { CGFloat($0) } ?? CGFloat(time / duration)
+    if self is CASpringAnimation, timingFunction != nil {
+      // a spring doesn't go through its timing function the way other animations do
+      return false
+    }
+    // `nil` without a timing function, which is linear
+    let progress = progress(for: Float(time / duration))
 
     if let group = self as? CAAnimationGroup {
-      let groupTime = TimeInterval(progress) * duration
-      return (group.animations ?? []).allSatisfy { !$0.animatesFrame || $0.apply(to: &geometry, elapsedTime: groupTime - $0.beginTime) }
+      // the animations that end with the group still show at its end
+      let groupTime = min(progress.map { TimeInterval($0) * duration } ?? time, duration - 2 * Constants.timeTolerance)
+      return (group.animations ?? []).allSatisfy {
+        !$0.animates(FrameGeometry.frameKeyPaths) || $0.apply(to: &geometry, modelGeometry: modelGeometry, elapsedTime: groupTime - $0.beginTime)
+      }
     }
 
     guard let animation = self as? CAPropertyAnimation, let components = animation.keyPath.flatMap({ FrameGeometry.keyPaths[$0] }) else {
@@ -244,13 +256,17 @@ extension CAAnimation {
       return false
     }
 
-    let modelValue = components.map { animation.isAdditive ? 0 : geometry[keyPath: $0] }
+    let valueProgress = CGFloat(progress ?? Float(time / duration))
     let value: [CGFloat]?
     switch animation {
     case let animation as CABasicAnimation:
-      value = animation.value(at: progress, modelValue: modelValue)
+      value = animation.value(
+        at: valueProgress,
+        currentValue: components.map { geometry[keyPath: $0] },
+        modelValue: components.map { modelGeometry[keyPath: $0] }
+      )
     case let animation as CAKeyframeAnimation:
-      value = animation.value(at: progress)
+      value = animation.value(at: valueProgress)
     default:
       value = nil
     }
@@ -260,6 +276,9 @@ extension CAAnimation {
     for (component, value) in zip(components, value) {
       geometry[keyPath: component] = animation.isAdditive ? geometry[keyPath: component] + value : value
     }
+    // Core Animation turns a negative size positive
+    geometry.width = abs(geometry.width)
+    geometry.height = abs(geometry.height)
     return true
   }
 }
@@ -270,14 +289,15 @@ private extension CABasicAnimation {
   ///
   /// - Parameters:
   ///   - progress: The progress from the from value to the to value.
-  ///   - modelValue: The value that the animation goes from or to when it doesn't have its own.
+  ///   - currentValue: The value that the animations before this one give, which it goes from without a from value.
+  ///   - modelValue: The layer's own value, which it goes to without a to value.
   /// - Returns: The components of the value.
-  func value(at progress: CGFloat, modelValue: [CGFloat]) -> [CGFloat] {
+  func value(at progress: CGFloat, currentValue: [CGFloat], modelValue: [CGFloat]) -> [CGFloat] {
     let from = FrameGeometry.components(of: fromValue)
     let to = FrameGeometry.components(of: toValue)
     let by = FrameGeometry.components(of: byValue)
 
-    let start = from ?? to.flatMap { to in by.map { zip(to, $0).map { $0 - $1 } } } ?? modelValue
+    let start = from ?? to.flatMap { to in by.map { zip(to, $0).map { $0 - $1 } } } ?? currentValue
     let end = to ?? by.map { zip(start, $0).map { $0 + $1 } } ?? modelValue
     return zip(start, end).map { $0 + ($1 - $0) * progress }
   }
@@ -321,7 +341,7 @@ private extension CAKeyframeAnimation {
     }
 
     let segmentDuration = keyTime(index + 1) - keyTime(index)
-    var segmentProgress = segmentDuration > 0 ? (progress - keyTime(index)) / segmentDuration : 1
+    var segmentProgress = segmentDuration > 0 ? ((progress - keyTime(index)) / segmentDuration).clamped(to: 0 ... 1) : 1
     if let timingFunctions, index < timingFunctions.count {
       segmentProgress = timingFunctions[index].solveForInput(Float(segmentProgress)).map { CGFloat($0) } ?? segmentProgress
     }
@@ -355,6 +375,9 @@ private struct FrameGeometry {
     "bounds.size.height": [\.height],
   ]
 
+  /// The key paths of the frame.
+  static let frameKeyPaths = Set(keyPaths.keys)
+
   /// The key paths of the size.
   static let sizeKeyPaths: Set<String> = ["bounds", "bounds.size", "bounds.size.width", "bounds.size.height"]
 
@@ -382,4 +405,7 @@ private enum Constants {
 
   /// The error of a time that is worked out from other times, too short to be seen.
   static let timeTolerance: TimeInterval = 1e-6
+
+  /// The time from what a finished animation shows to its end.
+  static let endOffset: TimeInterval = 1e-9
 }

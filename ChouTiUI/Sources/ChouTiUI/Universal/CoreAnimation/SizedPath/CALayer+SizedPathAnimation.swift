@@ -85,25 +85,20 @@ extension CALayer {
 
   private func sizedPathKeyframes(of animations: [CAAnimation], at now: TimeInterval, from givenBegin: TimeInterval?, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
     let begin = givenBegin ?? now
-    let changeTimes = animations.flatMap { $0.changeTimes(ifUncommitted: now) }.filter { $0 > begin }
-    let duration = max((changeTimes.max() ?? now) - begin, Constants.frameDuration)
+    let lastChangeTime = animations.compactMap { $0.lastChangeTime(ifUncommitted: now) }.max() ?? now
+    let duration = max(lastChangeTime - begin, Constants.frameDuration)
     guard duration <= Constants.maximumKeyframesDuration else {
       return nil
     }
-
-    // the size can jump when an animation begins or ends, so there is a keyframe right before it too
-    let frameCount = Int((duration / Constants.frameDuration).rounded(.up))
-    var times = (0 ... frameCount).map { begin + duration * TimeInterval($0) / TimeInterval(frameCount) }
-    times += changeTimes.flatMap { [$0 - Constants.jumpDuration, $0] }.filter { $0 > begin }
-    times.sort()
+    let sizes = sampledSizes(from: begin, duration: duration) { animatedSize(at: $0, animations: animations, commitTime: now) }
+    guard let sizes else {
+      return nil
+    }
 
     var paths: [CGPath] = []
     var keyTimes: [NSNumber] = []
     var lastPoints: PathPoints?
-    for time in times {
-      guard let size = animatedSize(at: time, animations: animations, commitTime: now) else {
-        return nil
-      }
+    for (time, size) in sizes {
       let path = sizedPath(size)
       let points = PathPoints(path)
       if let lastPath = paths.last, let lastPoints, !points.hasSameSegments(as: lastPoints) {
@@ -132,6 +127,53 @@ extension CALayer {
     return animation
   }
 
+  /// Returns the sizes on every frame, and more of them where straight lines between the frames would be off, such as when
+  /// the size jumps.
+  ///
+  /// - Parameters:
+  ///   - begin: The time of the first size.
+  ///   - duration: The time from the first size to the last.
+  ///   - size: Returns the size at a time.
+  /// - Returns: The sizes, or `nil` if one of them isn't known.
+  private func sampledSizes(from begin: TimeInterval, duration: TimeInterval, size: (TimeInterval) -> CGSize?) -> [(time: TimeInterval, size: CGSize)]? {
+    typealias Sample = (time: TimeInterval, size: CGSize)
+    var samples: [Sample] = []
+
+    /// Adds the sizes after a sample up to another one.
+    func addSamples(from start: Sample, to end: Sample) -> Bool {
+      if end.time - start.time > Constants.jumpDuration {
+        let middleTime = (start.time + end.time) / 2
+        guard let middleSize = size(middleTime) else {
+          return false
+        }
+        let widthError = abs(middleSize.width - (start.size.width + end.size.width) / 2)
+        let heightError = abs(middleSize.height - (start.size.height + end.size.height) / 2)
+        if max(widthError, heightError) > Constants.sizeTolerance {
+          let middle = (time: middleTime, size: middleSize)
+          return addSamples(from: start, to: middle) && addSamples(from: middle, to: end)
+        }
+      }
+      samples.append(end)
+      return true
+    }
+
+    let frameCount = Int((duration / Constants.frameDuration).rounded(.up))
+    for index in 0 ... frameCount {
+      let time = begin + duration * TimeInterval(index) / TimeInterval(frameCount)
+      guard let size = size(time) else {
+        return nil
+      }
+      guard let last = samples.last else {
+        samples.append((time, size))
+        continue
+      }
+      guard addSamples(from: last, to: (time, size)) else {
+        return nil
+      }
+    }
+    return samples
+  }
+
   // MARK: - Constants
 
   private enum Constants {
@@ -139,9 +181,11 @@ extension CALayer {
     /// The number of parts that an animation is split into to find the smallest and the largest size.
     static let rangeSampleCount = 120
 
-    /// The time between two keyframes. Core Animation draws straight lines between them, which are off by less than 0.2
-    /// points for a spring that moves 100 points.
+    /// The time between two keyframes. Core Animation draws straight lines between them.
     static let frameDuration: TimeInterval = 1 / 120
+
+    /// The distance that the size can be from a straight line between two keyframes, too short to be seen.
+    static let sizeTolerance: CGFloat = 0.1
 
     /// The time that a jump takes, too short to be seen.
     static let jumpDuration: TimeInterval = 1e-5
