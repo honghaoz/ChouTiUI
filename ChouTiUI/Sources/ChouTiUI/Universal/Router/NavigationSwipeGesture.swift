@@ -323,7 +323,7 @@ final class NavigationSwipeGesture: NSObject, UIGestureRecognizerDelegate {
         stop()
         return
       }
-      cancelRecognizedGestures(in: container)
+      cancelOtherGestures(in: container)
     case .changed:
       moveTime = time
       container.dragSwipe(by: translation, velocity: velocity)
@@ -341,13 +341,14 @@ final class NavigationSwipeGesture: NSObject, UIGestureRecognizerDelegate {
     }
   }
 
-  /// Cancels the gestures in the container that already recognized the touch, as the swipe takes it over.
+  /// Cancels the other gestures in the container that follow the touch, as the swipe takes it over.
   ///
-  /// A button's press recognizes along with every other gesture, so without this, it would tap as the finger lifts.
+  /// A button's press or a view's tap can recognize along with every other gesture, so without this, it would tap as the
+  /// finger lifts.
   ///
   /// - Parameter container: The container.
-  private func cancelRecognizedGestures(in container: View) {
-    for recognizer in touch?.gestureRecognizers ?? [] where recognizer.state == .began || recognizer.state == .changed {
+  private func cancelOtherGestures(in container: View) {
+    for recognizer in touch?.gestureRecognizers ?? [] {
       // the swipe itself, and the gestures around the container, go on
       if let view = recognizer.view, container.isDescendant(of: view) {
         continue
