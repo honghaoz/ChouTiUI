@@ -114,7 +114,7 @@ extension CAAnimation {
   }
 }
 
-private extension CAPropertyAnimation {
+extension CAPropertyAnimation {
 
   /// Returns a copy of the animation for another key path, without the delegate.
   ///
