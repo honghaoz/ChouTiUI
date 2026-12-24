@@ -102,13 +102,10 @@ public extension CALayer {
       //
       // only remove the mask if it's still the shape-installed one: if the mask was replaced externally after the
       // shape was set, the replacement is a deliberate, later action, so removing the shape shouldn't destroy it.
-      if let maskLayer = shapeMaskLayer.assertNotNil("should have shape mask layer") {
-        removeFullSizeTrackingLayer(maskLayer)
-        if mask === maskLayer {
-          mask = nil
-        }
-        shapeMaskLayer = nil
+      if mask === shapeMaskLayer {
+        mask = nil
       }
+      shapeMaskLayer = nil
 
     case (nil, .some):
       // none -> new shape
@@ -136,20 +133,9 @@ public extension CALayer {
       return
     }
 
-    // clean up the tracking of a previously installed mask layer, if any. this can happen when the mask is removed
-    // externally (e.g. `layer.mask = nil`) and a new shape is set: without the cleanup, the old mask layer would be
-    // tracked (and retained) by the host layer forever.
-    if let previousMaskLayer = shapeMaskLayer {
-      removeFullSizeTrackingLayer(previousMaskLayer)
-    }
-
     let maskLayer = BaseCAShapeLayer()
-    maskLayer.frame = bounds
-    mask = maskLayer
+    setFullSizeMask(maskLayer)
     shapeMaskLayer = maskLayer
-
-    // make sure the mask layer follow the host layer's bounds
-    addFullSizeTrackingLayer(maskLayer)
 
     // observe the mask layer's size change so that the mask layer's path can be updated, including when the host layer is animated.
     // we don't animate the mask layer's path here because the path animation can't be additive where the host layer usually animates its size change additively.

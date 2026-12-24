@@ -1335,6 +1335,74 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 100 - 90 * progress, y: 20, width: 100, height: 200))
   }
 
+  // MARK: - Keyframes and Groups
+
+  func test_onLiveFrameChange_keyframeAnimation() throws {
+    // given: a live frame observer
+    var capturedFrames: [CGRect] = []
+    layer.onLiveFrameChange { _, frame in
+      capturedFrames.append(frame)
+    }
+
+    // when: the position animates with keyframes
+    let animation = CAKeyframeAnimation(keyPath: "position")
+    animation.values = [CGPoint(x: 110, y: 120), CGPoint(x: 200, y: 120)]
+    animation.duration = Constants.manualAnimationDuration
+    layer.add(animation, forKey: "position")
+    layer.test.removeLiveFrameDisplayLayer()
+    _ = expect(self.layer.presentation()?.animation(forKey: "position")).toEventuallyNot(beNil())
+    layer.test.tick(now: CACurrentMediaTime())
+
+    // then: the frame on screen is reported
+    try expect(capturedFrames.last.unwrap().origin.x).to(beApproximatelyEqual(to: 60, within: 2))
+  }
+
+  func test_onLiveFrameChange_animationGroup() throws {
+    // given: a live frame observer
+    var capturedFrames: [CGRect] = []
+    layer.onLiveFrameChange { _, frame in
+      capturedFrames.append(frame)
+    }
+
+    // when: the position animates in a group
+    let animation = CABasicAnimation(keyPath: "position")
+    animation.fromValue = CGPoint(x: 110, y: 120)
+    animation.toValue = CGPoint(x: 200, y: 120)
+    let group = CAAnimationGroup()
+    group.animations = [animation]
+    group.duration = Constants.manualAnimationDuration
+    layer.add(group, forKey: "group")
+    layer.test.removeLiveFrameDisplayLayer()
+    _ = expect(self.layer.presentation()?.animation(forKey: "group")).toEventuallyNot(beNil())
+    layer.test.tick(now: CACurrentMediaTime())
+
+    // then: the frame on screen is reported
+    try expect(capturedFrames.last.unwrap().origin.x).to(beApproximatelyEqual(to: 60, within: 2))
+  }
+
+  // MARK: - Unresolved Begin Time
+
+  func test_onLiveFrameChange_relativeBeginTime() {
+    // given: a live frame observer, and an animation that begins at an offset from its commit
+    var capturedFrames: [CGRect] = []
+    layer.onLiveFrameChange { _, frame in
+      capturedFrames.append(frame)
+    }
+    let animation = CABasicAnimation(keyPath: "position")
+    animation.fromValue = CGPoint(x: 110, y: 120)
+    animation.toValue = CGPoint(x: 200, y: 120)
+    animation.duration = Constants.manualAnimationDuration
+    animation.beginTime = 0.5
+    animation.setValue("relative", forKey: "beginTimeMode")
+    layer.add(animation, forKey: "position")
+
+    // when: a tick comes before the commit
+    layer.test.tick(now: CACurrentMediaTime())
+
+    // then: the frame stays, since the offset isn't a time yet
+    expect(capturedFrames) == []
+  }
+
   // MARK: - Deterministic Ticks
 
   func test_onLiveFrameChange_manualTicks_deterministicFrames() throws {

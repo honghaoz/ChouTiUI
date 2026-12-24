@@ -123,7 +123,7 @@ class TopHighlightLayerTests: XCTestCase {
     expect(layer.animationKeys()) == nil
 
     // when: the layer is taken away
-    hostLayer.removeFullSizeSublayer(layer)
+    layer.removeFromSuperlayer()
 
     // then: it no longer follows the host layer
     expect(layer.superlayer) == nil
@@ -141,8 +141,9 @@ class TopHighlightLayerTests: XCTestCase {
     layer.topCornerRadius = 12
     layer.add(to: hostLayer)
 
-    // when: the host layer's size animates, before the layer lays out
+    // when: the host layer's size animates
     hostLayer.animateFrame(to: CGRect(x: 0, y: 0, width: 300, height: 100), timing: .easeInEaseOut(duration: 1.5))
+    layer.layoutIfNeeded()
 
     // then: the line animates from the old size to the new one, the same way
     let oldPath = TopHighlightLayer.path(size: CGSize(width: 200, height: 100), cornerRadius: 12)
@@ -168,6 +169,7 @@ class TopHighlightLayerTests: XCTestCase {
 
     // when: the host layer's size animates from no size
     hostLayer.animateFrame(to: CGRect(x: 0, y: 0, width: 200, height: 100), timing: .easeInEaseOut(duration: 1.5))
+    layer.layoutIfNeeded()
 
     // then: the line's start and end have the same elements, so the line grows with the layer
     let animation = try (layer.animation(forKey: "path") as? CABasicAnimation).unwrap()
@@ -180,18 +182,18 @@ class TopHighlightLayerTests: XCTestCase {
   func test_addTo_anotherHost() {
     // given: a layer on a host layer
     let layer = TopHighlightLayer()
-    layer.add(to: CALayer())
+    let hostLayer = CALayer()
+    layer.add(to: hostLayer)
 
-    // when: it's added to another host layer
-    var assertionMessage: String?
-    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
-      assertionMessage = message
-    }
-    defer { Assert.resetTestAssertionFailureHandler() }
-    layer.add(to: CALayer())
+    // when: it's added to another host layer, and both resize
+    let anotherHostLayer = CALayer()
+    layer.add(to: anotherHostLayer)
+    anotherHostLayer.bounds = CGRect(x: 0, y: 0, width: 200, height: 100)
+    hostLayer.bounds = CGRect(x: 0, y: 0, width: 10, height: 10)
 
-    // then: it's not supported
-    expect(assertionMessage) == "the layer is already on another host layer"
+    // then: it follows the other host layer
+    expect(layer.superlayer) === anotherHostLayer
+    expect(layer.frame) == anotherHostLayer.bounds
   }
 
   #if os(macOS)

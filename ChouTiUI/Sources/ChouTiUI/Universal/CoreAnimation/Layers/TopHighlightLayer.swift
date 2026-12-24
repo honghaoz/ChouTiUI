@@ -30,8 +30,6 @@
 
 import QuartzCore
 
-import ChouTi
-
 /// A layer that draws a thin bright line along the top edge of a rounded rectangle that fills it, as if light falls on
 /// the edge.
 ///
@@ -53,10 +51,13 @@ open class TopHighlightLayer: BaseCAShapeLayer {
   open var topCornerRadius: CGFloat = 0 {
     didSet {
       if topCornerRadius != oldValue {
-        updatePath()
+        path = Self.path(size: pathSize ?? bounds.size, cornerRadius: topCornerRadius)
       }
     }
   }
+
+  /// The size that the line was last made for.
+  private var pathSize: CGSize?
 
   override public init() {
     super.init()
@@ -85,43 +86,15 @@ open class TopHighlightLayer: BaseCAShapeLayer {
   /// Adds the layer above a layer's sublayers, at its size.
   ///
   /// The layer keeps the host layer's size, and the line follows when the size animates. On macOS, the line is along the
-  /// top edge whether the host's view is flipped or not. To take the layer away, call `removeFullSizeSublayer(_:)` on the
-  /// host layer. Moving the layer to another host isn't supported: use a new layer instead.
+  /// top edge whether the host's view is flipped or not. To take the layer away, call `removeFromSuperlayer()` on it.
   ///
   /// - Parameter hostLayer: The layer to light up the top edge of.
   open func add(to hostLayer: CALayer) {
-    ChouTi.assert(superlayer == nil || superlayer === hostLayer, "the layer is already on another host layer")
-
     // above the host layer's sublayers, which are at 0, such as the layers of a view's subviews
     zPosition = Constants.zPosition
 
-    hostLayer.addFullSizeSublayer(
-      self,
-      onAddSizeChangeAnimation: { [weak self] context, sizeAnimation in
-        self?.animatePath(from: context.oldBounds.size, to: context.newBounds.size, like: sizeAnimation)
-      }
-    )
-  }
-
-  /// Animates the line from one size to another, the same way as the layer's size animates.
-  ///
-  /// - Parameters:
-  ///   - oldSize: The size that the layer animates from.
-  ///   - size: The size that the layer animates to.
-  ///   - sizeAnimation: The animation of the size.
-  private func animatePath(from oldSize: CGSize, to size: CGSize, like sizeAnimation: CABasicAnimation) {
-    guard let animation = sizeAnimation.copy() as? CABasicAnimation else {
-      return
-    }
-
-    let path = Self.path(size: size, cornerRadius: topCornerRadius)
-    animation.keyPath = Constants.pathKey
-    animation.isAdditive = false
-    // the line on screen, or the line at the old size when the layer isn't on screen yet
-    animation.fromValue = presentation()?.path ?? Self.path(size: oldSize, cornerRadius: topCornerRadius)
-    animation.toValue = path
-    self.path = path
-    add(animation, forKey: Constants.pathKey)
+    hostLayer.addFullSizeSublayer(self)
+    updatePath()
   }
 
   override open func layoutSublayers() {
@@ -138,8 +111,22 @@ open class TopHighlightLayer: BaseCAShapeLayer {
     updatePath()
   }
 
+  /// Updates the line to the layer's size, with an animation like the size's when the size animates.
   private func updatePath() {
-    path = Self.path(size: bounds.size, cornerRadius: topCornerRadius)
+    let oldSize = pathSize
+    pathSize = bounds.size
+    let path = Self.path(size: bounds.size, cornerRadius: topCornerRadius)
+
+    if let oldSize, oldSize != bounds.size, let animation = sizeAnimation()?.copy() as? CABasicAnimation {
+      animation.keyPath = Constants.pathKey
+      animation.isAdditive = false
+      // the line on screen, or the line at the old size when the layer isn't on screen yet
+      animation.fromValue = presentation()?.path ?? Self.path(size: oldSize, cornerRadius: topCornerRadius)
+      animation.toValue = path
+      add(animation, forKey: Constants.pathKey)
+    }
+
+    self.path = path
   }
 
   /// Returns the path of the line.

@@ -247,13 +247,10 @@ public extension CALayer {
   }
 
   private func getMaxAnimationDuration(keyPaths: [String]) -> TimeInterval {
-    var maxDuration: TimeInterval = 0
-    for key in animationKeys() ?? [] {
-      if let animation = animation(forKey: key) as? CAPropertyAnimation, keyPaths.contains(animation.keyPath ?? "") {
-        maxDuration = max(maxDuration, animation.duration)
-      }
-    }
-    return maxDuration
+    animations()
+      .filter { $0.animates(keyPaths: keyPaths) }
+      .map(\.duration)
+      .max() ?? 0
   }
 
   private func tick(now: TimeInterval = CACurrentMediaTime()) {
@@ -297,7 +294,8 @@ public extension CALayer {
         if animation is CATransition {
           continue
         }
-        ChouTi.assertFailure("not CAPropertyAnimation: \(animation)")
+        // the progress of other animations can't be computed ahead, so use the frame on screen
+        notifyFrameChangeBlocks(with: presentation()?.frame ?? self.frame)
         return
       }
 
@@ -458,12 +456,21 @@ extension CALayer.Test {
 
 private extension CAAnimation {
 
+  /// Returns whether the animation, or an animation in the group, animates one of the key paths.
+  func animates(keyPaths: [String]) -> Bool {
+    if let group = self as? CAAnimationGroup {
+      return (group.animations ?? []).contains { $0.animates(keyPaths: keyPaths) }
+    }
+    return (self as? CAPropertyAnimation)?.keyPath.map { keyPaths.contains($0) } ?? false
+  }
+
   private static let beginTimeModeKey = String("emiTnigeb".reversed() + "Mode") // beginTimeMode
 
   func hasResolvedBeginTime() -> Bool {
     // non-zero: the begin time is used as set. it's zero when just added to the layer, until it's resolved at commit,
     //           or positive when set when added, as ComposeUI's animations do
     // absolute: the begin time is resolved to a positive time at commit
+    // relative: the begin time is an offset from the commit, as UIKit sets when it pauses an animation
 
     guard let beginTimeMode = value(forKey: Self.beginTimeModeKey) as? String else {
       ChouTi.assertFailure("beginTimeMode is not set")
@@ -474,6 +481,8 @@ private extension CAAnimation {
     case "absolute",
          "non-zero":
       return beginTime > 0
+    case "relative":
+      return false
     default:
       ChouTi.assertFailure("unknown beginTimeMode: \(beginTimeMode)")
       return false
