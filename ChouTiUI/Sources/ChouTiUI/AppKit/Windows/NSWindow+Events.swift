@@ -252,7 +252,7 @@ public extension NSWindow {
   /// - Parameter block: The callback.
   /// - Returns: A token to cancel the callback. The callback stays added if the token isn't kept.
   @discardableResult
-  func onScreenChanged(block: @escaping BlockVoid) -> CancellableToken {
+  func onScreenChanged(block: @escaping () -> Void) -> CancellableToken {
     events.didChangeScreen.addCallback(block, to: self)
   }
 }
