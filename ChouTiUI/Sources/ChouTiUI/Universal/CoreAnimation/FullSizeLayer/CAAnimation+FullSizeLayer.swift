@@ -137,6 +137,11 @@ private extension CAPropertyAnimation {
       animation.byValue = animation.byValue.flatMap { transformValue($0, isOffset: true) }
     } else if let animation = copy as? CAKeyframeAnimation {
       animation.values = animation.values?.compactMap { transformValue($0, isOffset: isAdditive) }
+      // a path is of points, which the transform moves by the same offset
+      if let path = animation.path, let offset = transformValue(CGPoint.zero, isOffset: isAdditive) as? CGPoint {
+        var translation = CGAffineTransform(translationX: offset.x, y: offset.y)
+        animation.path = path.copy(using: &translation)
+      }
     }
     return copy
   }

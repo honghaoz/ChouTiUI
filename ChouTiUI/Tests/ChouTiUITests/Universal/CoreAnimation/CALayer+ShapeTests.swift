@@ -658,7 +658,53 @@ class CALayer_ShapeTests: XCTestCase {
     let maskAnimation = try maskLayer.animation(forKey: "bounds.size").unwrap()
     expect(maskAnimation.speed) == 0
     expect(maskAnimation.timeOffset) == animation.timeOffset
+    try expectMaskPathOnScreen(of: view)
+
+    // when: the animator is scrubbed
+    animator.fractionComplete = 0.6
+    wait(timeout: 0.1)
+
+    // then: the mask's path follows
+    try expect(view.layer.presentation().unwrap().bounds.width).to(beApproximatelyEqual(to: 160, within: 0.5))
+    try expectMaskPathOnScreen(of: view)
     animator.stopAnimation(true)
+  }
+
+  func test_shape_propertyAnimator_resumedAfterLongPause() throws {
+    // given: a view with a shape, whose resize is paused for longer than it takes
+    let window = TestWindow()
+    let view = UIView(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+    view.layer.shape = Rectangle()
+    window.contentView().addSubview(view)
+    let animator = UIViewPropertyAnimator(duration: 0.5, curve: .linear) {
+      view.frame = CGRect(x: 0, y: 0, width: 200, height: 300)
+    }
+    animator.startAnimation()
+    animator.pauseAnimation()
+    wait(timeout: 1)
+
+    // when: it's scrubbed
+    animator.fractionComplete = 0.4
+    wait(timeout: 0.1)
+
+    // then: the mask's path follows
+    try expectMaskPathOnScreen(of: view)
+
+    // when: it resumes and finishes
+    animator.startAnimation()
+    expect(view.layer.animationKeys()).toEventually(beNil())
+
+    // then: the mask's path is at the final size
+    let maskLayer = try (view.layer.mask as? CAShapeLayer).unwrap()
+    expect(maskLayer.path?.boundingBoxOfPath.size).toEventually(beEqual(to: CGSize(width: 200, height: 300)))
+  }
+
+  private func expectMaskPathOnScreen(of view: UIView) throws {
+    let maskLayer = try (view.layer.mask as? CAShapeLayer).unwrap()
+    let size = try maskLayer.path.unwrap().boundingBoxOfPath.size
+    let sizeOnScreen = try view.layer.presentation().unwrap().bounds.size
+    expect(size.width).to(beApproximatelyEqual(to: sizeOnScreen.width, within: 0.5))
+    expect(size.height).to(beApproximatelyEqual(to: sizeOnScreen.height, within: 0.5))
   }
   #endif
 }

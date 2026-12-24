@@ -184,6 +184,26 @@ class CAAnimation_FullSizeLayerTests: XCTestCase {
     try expect(copies[safe: 2].unwrap().fromValue as? CGFloat) == 2
   }
 
+  func test_boundsOrigin_path() throws {
+    // given: an animation of the bounds origin along a path, and an additive one
+    let path = CGPath(rect: CGRect(x: 0, y: 0, width: 80, height: 60), transform: nil)
+    let animation = CAKeyframeAnimation(keyPath: "bounds.origin")
+    animation.path = path
+    let additiveAnimation = CAKeyframeAnimation(keyPath: "bounds.origin")
+    additiveAnimation.path = path
+    additiveAnimation.isAdditive = true
+
+    // when: making copies
+    let copies = [animation, additiveAnimation]
+      .flatMap { $0.fullSizeCopies(bounds: bounds, anchorPoint: anchorPoint) }
+      .compactMap { $0 as? CAKeyframeAnimation }
+
+    // then: the position's path is moved by the size, unless it's of offsets
+    expect(copies.map(\.keyPath)) == ["position", "position"]
+    try expect(copies[safe: 0].unwrap().path?.boundingBoxOfPath) == CGRect(x: 100, y: 75, width: 80, height: 60)
+    try expect(copies[safe: 1].unwrap().path?.boundingBoxOfPath) == CGRect(x: 0, y: 0, width: 80, height: 60)
+  }
+
   func test_keyframes() throws {
     // given: a size animation with keyframes
     let animation = CAKeyframeAnimation(keyPath: "bounds.size")

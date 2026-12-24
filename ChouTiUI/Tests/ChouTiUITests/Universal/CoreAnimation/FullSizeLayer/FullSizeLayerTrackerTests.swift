@@ -72,8 +72,7 @@ class FullSizeLayerTrackerTests: XCTestCase {
 
   func test_trackedMidResize() {
     // given: a host layer in the middle of a resize
-    hostLayer.animateFrame(to: largeFrame, timing: .linear(duration: 0.3))
-    wait(timeout: 0.1)
+    startResize()
 
     // when: a layer is added
     let lateSublayer = CALayer()
@@ -85,8 +84,7 @@ class FullSizeLayerTrackerTests: XCTestCase {
 
   func test_removedAndAddedBackMidResize() {
     // given: a sublayer that is removed in the middle of a resize
-    hostLayer.animateFrame(to: largeFrame, timing: .linear(duration: 0.4))
-    wait(timeout: 0.1)
+    startResize()
     sublayer.removeFromSuperlayer()
     wait(timeout: 0.05)
 
@@ -99,11 +97,10 @@ class FullSizeLayerTrackerTests: XCTestCase {
 
   func test_resizedMidResize() {
     // given: a host layer in the middle of a resize
-    hostLayer.animateFrame(to: largeFrame, timing: .linear(duration: 0.3))
-    wait(timeout: 0.1)
+    startResize()
 
     // when: it resizes to somewhere else
-    hostLayer.animateFrame(to: CGRect(x: 0, y: 0, width: 50, height: 400), timing: .easeInEaseOut(duration: 0.3))
+    hostLayer.animateFrame(to: CGRect(x: 0, y: 0, width: 50, height: 400), timing: .easeInEaseOut(duration: Constants.resizeDuration))
 
     // then
     expectMatch(sublayer)
@@ -111,8 +108,7 @@ class FullSizeLayerTrackerTests: XCTestCase {
 
   func test_boundsSetMidResize() {
     // given: a host layer in the middle of a resize
-    hostLayer.animateFrame(to: largeFrame, timing: .linear(duration: 0.3))
-    wait(timeout: 0.1)
+    startResize()
 
     // when: its bounds change without an animation
     hostLayer.frame = CGRect(x: 0, y: 0, width: 300, height: 150)
@@ -124,8 +120,8 @@ class FullSizeLayerTrackerTests: XCTestCase {
   func test_animationReplacedMidResize() {
     // given: a host layer in the middle of a resize
     hostLayer.bounds = largeFrame
-    hostLayer.add(animation("bounds.size", from: smallFrame.size, to: largeFrame.size), forKey: "size")
-    wait(timeout: 0.1)
+    hostLayer.add(animation("bounds.size", from: smallFrame.size, to: largeFrame.size, duration: Constants.resizeDuration), forKey: "size")
+    waitMidResize()
 
     // when: the animation is replaced after the bounds change
     hostLayer.bounds = smallFrame
@@ -138,8 +134,7 @@ class FullSizeLayerTrackerTests: XCTestCase {
 
   func test_animationsRemovedMidResize() {
     // given: a host layer in the middle of a resize
-    hostLayer.animateFrame(to: largeFrame, timing: .linear(duration: 0.3))
-    wait(timeout: 0.1)
+    startResize()
 
     // when: its animations are removed
     hostLayer.removeAllAnimations()
@@ -237,6 +232,31 @@ class FullSizeLayerTrackerTests: XCTestCase {
     expect(hostLayer.test.boundsKVOObservation) == nil
   }
 
+  func test_finishedAnimation_isReleased() {
+    // given: a resize whose animation delegate retains the host layer
+    weak var weakHostLayer: CALayer?
+    autoreleasepool {
+      let layer = CALayer()
+      layer.frame = smallFrame
+      window.layer.addSublayer(layer)
+      layer.addFullSizeSublayer(CALayer())
+      weakHostLayer = layer
+      wait(timeout: 0.05)
+
+      let animation = animation("bounds.size", from: smallFrame.size, to: largeFrame.size, duration: 0.1)
+      let didStop = expectation(description: "the animation stops")
+      animation.delegate = RetainingDelegate(layer) { didStop.fulfill() }
+      layer.add(animation, forKey: "size")
+      wait(for: [didStop], timeout: 5)
+
+      // when: the host layer is removed after the resize
+      layer.removeFromSuperlayer()
+    }
+
+    // then: the tracker doesn't keep the animation, so nothing keeps the host layer
+    expect(weakHostLayer).toEventually(beNil())
+  }
+
   func test_removedLayer_isReleased() {
     // given: a tracked layer that nothing else retains
     weak var weakLayer: CALayer?
@@ -264,6 +284,16 @@ class FullSizeLayerTrackerTests: XCTestCase {
     return animation
   }
 
+  private func startResize() {
+    hostLayer.animateFrame(to: largeFrame, timing: .linear(duration: Constants.resizeDuration))
+    waitMidResize()
+  }
+
+  private func waitMidResize(file: StaticString = #filePath, line: UInt = #line) {
+    wait(timeout: 0.1)
+    XCTAssertNotNil(hostLayer.animationKeys(), "the resize should be running", file: file, line: line)
+  }
+
   /// Expects a layer to be at the host layer's bounds on screen, while the animations run and after they end.
   private func expectMatch(_ layer: CALayer, file: StaticString = #filePath, line: UInt = #line) {
     var largestGap: CGFloat = 0
@@ -281,5 +311,28 @@ class FullSizeLayerTrackerTests: XCTestCase {
     }
     XCTAssertLessThan(largestGap, 0.5, file: file, line: line)
     XCTAssertEqual(layer.frame, hostLayer.bounds, file: file, line: line)
+  }
+
+  // MARK: - Constants
+
+  private enum Constants {
+
+    /// Long enough that a resize can't finish before a test changes it, even on a stalled test machine.
+    static let resizeDuration: TimeInterval = 5
+  }
+}
+
+private final class RetainingDelegate: NSObject, CAAnimationDelegate {
+
+  private let object: AnyObject
+  private let onStop: () -> Void
+
+  init(_ object: AnyObject, onStop: @escaping () -> Void) {
+    self.object = object
+    self.onStop = onStop
+  }
+
+  func animationDidStop(_ anim: CAAnimation, finished flag: Bool) {
+    onStop()
   }
 }

@@ -46,9 +46,12 @@ final class FullSizeLayerTracker {
   private final class TrackedLayer {
 
     /// The copies of one of the host layer's animations.
+    ///
+    /// The animations are weak, since nothing tells when they finish. An animation retains its delegate, which can retain
+    /// the host layer.
     struct Copies {
-      let source: CAAnimation
-      let animations: [(key: String, animation: CAAnimation?)]
+      let source: WeakBox<CAAnimation>
+      let animations: [(key: String, animation: WeakBox<CAAnimation>)]
     }
 
     let layer: CALayer
@@ -70,7 +73,7 @@ final class FullSizeLayerTracker {
     ///
     /// - Parameter hostLayer: The host layer.
     func updateCopies(from hostLayer: CALayer) {
-      for (key, copies) in copies where hostLayer.animation(forKey: key) !== copies.source {
+      for (key, copies) in copies where copies.source.object == nil || hostLayer.animation(forKey: key) !== copies.source.object {
         removeCopies(copies)
         self.copies.removeValue(forKey: key)
       }
@@ -84,11 +87,11 @@ final class FullSizeLayerTracker {
           continue
         }
         copies[key] = Copies(
-          source: animation,
+          source: WeakBox(animation),
           animations: newCopies.map { copy in
             let copyKey = layer.uniqueAnimationKey(key: (copy as? CAPropertyAnimation)?.keyPath ?? key)
             layer.add(copy, forKey: copyKey)
-            return (copyKey, layer.animation(forKey: copyKey))
+            return (copyKey, WeakBox(layer.animation(forKey: copyKey)))
           }
         )
       }
@@ -101,8 +104,10 @@ final class FullSizeLayerTracker {
 
     private func removeCopies(_ copies: Copies) {
       // the key can belong to another animation by now, if the copy has finished
-      for (key, animation) in copies.animations where animation != nil && layer.animation(forKey: key) === animation {
-        layer.removeAnimation(forKey: key)
+      for (key, animation) in copies.animations {
+        if let animation = animation.object, layer.animation(forKey: key) === animation {
+          layer.removeAnimation(forKey: key)
+        }
       }
     }
   }

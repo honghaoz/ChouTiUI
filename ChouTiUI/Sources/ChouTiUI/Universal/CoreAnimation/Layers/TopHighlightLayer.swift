@@ -59,6 +59,9 @@ open class TopHighlightLayer: BaseCAShapeLayer {
   /// The size that the line was last made for.
   private var pathSize: CGSize?
 
+  /// Whether the size got an animation that the line doesn't have yet.
+  private var hasNewSizeAnimation = false
+
   override public init() {
     super.init()
 
@@ -93,8 +96,23 @@ open class TopHighlightLayer: BaseCAShapeLayer {
     // above the host layer's sublayers, which are at 0, such as the layers of a view's subviews
     zPosition = Constants.zPosition
 
+    if superlayer !== hostLayer {
+      // leave the resize of the previous host layer
+      removeAnimation(forKey: Constants.pathKey)
+      pathSize = nil
+    }
     hostLayer.addFullSizeSublayer(self)
     updatePath()
+  }
+
+  override open func add(_ animation: CAAnimation, forKey key: String?) {
+    super.add(animation, forKey: key)
+
+    // the animation can come after a layout that already moved the line to the new size
+    if let keyPath = (animation as? CABasicAnimation)?.keyPath, keyPath.hasPrefix("bounds.size") {
+      hasNewSizeAnimation = true
+      setNeedsLayout()
+    }
   }
 
   override open func layoutSublayers() {
@@ -117,14 +135,16 @@ open class TopHighlightLayer: BaseCAShapeLayer {
     pathSize = bounds.size
     let path = Self.path(size: bounds.size, cornerRadius: topCornerRadius)
 
-    if let oldSize, oldSize != bounds.size, let animation = sizeAnimation()?.copy() as? CABasicAnimation {
+    if let oldSize, oldSize != bounds.size || hasNewSizeAnimation, let animation = sizeAnimation()?.copy() as? CABasicAnimation {
       animation.keyPath = Constants.pathKey
       animation.isAdditive = false
       // the line on screen, or the line at the old size when the layer isn't on screen yet
       animation.fromValue = presentation()?.path ?? Self.path(size: oldSize, cornerRadius: topCornerRadius)
       animation.toValue = path
+      animation.byValue = nil
       add(animation, forKey: Constants.pathKey)
     }
+    hasNewSizeAnimation = false
 
     self.path = path
   }
