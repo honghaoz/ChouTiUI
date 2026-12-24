@@ -41,7 +41,7 @@ import ChouTiTest
 class WindowsManagerTests: XCTestCase {
 
   private var manager: WindowsManager!
-  private var assertionCount = 0
+  private var assertionMessages: [String] = []
   private var activationToken: CancellableToken?
 
   override func setUp() {
@@ -49,9 +49,9 @@ class WindowsManagerTests: XCTestCase {
     manager = WindowsManager()
     manager.leakCheckDelay = 0.05
 
-    assertionCount = 0
-    Assert.setTestAssertionFailureHandler { [weak self] _, _, _, _, _ in
-      self?.assertionCount += 1
+    assertionMessages = []
+    Assert.setTestAssertionFailureHandler { [weak self] message, _, _, _, _ in
+      self?.assertionMessages.append(message)
     }
 
     // don't take the focus from other apps
@@ -59,6 +59,9 @@ class WindowsManagerTests: XCTestCase {
   }
 
   override func tearDown() {
+    // a test that expects assertions removes them
+    expect(self.assertionMessages) == []
+
     activationToken?.cancel()
     activationToken = nil
     Assert.resetTestAssertionFailureHandler()
@@ -162,7 +165,7 @@ class WindowsManagerTests: XCTestCase {
 
     // then: it isn't reported as a leak
     wait(timeout: 0.15)
-    expect(self.assertionCount) == 0
+    expect(self.assertionMessages) == []
 
     // when: it closes
     close(window)
@@ -240,7 +243,7 @@ class WindowsManagerTests: XCTestCase {
     // then: it's deallocated
     expect(weakWindow).toEventually(beNil())
     wait(timeout: 0.1)
-    expect(self.assertionCount) == 0
+    expect(self.assertionMessages) == []
   }
 
   func test_releaseOnClose_releasedWhenClosedWindow() {
@@ -360,6 +363,26 @@ class WindowsManagerTests: XCTestCase {
     window.close()
   }
 
+  func test_findWindows_offMainThread_asserts() throws {
+    // given: a manager and a window
+    nonisolated(unsafe) let manager = try XCTUnwrap(manager)
+    nonisolated(unsafe) let window = makeWindow()
+
+    // when: windows are looked up off the main thread
+    let expectation = expectation(description: "lookup")
+    DispatchQueue.global().async {
+      _ = manager.window(identifier: "a")
+      _ = manager.isManaging(window)
+      expectation.fulfill()
+    }
+    wait(for: [expectation], timeout: 5)
+
+    // then: both assert
+    let message = "Should be on main thread. Message: \"\""
+    expect(self.assertionMessages) == [message, message]
+    assertionMessages = []
+  }
+
   // MARK: - Memory Leak
 
   func test_assertMemoryLeak() {
@@ -372,14 +395,15 @@ class WindowsManagerTests: XCTestCase {
     wait(timeout: 0.15)
 
     // then: it doesn't assert
-    expect(self.assertionCount) == 0
+    expect(self.assertionMessages) == []
 
     // when: it's shown with the check, and closes
     manager.show(window)
     window.close()
 
     // then: it asserts
-    expect(self.assertionCount).toEventually(beEqual(to: 1))
+    expect(self.assertionMessages).toEventually(beEqual(to: ["the window should be deallocated after it's closed"]))
+    assertionMessages = []
   }
 
   func test_assertMemoryLeak_shownAgain() {
@@ -397,11 +421,15 @@ class WindowsManagerTests: XCTestCase {
     wait(timeout: 0.15)
 
     // then: it doesn't assert
-    expect(self.assertionCount) == 0
+    expect(self.assertionMessages) == []
 
+    // when: they close
     window1.close()
     window2.close()
-    expect(self.assertionCount).toEventually(beEqual(to: 1))
+
+    // then: only the one that the manager shows is checked again
+    expect(self.assertionMessages).toEventually(beEqual(to: ["the window should be deallocated after it's closed"]))
+    assertionMessages = []
   }
 
   // MARK: - Managers

@@ -49,13 +49,13 @@ public extension NSWindow {
 
   /// Shows the window in front of the other windows at its level.
   ///
-  /// It also makes a fully transparent window opaque.
+  /// It also makes a fully transparent window opaque, unless the window is visible already, since it may be fading in.
   ///
   /// - Parameters:
   ///   - makeKey: Whether to make the window the key window, if it can be.
   ///   - appActivation: How to activate the app.
   func bringToFront(makeKey: Bool = true, appActivation: AppActivation = .always) {
-    if alphaValue == 0 {
+    if alphaValue == 0, !isVisible {
       alphaValue = 1
     }
 

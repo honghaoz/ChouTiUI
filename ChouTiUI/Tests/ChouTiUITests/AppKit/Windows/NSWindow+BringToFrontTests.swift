@@ -55,6 +55,33 @@ class NSWindow_BringToFrontTests: XCTestCase {
     expect(window.makeKeyCount) == 1
   }
 
+  func test_bringToFront_activeApp() throws {
+    // given: an active app
+    let method = try XCTUnwrap(class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive)))
+    let isActive: @convention(block) (NSApplication) -> Bool = { _ in true }
+    let original = method_setImplementation(method, imp_implementationWithBlock(isActive))
+    defer {
+      method_setImplementation(method, original)
+    }
+
+    let window = OrderWindow()
+    let nonKeyWindow = OrderWindow()
+    nonKeyWindow.canBeKey = false
+    defer {
+      window.close()
+      nonKeyWindow.close()
+    }
+
+    // when: windows are brought to the front
+    // then: only a window that should be the key window is asked to be it
+    window.bringToFront(makeKey: false, appActivation: .none)
+    expect(window.orders) == ["orderFront"]
+    window.bringToFront(makeKey: true, appActivation: .none)
+    expect(window.orders) == ["orderFront", "makeKeyAndOrderFront"]
+    nonKeyWindow.bringToFront(makeKey: true, appActivation: .none)
+    expect(nonKeyWindow.orders) == ["orderFront"]
+  }
+
   func test_bringToFront_notKey() {
     // given: a window, and a window that can't be the key window
     let window = OrderWindow()
@@ -117,12 +144,27 @@ class NSWindow_BringToFrontTests: XCTestCase {
       window.close()
     }
   }
+
+  func test_bringToFront_alpha_visibleWindow() {
+    // given: a visible window that's transparent, as it is when it starts to fade in
+    let window = OrderWindow()
+    window.orderFrontRegardless()
+    window.alphaValue = 0
+
+    // when: it's brought to the front
+    window.bringToFront(appActivation: .none)
+
+    // then: it keeps its alpha
+    expect(window.alphaValue) == 0
+    window.close()
+  }
 }
 
-/// A window that records when it's asked to be the key window.
+/// A window that records how it's ordered front and when it's asked to be the key window.
 private final class OrderWindow: NSWindow {
 
   var canBeKey = true
+  private(set) var orders: [String] = []
   private(set) var makeKeyCount = 0
 
   init() {
@@ -137,8 +179,14 @@ private final class OrderWindow: NSWindow {
   }
 
   override func makeKeyAndOrderFront(_ sender: Any?) {
+    orders.append("makeKeyAndOrderFront")
     makeKeyCount += 1
-    orderFront(sender)
+    super.orderFront(sender)
+  }
+
+  override func orderFront(_ sender: Any?) {
+    orders.append("orderFront")
+    super.orderFront(sender)
   }
 }
 
