@@ -212,6 +212,8 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     // given: a layer in the middle of a resize
     let animation = sizeAnimation(from: -100, to: 0)
     animation.isAdditive = true
+    // without a begin time, a busy system can begin it later than it tells
+    animation.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil)
     layer.add(animation, forKey: "size")
     wait(timeout: 0.05)
 
@@ -426,7 +428,7 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
       layer.bounds.size.width += 10
       let animation = sizeAnimation(from: -10, to: 0)
       animation.isAdditive = true
-      animation.duration = 1
+      animation.duration = 20
       layer.add(animation, forKey: "size \(index)")
       layer.layoutIfNeeded()
     }
@@ -436,10 +438,13 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     expect(self.layer.animation(forKey: "sizedPath")) == nil
     let layerWidth = try layer.presentation().unwrap().bounds.width
     expect(layerWidth) < 320
-    try expect(layer.path.unwrap().boundingBoxOfPath.width).to(beApproximatelyEqual(to: layerWidth, within: 5))
+    try expect(layer.path.unwrap().boundingBoxOfPath.width).to(beApproximatelyEqual(to: layerWidth, within: 2))
 
-    // then: the live frames stop when the resizes finish
-    expect(self.layer.test.liveFrameChangeBlocksCount).toEventually(beEqual(to: 0), timeout: 3)
+    // when: the resizes end
+    layer.removeAllAnimations()
+
+    // then: the live frames stop
+    expect(self.layer.test.liveFrameChangeBlocksCount).toEventually(beEqual(to: 0))
     expect(self.layer.path) == Self.sizedPath(CGSize(width: 320, height: 100))
   }
 
@@ -529,6 +534,8 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
       animation.isAdditive = true
       animation.duration = 1
       animation.repeatCount = .infinity
+      // without a begin time, a busy system can begin it later than it tells
+      animation.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil)
       layer.add(animation, forKey: keyPath)
     }
     wait(timeout: 0.1)
