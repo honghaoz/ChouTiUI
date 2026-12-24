@@ -275,8 +275,8 @@ extension CAAnimation {
     guard let time = shownTime(elapsedTime: elapsedTime) else {
       return true
     }
-    if self is CASpringAnimation, timingFunction != nil {
-      // a spring doesn't go through its timing function the way other animations do
+    if self is CASpringAnimation, let timingFunction, !timingFunction.isLinear {
+      // a spring doesn't go through its timing function the way other animations do. UIKit gives its springs a linear one
       return false
     }
     // `nil` without a timing function, which is linear
@@ -391,6 +391,19 @@ private extension CAKeyframeAnimation {
       segmentProgress = timingFunctions[index].solveForInput(Float(segmentProgress)).map { CGFloat($0) } ?? segmentProgress
     }
     return zip(start, end).map { $0 + ($1 - $0) * segmentProgress }
+  }
+}
+
+private extension CAMediaTimingFunction {
+
+  /// Whether it leaves the time as it is.
+  var isLinear: Bool {
+    // the two control points between the start, at (0, 0), and the end, at (1, 1)
+    [1, 2].allSatisfy { index in
+      var point: [Float] = [0, 0]
+      getControlPoint(at: index, values: &point)
+      return point[0] == point[1]
+    }
   }
 }
 

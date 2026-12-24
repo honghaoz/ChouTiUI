@@ -404,7 +404,11 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     spring.beginTime = Constants.beginTime
     spring.duration = 1
 
-    var animations: [(name: String, animation: CAAnimation)] = [("linear", basic("position.x", 0, 100)), ("spring", spring)]
+    // UIKit's springs have a linear timing function
+    let linearSpring = try (spring.copy() as? CASpringAnimation).unwrap()
+    linearSpring.timingFunction = CAMediaTimingFunction(name: .linear)
+
+    var animations: [(name: String, animation: CAAnimation)] = [("linear", basic("position.x", 0, 100)), ("spring", spring), ("linear spring", linearSpring)]
     func add(_ name: String, _ animation: CAAnimation, _ configure: (CAAnimation) -> Void) {
       configure(animation)
       animations.append((name, animation))
