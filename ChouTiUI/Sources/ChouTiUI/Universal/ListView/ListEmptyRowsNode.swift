@@ -60,7 +60,8 @@ struct ListEmptyRowsNode: ComposeNode {
     }
 
     let firstRow = Int(visibleFrame.minY / ListStyle.rowHeight)
-    let endRow = Int(visibleFrame.maxY / ListStyle.rowHeight)
+    // a separator that is only partly visible counts too
+    let endRow = Int(((visibleFrame.maxY + ListStyle.separatorHeight) / ListStyle.rowHeight).rounded(.up)) - 1
     for row in firstRow ..< max(firstRow, endRow) {
       let separator = LayerItem<CALayer>(
         id: .custom("separator-\(row)"),

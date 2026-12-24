@@ -50,6 +50,7 @@ import ComposeUI
 /// ```
 ///
 /// To start the rows below a bar that covers the top of the list, set `contentInset`. The scroll indicator follows it.
+/// On macOS, a list longer than the view still starts under the bar.
 ///
 /// A tapped row stays highlighted while the page that it opens is shown. Call `deselectRow()` when the list's page is
 /// about to appear again, such as from its `viewAppearance`, or in the row's action if the row opens no page.
@@ -126,6 +127,9 @@ public final class ListView: ComposeView {
   public func setRows(_ rows: [ListRow], animated: Bool) {
     ChouTi.assert(Set(rows.map(\.id)).count == rows.count, "the ids of a list's rows must be unique")
     storedRows = rows
+    if !rows.contains(where: { $0.id == selectedRowId }) {
+      selectedRowId = nil
+    }
     setNeedsRefresh(animated: animated)
   }
 
@@ -149,7 +153,7 @@ public final class ListView: ComposeView {
     VStack(spacing: 0) {
       for row in rows {
         row.makeNode(isSelected: row.id == selectedRowId, listHighlight: rowHighlight, onTap: { [weak self] in self?.didTap(row) })
-          .fixedId(row.id)
+          .fixedId("row-\(row.id)") // an id such as "B" is one of ComposeUI's own
       }
       ListEmptyRowsNode()
     }
@@ -160,7 +164,7 @@ public final class ListView: ComposeView {
     didSet {
       scrollIndicatorInsets = contentInset
       // a list at its top stays there, so the bar doesn't cover the first row
-      if contentOffset.y <= -oldValue.top {
+      if contentInset.top != oldValue.top, contentOffset.y <= -oldValue.top {
         contentOffset.y = -contentInset.top
       }
     }

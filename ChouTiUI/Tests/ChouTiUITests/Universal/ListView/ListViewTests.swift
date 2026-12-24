@@ -51,6 +51,18 @@ class ListViewTests: XCTestCase {
     ]
   }
 
+  func test_rows_standardIds() {
+    // given: a list with row ids that ComposeUI uses for its own nodes
+    let listView = makeListView(["B", "C", "S"])
+    let buttons = listView.listButtons
+
+    // when: it refreshes
+    listView.refresh(animated: false)
+
+    // then: the rows keep their views
+    expect(listView.listButtons) == buttons
+  }
+
   func test_rows_changes() {
     // given: a list with rows
     let listView = makeListView(["a", "b"])
@@ -168,6 +180,18 @@ class ListViewTests: XCTestCase {
     }
   }
 
+  func test_contentInset_pulledDown() {
+    // given: a list below a bar, pulled down past its top
+    let listView = makeListView((0 ..< 100).map { "\($0)" }, topInset: 50)
+    listView.contentOffset.y = -120
+
+    // when: the same insets are set again, such as in a layout
+    listView.contentInset = UIEdgeInsets(top: 50, left: 0, bottom: 0, right: 0)
+
+    // then: the rows stay in place
+    expect(listView.contentOffset.y) == -120
+  }
+
   func test_contentInset_scrolled() {
     // given: a list that is scrolled down
     let listView = makeListView((0 ..< 100).map { "\($0)" })
@@ -227,10 +251,37 @@ class ListViewTests: XCTestCase {
     expect(listView.listButtons.map(\.buttonTest.shownState)) == [.normal, .normal]
   }
 
+  func test_tap_removedRow() {
+    // given: a list whose tapped row is highlighted
+    let listView = ListView(rows: [row("a"), row("b")])
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+    listView.listButtons[0].buttonTest.handlePress(with: .began)
+    listView.listButtons[0].buttonTest.handlePress(with: .ended)
+    expect(listView.listButtons.map(\.buttonTest.shownState)).toEventually(beEqual(to: [.selected, .normal]))
+
+    // when: other rows change
+    listView.setRows([row("a"), row("c")], animated: false)
+    listView.refresh(animated: false)
+
+    // then: it stays highlighted
+    expect(listView.listButtons.map(\.isSelected)) == [true, false]
+
+    // when: the row is removed and comes back
+    listView.setRows([row("c")], animated: false)
+    listView.refresh(animated: false)
+    listView.setRows([row("a"), row("c")], animated: false)
+    listView.refresh(animated: false)
+
+    // then: it's not highlighted
+    expect(listView.listButtons.map(\.isSelected)) == [false, false]
+  }
+
   func test_tap_deselectInAction() {
     // given: a list with a row that opens nothing
-    var listView: ListView! // swiftlint:disable:this implicitly_unwrapped_optional
-    listView = ListView(rows: [ListRow(id: "a", title: "a") { listView.deselectRow() }])
+    let listView = ListView()
+    listView.rows = [ListRow(id: "a", title: "a") { [weak listView] in listView?.deselectRow() }]
     let window = RouterTestWindow(view: listView)
     defer { window.close() }
     listView.refresh(animated: false)

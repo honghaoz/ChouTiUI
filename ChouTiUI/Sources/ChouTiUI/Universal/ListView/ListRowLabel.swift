@@ -56,18 +56,14 @@ struct ListRowLabel {
         makeIcon(icon)
       }
 
-      VStack(spacing: 0) {
-        makeText(title, font: Constants.titleFont, color: highlightedColor ?? .black)
-        if let subtitle {
-          makeText(subtitle, font: Constants.subtitleFont, color: highlightedColor ?? Constants.subtitleColor)
-        }
-      }
-
-      if let detail {
-        LabelNode(detail)
-          .font(Constants.detailFont)
-          .textColor(highlightedColor ?? Constants.detailColor)
-      }
+      ListRowTextsNode(
+        titles: [
+          makeText(title, font: Constants.titleFont, color: highlightedColor ?? .black),
+          subtitle.map { makeText($0, font: Constants.subtitleFont, color: highlightedColor ?? Constants.subtitleColor) },
+        ].compactMap { $0 },
+        detail: detail.map { makeText($0, font: Constants.detailFont, color: highlightedColor ?? Constants.detailColor).textAlignment(.right) },
+        spacing: Constants.spacing
+      )
 
       switch accessory {
       case .none:
@@ -83,19 +79,18 @@ struct ListRowLabel {
     .frame(width: .flexible, height: ListStyle.rowHeight, alignment: .top)
   }
 
-  /// Makes a text that takes the width that the rest of the row leaves.
+  /// Makes a text.
   ///
   /// - Parameters:
   ///   - text: The text.
   ///   - font: The text's font.
   ///   - color: The text's color.
   /// - Returns: The node.
-  private func makeText(_ text: String, font: Font, color: Color) -> some ComposeNode {
+  private func makeText(_ text: String, font: Font, color: Color) -> LabelNode {
     LabelNode(text)
       .font(font)
       .textColor(color)
       .textAlignment(.left)
-      .fixedSize(width: false, height: true)
   }
 
   /// Makes the icon, scaled down if it's higher than the row.

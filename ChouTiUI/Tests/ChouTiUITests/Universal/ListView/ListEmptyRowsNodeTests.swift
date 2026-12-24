@@ -68,6 +68,16 @@ class ListEmptyRowsNodeTests: XCTestCase {
     expect(items.map(\.frame.minY)) == [143, 191]
   }
 
+  func test_separators_partlyVisible() {
+    // given: space for many rows
+    let node = makeNode(height: 440)
+
+    // then: a separator is made as soon as a part of it is visible
+    for (maxY, expected) in [(95, [47]), (95.5, [47, 95]), (96, [47, 95])] as [(CGFloat, [CGFloat])] {
+      expect(node.renderableItems(in: CGRect(x: 0, y: 0, width: 320, height: maxY)).map(\.frame.minY)) == expected
+    }
+  }
+
   // MARK: - Helpers
 
   private func makeNode(height: CGFloat) -> ListEmptyRowsNode {
