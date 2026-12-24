@@ -180,6 +180,9 @@ final class FrameTicker {
     tick(at: now + min(averageDuration, Constants.displayLinkTimeout))
   }
 
+  /// Reports a tick in the layer's time space.
+  ///
+  /// - Parameter time: The time that the frame is shown at, in the time space of `CACurrentMediaTime()`.
   private func tick(at time: TimeInterval) {
     guard let layer else {
       return

@@ -113,6 +113,10 @@ public extension CALayer {
     }
   }
 
+  /// Adds a block for live frames, see `onLiveFrameChange(_:)`, which checks the layer's type.
+  ///
+  /// - Parameter block: The block to be called with the layer and its new frame.
+  /// - Returns: A cancellable token that can be used to remove the block.
   private func _onLiveFrameChange(_ block: @escaping (CALayer, CGRect) -> Void) -> CancellableToken {
     let token = ValueCancellableToken(value: block) { [weak self] token in
       guard let self else {
@@ -225,6 +229,9 @@ public extension CALayer {
     }
   }
 
+  /// Calls the blocks that haven't been called with the frame yet.
+  ///
+  /// - Parameter frame: The frame to report.
   private func notifyFrameChangeBlocks(with frame: CGRect) {
     for token in frameChangeBlocks.values {
       let tokenIdentifier = ObjectIdentifier(token)

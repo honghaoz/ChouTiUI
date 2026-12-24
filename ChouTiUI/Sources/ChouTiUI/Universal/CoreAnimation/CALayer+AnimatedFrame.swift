@@ -35,6 +35,7 @@ extension CALayer {
   /// Returns the layer's animations that change its frame, in the order that Core Animation applies them.
   ///
   /// - Parameter now: The current time, in the layer's time space.
+  /// - Returns: The animations.
   func frameAnimations(at now: TimeInterval) -> [CAAnimation] {
     animationsInBeginOrder(at: now).filter { $0.animates(FrameGeometry.frameKeyPaths) }
   }
@@ -42,6 +43,7 @@ extension CALayer {
   /// Returns the layer's animations that change its size, in the order that Core Animation applies them.
   ///
   /// - Parameter now: The current time, in the layer's time space.
+  /// - Returns: The animations.
   func sizeAnimations(at now: TimeInterval) -> [CAAnimation] {
     animationsInBeginOrder(at: now).filter { $0.animates(FrameGeometry.sizeKeyPaths) }
   }
@@ -66,6 +68,9 @@ extension CALayer {
   ///
   /// That's how they show on screen. It's not the order of `animationKeys()`, which has an animation without a begin time
   /// first, as if it began before the others, although it begins at the commit. `presentation()` has that order too.
+  ///
+  /// - Parameter now: The current time, in the layer's time space.
+  /// - Returns: The animations.
   private func animationsInBeginOrder(at now: TimeInterval) -> [CAAnimation] {
     animations().enumerated()
       .map { (index: $0.offset, beginTime: $0.element.beginTime(ifUncommitted: now), animation: $0.element) }
@@ -108,6 +113,14 @@ extension CALayer {
     animatedGeometry(FrameGeometry.sizeKeyPaths, at: time, animations: animations, commitTime: commitTime).map { CGSize(width: $0.width, height: $0.height) }
   }
 
+  /// Returns the geometry that animations give the layer at a time.
+  ///
+  /// - Parameters:
+  ///   - keyPaths: The key paths to evaluate. The other parts of the geometry keep the layer's own values.
+  ///   - time: The time, in the layer's time space.
+  ///   - animations: The layer's animations, in the order that Core Animation applies them.
+  ///   - commitTime: The time of the commit for the animations that aren't committed yet.
+  /// - Returns: The geometry, or `nil` if an animation can't be evaluated.
   private func animatedGeometry(_ keyPaths: Set<String>, at time: TimeInterval, animations: [CAAnimation], commitTime: TimeInterval) -> FrameGeometry? {
     let modelGeometry = FrameGeometry(position: position, size: bounds.size)
     var geometry = modelGeometry
@@ -136,6 +149,7 @@ extension CAAnimation {
   /// Returns the time that the animation begins at.
   ///
   /// - Parameter commitTime: The time of the commit if it isn't committed yet.
+  /// - Returns: The time, in the layer's time space.
   func beginTime(ifUncommitted commitTime: TimeInterval) -> TimeInterval {
     isUncommitted ? commitTime + beginTime : beginTime
   }
@@ -143,12 +157,16 @@ extension CAAnimation {
   /// Returns the time after which the animation shows the same: its end, or its begin when it's paused.
   ///
   /// - Parameter commitTime: The time of the commit if it isn't committed yet.
+  /// - Returns: The time, in the layer's time space.
   func lastChangeTime(ifUncommitted commitTime: TimeInterval) -> TimeInterval {
     let begin = beginTime(ifUncommitted: commitTime)
     return speed > 0 ? begin + activeDuration / TimeInterval(speed) : begin
   }
 
-  /// Whether the animation, or an animation in the group, animates one of the key paths.
+  /// Returns whether the animation, or an animation in the group, animates one of the key paths.
+  ///
+  /// - Parameter keyPaths: The key paths.
+  /// - Returns: `true` if it animates at least one of them.
   func animates(_ keyPaths: Set<String>) -> Bool {
     if let group = self as? CAAnimationGroup {
       return (group.animations ?? []).contains { $0.animates(keyPaths) }
@@ -169,9 +187,10 @@ extension CAAnimation {
     return (self as? CAPropertyAnimation)?.keyPath?.split(separator: ".").first == "transform"
   }
 
-  /// Whether the animation stays on its layer without changing it any more: it's paused, or finished and not removed.
+  /// Returns whether the animation stays on its layer without changing it any more: it's paused, or finished and not removed.
   ///
   /// - Parameter time: The time, in the layer's time space.
+  /// - Returns: `true` if it doesn't change the layer from this time on.
   func isAtRest(at time: TimeInterval) -> Bool {
     let elapsedTime = elapsedTime(at: time)
     if speed == 0 {
@@ -183,11 +202,12 @@ extension CAAnimation {
 
   // MARK: - Timing
 
-  /// The time since the animation began, negative before it begins.
+  /// Returns the time since the animation began.
   ///
   /// - Parameters:
   ///   - time: The time, in the layer's time space.
   ///   - commitTime: The time of the commit if it isn't committed yet, the given time by default.
+  /// - Returns: The time, negative before the animation begins.
   fileprivate func elapsedTime(at time: TimeInterval, ifUncommitted commitTime: TimeInterval? = nil) -> TimeInterval {
     time - beginTime(ifUncommitted: commitTime ?? time)
   }
@@ -344,6 +364,10 @@ private extension CAKeyframeAnimation {
     guard keyTimes == nil || keyTimes?.count == segmentCount + 1 else {
       return nil
     }
+    /// Returns when a keyframe shows.
+    ///
+    /// - Parameter index: The index of the keyframe.
+    /// - Returns: The time, from 0 to 1. Without key times, the keyframes are evenly spread.
     func keyTime(_ index: Int) -> CGFloat {
       keyTimes.map { CGFloat($0[index].doubleValue) } ?? CGFloat(index) / CGFloat(segmentCount)
     }
@@ -378,6 +402,11 @@ private struct FrameGeometry {
   var width: CGFloat
   var height: CGFloat
 
+  /// Initialize a geometry.
+  ///
+  /// - Parameters:
+  ///   - position: The layer's position.
+  ///   - size: The size of the layer's bounds.
   init(position: CGPoint, size: CGSize) {
     x = position.x
     y = position.y
@@ -403,6 +432,9 @@ private struct FrameGeometry {
   static let sizeKeyPaths: Set<String> = ["bounds", "bounds.size", "bounds.size.width", "bounds.size.height"]
 
   /// Returns the parts of an animation's value, in the order of `keyPaths`.
+  ///
+  /// - Parameter value: A value of the animation, such as its `fromValue`.
+  /// - Returns: The parts, or `nil` for a value that isn't a point, a size, a rect or a number.
   static func components(of value: Any?) -> [CGFloat]? {
     switch value {
     case let point as CGPoint:
