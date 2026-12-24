@@ -156,7 +156,9 @@ public final class WindowsManager {
   /// - Parameter identifier: The identifier that the window was shown with.
   /// - Returns: The window, or `nil` if the manager doesn't keep one with this identifier.
   public func window(identifier: String) -> NSWindow? {
-    managedWindow(identifier: identifier)?.window
+    assertOnMainThread()
+
+    return managedWindow(identifier: identifier)?.window
   }
 
   /// Checks whether the manager keeps a window.
@@ -166,7 +168,9 @@ public final class WindowsManager {
   /// - Parameter window: The window.
   /// - Returns: Whether the manager keeps the window.
   public func isManaging(_ window: NSWindow) -> Bool {
-    managedWindows[ObjectIdentifier(window)] != nil
+    assertOnMainThread()
+
+    return managedWindows[ObjectIdentifier(window)] != nil
   }
 
   private func managedWindow(identifier: String) -> ManagedWindow? {

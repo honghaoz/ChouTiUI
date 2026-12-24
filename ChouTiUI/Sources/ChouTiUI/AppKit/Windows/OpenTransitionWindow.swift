@@ -35,9 +35,10 @@ import AppKit
 /// A window that opens with a transition.
 public protocol OpenTransitionWindow: NSWindow {
 
-  /// Adds a completion block for the current opening, or for the next one if the window isn't opening.
+  /// Adds a completion block for the current opening, or for the next time the window is ordered front if it isn't
+  /// opening.
   ///
-  /// The window calls each block once.
+  /// The window calls each block once. If it's open already, it calls the block as soon as it's ordered front.
   ///
   /// - Parameter completion: The block to call when the window is open, with whether the transition finished.
   func addOpenCompletion(_ completion: @escaping (_ isFinished: Bool) -> Void)
