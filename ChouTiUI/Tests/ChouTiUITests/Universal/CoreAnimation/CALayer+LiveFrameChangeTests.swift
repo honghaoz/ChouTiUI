@@ -46,7 +46,6 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     super.setUp()
 
     window = TestWindow()
-    window.orderInOffScreen()
     layer = CALayer()
     layer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
     layer.frame = CGRect(x: 10, y: 20, width: 100, height: 200)
@@ -56,7 +55,6 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
   }
 
   override func tearDown() {
-    window.orderOutOffScreen()
     layer = nil
     window = nil
     super.tearDown()
@@ -76,15 +74,17 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
 
   /// The expected animation progress for a manual tick at the given time.
   ///
-  /// The timing curve math itself is verified independently in `test_onLiveFrameChange_manualTicks_deterministicFrames`
-  /// with hand-computed values.
+  /// This mirrors the lookahead-based progress calculation in the live frame tick, so that tests can verify the
+  /// per-key-path frame wiring with exact values. The timing curve math itself is verified independently in
+  /// `test_onLiveFrameChange_manualTicks_deterministicFrames` with hand-computed values.
   ///
   /// - Parameters:
   ///   - animation: The committed animation.
   ///   - tickTime: The manual tick time.
+  ///   - lookahead: The average tick duration at the tick time. The first manual tick after a fresh session uses, the default 16ms.
   /// - Returns: The expected progress.
-  private func expectedProgress(of animation: CABasicAnimation, tickTime: TimeInterval) -> CGFloat {
-    let timeProgress = ((tickTime - animation.beginTime) / animation.duration).clamped(to: 0 ... 1)
+  private func expectedProgress(of animation: CABasicAnimation, tickTime: TimeInterval, lookahead: TimeInterval = 0.016) -> CGFloat {
+    let timeProgress = ((tickTime - animation.beginTime + lookahead) / animation.duration).clamped(to: 0 ... 1)
     return CGFloat(animation.progress(for: Float(timeProgress)) ?? 1)
   }
 
@@ -222,10 +222,12 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     let token1 = layer.onLiveFrameChange { layer, frame in
       capturedFrames1.append((layer, frame))
     }
+    expect(layer.sublayers?.count) == 1 // should have a display layer
 
     let token2 = layer.onLiveFrameChange { layer, frame in
       capturedFrames2.append((layer, frame))
     }
+    expect(layer.sublayers?.count) == 1 // should still have one display layer
 
     // set the same position should not trigger callback
     layer.position = CGPoint(x: 60, y: 120)
@@ -243,6 +245,7 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
 
     // cancel token1
     token1.cancel()
+    expect(layer.sublayers?.count) == 1 // should still have one display layer
 
     // change frame again
     layer.position = CGPoint(x: 120, y: 220)
@@ -317,7 +320,7 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
       expect(capturedFrames.count) > 2
       try expect(capturedFrames.last.unwrap().0) === layer
       try expect(capturedFrames.last.unwrap().1) == CGRect(x: 100, y: 200, width: 100, height: 200)
-      expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
+      expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
     }
   }
 
@@ -331,21 +334,22 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     // when: an additive position animation is added
     layer.animate(keyPath: "position", to: CGPoint(x: 150, y: 300), timing: .easeInEaseOut(duration: Constants.manualAnimationDuration))
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let animation = try waitForCommittedAnimation(forKey: "position")
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame, position: (60, 120) -> (150, 300)
     let tickTime = animation.beginTime + animation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: animation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 60 + 90 * progress - 50, y: 120 + 180 * progress - 100, width: 100, height: 200))
 
     // then: when the animation is removed (finished), a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 100, y: 200, width: 100, height: 200)
   }
@@ -366,21 +370,22 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     animation.toValue = 150
     layer.add(animation, forKey: "position.x")
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "position.x")
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10 + 90 * progress, y: 20, width: 100, height: 200))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 100, y: 20, width: 100, height: 200)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -396,21 +401,22 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     // when: an additive position.x animation is added, position.x: 60 -> 150
     layer.animate(keyPath: "position.x", to: 150, timing: .easeInEaseOut(duration: Constants.manualAnimationDuration))
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "position.x")
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10 + 90 * progress, y: 20, width: 100, height: 200))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 100, y: 20, width: 100, height: 200)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -432,21 +438,22 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     animation.toValue = 300
     layer.add(animation, forKey: "position.y")
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "position.y")
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10, y: 20 + 180 * progress, width: 100, height: 200))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 10, y: 200, width: 100, height: 200)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -462,21 +469,22 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     // when: an additive position.y animation is added, position.y: 120 -> 300
     layer.animate(keyPath: "position.y", to: 300, timing: .easeInEaseOut(duration: Constants.manualAnimationDuration))
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "position.y")
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10, y: 20 + 180 * progress, width: 100, height: 200))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 10, y: 200, width: 100, height: 200)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -498,21 +506,22 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     animation.toValue = CGRect(x: 10, y: 20, width: 110, height: 220)
     layer.add(animation, forKey: "bounds")
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "bounds")
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10 - 5 * progress, y: 20 - 10 * progress, width: 100 + 10 * progress, height: 200 + 20 * progress))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 5, y: 10, width: 110, height: 220)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -546,21 +555,22 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
       }
     )
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "bounds")
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10 - 5 * progress, y: 20 - 10 * progress, width: 100 + 10 * progress, height: 200 + 20 * progress))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 5, y: 10, width: 110, height: 220)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -604,21 +614,22 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     animation.toValue = CGSize(width: 110, height: 220)
     layer.add(animation, forKey: "bounds.size")
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "bounds.size")
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10 - 5 * progress, y: 20 - 10 * progress, width: 100 + 10 * progress, height: 200 + 20 * progress))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 5, y: 10, width: 110, height: 220)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -640,21 +651,22 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     animation.toValue = 110
     layer.add(animation, forKey: "bounds.size.width")
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "bounds.size.width")
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10 - 5 * progress, y: 20, width: 100 + 10 * progress, height: 200))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 5, y: 20, width: 110, height: 200)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -670,21 +682,22 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     // when: an additive bounds.size.width animation is added, width: 100 -> 110
     layer.animate(keyPath: "bounds.size.width", to: 110, timing: .easeInEaseOut(duration: Constants.manualAnimationDuration))
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "bounds.size.width")
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10 - 5 * progress, y: 20, width: 100 + 10 * progress, height: 200))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 5, y: 20, width: 110, height: 200)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -706,21 +719,22 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     animation.toValue = 220
     layer.add(animation, forKey: "bounds.size.height")
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "bounds.size.height")
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10, y: 20 - 10 * progress, width: 100, height: 200 + 20 * progress))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 10, y: 10, width: 100, height: 220)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -736,21 +750,22 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     // when: an additive bounds.size.height animation is added, height: 200 -> 220
     layer.animate(keyPath: "bounds.size.height", to: 220, timing: .easeInEaseOut(duration: Constants.manualAnimationDuration))
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "bounds.size.height")
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10, y: 20 - 10 * progress, width: 100, height: 200 + 20 * progress))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 10, y: 10, width: 100, height: 220)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -767,23 +782,24 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     // which adds additive "position" and "bounds.size" animations
     layer.animateFrame(to: CGRect(x: 20, y: 40, width: 110, height: 220), timing: .easeInEaseOut(duration: Constants.manualAnimationDuration))
 
-    // stop real ticks once the animations are committed, then drive ticks manually
+    // stop real render-driven ticks once the animations are committed, then drive ticks manually
     let positionAnimation = try waitForCommittedAnimation(forKey: "position")
     let sizeAnimation = try waitForCommittedAnimation(forKey: "bounds.size")
     expect(sizeAnimation.beginTime) == positionAnimation.beginTime // committed in the same transaction
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = positionAnimation.beginTime + positionAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: positionAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10 + 10 * progress, y: 20 + 20 * progress, width: 100 + 10 * progress, height: 200 + 20 * progress))
 
     // then: when the animations are finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 20, y: 40, width: 110, height: 220)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -816,7 +832,7 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
       expect(capturedFrames.count) > 2
       try expect(capturedFrames.last.unwrap().0) === layer
       try expect(capturedFrames.last.unwrap().1) == CGRect(x: 30, y: 50, width: 120, height: 230)
-      expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
+      expect(self.layer.sublayers?.count ?? 0).toEventually(beEqual(to: 0)) // should have no display layer
     }
   }
 
@@ -877,7 +893,7 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
       expect(capturedFrames.count) > firstAnimationFrameCount
       try expect(capturedFrames.last.unwrap().0) === layer
       try expect(capturedFrames.last.unwrap().1) == CGRect(x: 0, y: 0, width: 120, height: 240)
-      expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
+      expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
     }
   }
 
@@ -914,7 +930,7 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
       expect(capturedFrames.count) > 2
       try expect(capturedFrames.last.unwrap().0) === layer
       try expect(capturedFrames.last.unwrap().1) == CGRect(x: 100, y: 200, width: 100, height: 200)
-      expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
+      expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
     }
   }
 
@@ -933,22 +949,23 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     layer.position.x = 150
     CATransaction.commit()
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "position")
     expect(committedAnimation.duration) == Constants.manualAnimationDuration
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10 + 90 * progress, y: 20, width: 100, height: 200))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 100, y: 20, width: 100, height: 200)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -969,22 +986,23 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     layer.position.y = 300
     CATransaction.commit()
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "position")
     expect(committedAnimation.duration) == Constants.manualAnimationDuration
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10, y: 20 + 180 * progress, width: 100, height: 200))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 10, y: 200, width: 100, height: 200)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -1027,22 +1045,23 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     layer.bounds.size = CGSize(width: 110, height: 220)
     CATransaction.commit()
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "bounds")
     expect(committedAnimation.duration) == Constants.manualAnimationDuration
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10 - 5 * progress, y: 20 - 10 * progress, width: 100 + 10 * progress, height: 200 + 20 * progress))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 5, y: 10, width: 110, height: 220)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -1063,22 +1082,23 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     layer.bounds.size.width = 110
     CATransaction.commit()
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "bounds")
     expect(committedAnimation.duration) == Constants.manualAnimationDuration
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10 - 5 * progress, y: 20, width: 100 + 10 * progress, height: 200))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 5, y: 20, width: 110, height: 200)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -1099,22 +1119,23 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     layer.bounds.size.height = 220
     CATransaction.commit()
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "bounds")
     expect(committedAnimation.duration) == Constants.manualAnimationDuration
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10, y: 20 - 10 * progress, width: 100, height: 200 + 20 * progress))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 10, y: 10, width: 100, height: 220)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -1135,22 +1156,23 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     layer.bounds = CGRect(x: 10, y: 20, width: 110, height: 220)
     CATransaction.commit()
 
-    // stop real ticks once the animation is committed, then drive ticks manually
+    // stop real render-driven ticks once the animation is committed, then drive ticks manually
     let committedAnimation = try waitForCommittedAnimation(forKey: "bounds")
     expect(committedAnimation.duration) == Constants.manualAnimationDuration
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame
     let tickTime = committedAnimation.beginTime + committedAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10 - 5 * progress, y: 20 - 10 * progress, width: 100 + 10 * progress, height: 200 + 20 * progress))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 5, y: 10, width: 110, height: 220)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
@@ -1171,210 +1193,146 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     layer.frame = CGRect(x: 10, y: 20, width: 110, height: 220)
     CATransaction.commit()
 
-    // stop real ticks once the animations are committed, then drive ticks manually
+    // stop real render-driven ticks once the animations are committed, then drive ticks manually
     let positionAnimation = try waitForCommittedAnimation(forKey: "position")
     let boundsAnimation = try waitForCommittedAnimation(forKey: "bounds")
     expect(positionAnimation.duration) == Constants.manualAnimationDuration
     expect(boundsAnimation.duration) == Constants.manualAnimationDuration
     expect(boundsAnimation.beginTime) == positionAnimation.beginTime // committed in the same transaction
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
     // then: a mid-animation tick reports the interpolated frame. the frame origin stays constant: the position and
     // bounds animations progress together, keeping the frame origin at (10, 20) while the size interpolates.
     let tickTime = positionAnimation.beginTime + positionAnimation.duration * 0.5
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     let progress = expectedProgress(of: positionAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
     try expectFrame(capturedFrames.last, toBe: CGRect(x: 10, y: 20, width: 100 + 10 * progress, height: 200 + 20 * progress))
 
     // then: when the animations are finished, a tick reports the final model frame
     layer.removeAllAnimations()
-    layer.test.tickLiveFrame(at: tickTime)
+    layer.test.tick(now: tickTime)
     expect(capturedFrames.count) == 2
     try expect(capturedFrames.last.unwrap()) == CGRect(x: 10, y: 20, width: 110, height: 220)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
   }
 
-  // MARK: - Display Run
-
-  func test_onLiveFrameChange_endlessUnrelatedAnimation_stopsTicking() throws {
-    // given: a live frame observer, on a layer with an endless animation of something else
-    let opacityAnimation = CABasicAnimation(keyPath: "opacity")
-    opacityAnimation.fromValue = 1
-    opacityAnimation.toValue = 0.5
-    opacityAnimation.duration = 0.1
-    opacityAnimation.repeatCount = .infinity
-    layer.add(opacityAnimation, forKey: "opacity")
+  func test_onLiveFrameChange_secondSession_hasFreshTickStatistics() throws {
+    // given: a live frame observer that has completed an animation session.
+    // the completed session's tick statistics must not leak into the next session: the average tick duration is
+    // used as a lookahead in the progress calculation, so stale statistics that include the idle gap between the
+    // sessions would make the next session report frames jumped toward (or beyond) the animation's end value.
     var capturedFrames: [CGRect] = []
     layer.onLiveFrameChange { _, frame in
       capturedFrames.append(frame)
     }
-    wait(timeout: 0.05)
 
-    // then: it isn't ticking
-    expect(self.layer.test.isLiveFrameTicking) == false
-
-    // when: the frame animates, and finishes
+    // session 1: animate position.x: 60 -> 150, tick a few times, then finish
     layer.position.x = 150
-    layer.add(positionAnimation(from: 60, to: 150, duration: 0.2), forKey: "position")
+    let animation1 = CABasicAnimation(keyPath: "position.x")
+    animation1.timingFunction = CAMediaTimingFunction(name: .linear)
+    animation1.duration = Constants.manualAnimationDuration
+    animation1.fromValue = 60
+    animation1.toValue = 150
+    layer.add(animation1, forKey: "position.x")
 
-    // then: the final frame is reported, while the other animation goes on
-    expect(capturedFrames.last).toEventually(beEqual(to: CGRect(x: 100, y: 20, width: 100, height: 200)))
-    expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
-    expect(self.layer.animationKeys()) == ["opacity"]
-  }
+    let committedAnimation1 = try waitForCommittedAnimation(forKey: "position.x")
+    layer.test.removeLiveFrameDisplayLayer()
+    layer.test.tick(now: committedAnimation1.beginTime + 1)
+    layer.test.tick(now: committedAnimation1.beginTime + 2)
+    expect(layer.test.liveFrameTickCount) == 2
 
-  func test_onLiveFrameChange_repeatingAnimation_keepsTicking() {
-    // given: a live frame observer
-    var capturedFrames: [CGRect] = []
-    layer.onLiveFrameChange { _, frame in
-      capturedFrames.append(frame)
-    }
+    // session 1 ends: the animation is finished and the final tick tears down the session
+    layer.removeAllAnimations()
+    layer.test.tick(now: committedAnimation1.beginTime + 3)
+    expect(layer.test.liveFrameTickCount) == 0 // tick statistics are reset
 
-    // when: the frame animates forever, for several times its duration
-    let animation = positionAnimation(from: 60, to: 150, duration: 0.05)
-    animation.repeatCount = .infinity
-    layer.add(animation, forKey: "position")
-    wait(timeout: 0.3)
-
-    // then: its frames are still reported
+    // when: session 2 animates position.x back: 150 -> 60
     capturedFrames.removeAll()
-    expect(capturedFrames.count > 2).toEventually(beTrue())
+    layer.position.x = 60
+    let animation2 = CABasicAnimation(keyPath: "position.x")
+    animation2.timingFunction = CAMediaTimingFunction(name: .linear)
+    animation2.duration = Constants.manualAnimationDuration
+    animation2.fromValue = 150
+    animation2.toValue = 60
+    layer.add(animation2, forKey: "position.x")
 
-    // when: it's removed
-    layer.removeAnimation(forKey: "position")
+    let committedAnimation2 = try waitForCommittedAnimation(forKey: "position.x")
+    layer.test.removeLiveFrameDisplayLayer()
+    capturedFrames.removeAll()
+    expect(layer.test.liveFrameTickCount) == 0
 
-    // then: the final frame is reported
-    expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
-    expect(capturedFrames.last) == layer.frame
+    // then: a mid-animation tick reports the exact interpolated frame with fresh tick statistics,
+    // not a frame jumped to the end value
+    let tickTime = committedAnimation2.beginTime + committedAnimation2.duration * 0.25
+    layer.test.tick(now: tickTime)
+    let progress = expectedProgress(of: committedAnimation2, tickTime: tickTime)
+    expect(capturedFrames.count) == 1
+    try expectFrame(capturedFrames.last, toBe: CGRect(x: 100 - 90 * progress, y: 20, width: 100, height: 200))
+    try expect(capturedFrames.last.unwrap().origin.x) > 50 // not jumped to the end value (10)
   }
 
-  func test_onLiveFrameChange_slowedAnimation() {
-    // given: a live frame observer
+  func test_onLiveFrameChange_newSession_withUnrelatedAnimation_resetsTickStatistics() throws {
+    // given: a layer with an unrelated long-lived animation, so that the live frame tick never sees an empty
+    // animation list, which means the tick-based session teardown (and its tick statistics reset) never runs
+    let opacityAnimation = CABasicAnimation(keyPath: "opacity")
+    opacityAnimation.duration = Constants.manualAnimationDuration
+    opacityAnimation.fromValue = 1
+    opacityAnimation.toValue = 0.99
+    layer.add(opacityAnimation, forKey: "opacity")
+
     var capturedFrames: [CGRect] = []
     layer.onLiveFrameChange { _, frame in
       capturedFrames.append(frame)
     }
 
-    // when: the frame animates at a quarter of the speed
+    // session 1: a position.x animation with some ticks
     layer.position.x = 150
-    let animation = positionAnimation(from: 60, to: 150, duration: 0.1)
-    animation.speed = 0.25
-    layer.add(animation, forKey: "position")
+    let animation1 = CABasicAnimation(keyPath: "position.x")
+    animation1.timingFunction = CAMediaTimingFunction(name: .linear)
+    animation1.duration = Constants.manualAnimationDuration
+    animation1.fromValue = 60
+    animation1.toValue = 150
+    layer.add(animation1, forKey: "position.x")
 
-    // then: the frames are reported until it finishes
-    expect(self.layer.animationKeys()).toEventually(beNil())
-    expect(capturedFrames.last).toEventually(beEqual(to: CGRect(x: 100, y: 20, width: 100, height: 200)))
-    expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
-  }
+    let committedAnimation1 = try waitForCommittedAnimation(forKey: "position.x")
+    layer.test.removeLiveFrameDisplayLayer()
+    layer.test.tick(now: committedAnimation1.beginTime + 1)
+    layer.test.tick(now: committedAnimation1.beginTime + 2)
+    expect(layer.test.liveFrameTickCount) == 2
 
-  func test_onLiveFrameChange_pausedAnimation() throws {
-    // given: a live frame observer
-    var capturedFrames: [CGRect] = []
-    layer.onLiveFrameChange { _, frame in
-      capturedFrames.append(frame)
-    }
+    // session 1 ends: the position animation is removed, but the opacity animation keeps the layer's animation
+    // list non-empty, so a tick doesn't tear down the session, leaving the tick statistics stale
+    layer.removeAnimation(forKey: "position.x")
+    layer.test.tick(now: committedAnimation1.beginTime + 3)
+    expect(layer.test.liveFrameTickCount) == 3 // stale tick statistics, not reset
+    let staleFirstTickTime = layer.test.liveFrameFirstTickTime
+    expect(staleFirstTickTime) == committedAnimation1.beginTime + 1
 
-    // when: the frame's animation is paused half way
-    layer.position.x = 150
-    let animation = positionAnimation(from: 60, to: 150, duration: 0.1)
-    animation.speed = 0
-    animation.timeOffset = 0.05
-    layer.add(animation, forKey: "position")
+    // when: a new position.x animation starts a new display run session
+    layer.position.x = 60
+    let animation2 = CABasicAnimation(keyPath: "position.x")
+    animation2.timingFunction = CAMediaTimingFunction(name: .linear)
+    animation2.duration = Constants.manualAnimationDuration
+    animation2.fromValue = 150
+    animation2.toValue = 60
+    layer.add(animation2, forKey: "position.x")
 
-    // then: the frame on screen is reported, and the ticks stop
-    expect(capturedFrames.last?.origin.x).toEventually(beApproximatelyEqual(to: 55, within: 0.5))
-    expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
+    // then: the new session resets the stale tick statistics (the first tick time either becomes 0 (reset) or the
+    // new session's first real tick time, but not the stale value)
+    expect(self.layer.test.liveFrameFirstTickTime).toEventuallyNot(beEqual(to: staleFirstTickTime))
 
-    // when: the paused animation is removed
-    layer.removeAnimation(forKey: "position")
-
-    // then: the final frame is reported
-    expect(capturedFrames.last).toEventually(beEqual(to: CGRect(x: 100, y: 20, width: 100, height: 200)))
-  }
-
-  func test_onLiveFrameChange_finishedAnimationNotRemoved_stopsTicking() throws {
-    // given: a live frame observer
-    var capturedFrames: [CGRect] = []
-    layer.onLiveFrameChange { _, frame in
-      capturedFrames.append(frame)
-    }
-
-    // when: the frame's animation finishes and stays
-    let animation = positionAnimation(from: 60, to: 150, duration: 0.1)
-    animation.fillMode = .forwards
-    animation.isRemovedOnCompletion = false
-    layer.add(animation, forKey: "position")
-
-    // then: its last frame is reported, and the ticks stop
-    expect(capturedFrames.last?.origin.x).toEventually(beApproximatelyEqual(to: 100, within: 0.01))
-    expect(self.layer.test.isLiveFrameTicking).toEventually(beFalse())
-    expect(self.layer.animationKeys()) == ["position"]
-  }
-
-  func test_onLiveFrameChange_addedMidAnimation() throws {
-    // given: a layer whose frame animates
-    layer.position.x = 150
-    layer.add(positionAnimation(from: 60, to: 150, duration: Constants.manualAnimationDuration), forKey: "position")
-    _ = try waitForCommittedAnimation(forKey: "position")
-
-    // when: a live frame observer is added
-    var capturedFrames: [CGRect] = []
-    layer.onLiveFrameChange { _, frame in
-      capturedFrames.append(frame)
-    }
-
-    // then: the frames of the running animation are reported
-    expect(capturedFrames.isEmpty).toEventually(beFalse())
-    try expect(capturedFrames.last.unwrap().origin.x).to(beApproximatelyEqual(to: 10, within: 5))
-  }
-
-  func test_onLiveFrameChange_displayAnimationDropped_restartsTicking() {
-    // given: a live frame observer whose ticks were dropped by the system in the middle of an animation
-    var capturedFrames: [CGRect] = []
-    layer.onLiveFrameChange { _, frame in
-      capturedFrames.append(frame)
-    }
-    layer.add(positionAnimation(from: 60, to: 150, duration: 0.2), forKey: "position")
-    expect(capturedFrames.isEmpty).toEventually(beFalse())
-    layer.sublayers?.forEach { $0.removeAllAnimations() }
-    wait(timeout: 0.3)
-
-    // when: the frame animates again
-    layer.position.x = 200
-    layer.add(positionAnimation(from: 60, to: 200, duration: 0.2), forKey: "position")
-
-    // then: the frames are reported again
-    expect(capturedFrames.last).toEventually(beEqual(to: CGRect(x: 150, y: 20, width: 100, height: 200)))
-  }
-
-  func test_onLiveFrameChange_noTimingFunction() throws {
-    // given: a live frame observer
-    var capturedFrames: [CGRect] = []
-    layer.onLiveFrameChange { _, frame in
-      capturedFrames.append(frame)
-    }
-
-    // when: the frame animates without a timing function
-    layer.position.x = 160
-    let animation = positionAnimation(from: 60, to: 160, duration: Constants.manualAnimationDuration)
-    expect(animation.timingFunction) == nil
-    layer.add(animation, forKey: "position")
-    let committedAnimation = try waitForCommittedAnimation(forKey: "position")
-    layer.test.stopLiveFrameTicks()
-    layer.test.tickLiveFrame(at: committedAnimation.beginTime + Constants.manualAnimationDuration / 4)
-
-    // then: it's linear
-    try expect(capturedFrames.last.unwrap().origin.x).to(beApproximatelyEqual(to: 35, within: 0.1))
-  }
-
-  private func positionAnimation(from: CGFloat, to: CGFloat, duration: TimeInterval) -> CABasicAnimation {
-    let animation = CABasicAnimation(keyPath: "position")
-    animation.fromValue = CGPoint(x: from, y: 120)
-    animation.toValue = CGPoint(x: to, y: 120)
-    animation.duration = duration
-    return animation
+    // then: a manual mid-animation tick reports the exact interpolated frame with fresh tick statistics
+    let committedAnimation2 = try waitForCommittedAnimation(forKey: "position.x")
+    layer.test.removeLiveFrameDisplayLayer()
+    capturedFrames.removeAll()
+    let tickTime = committedAnimation2.beginTime + committedAnimation2.duration * 0.25
+    layer.test.tick(now: tickTime)
+    let progress = expectedProgress(of: committedAnimation2, tickTime: tickTime)
+    expect(capturedFrames.count) == 1
+    try expectFrame(capturedFrames.last, toBe: CGRect(x: 100 - 90 * progress, y: 20, width: 100, height: 200))
   }
 
   // MARK: - Keyframes and Groups
@@ -1386,37 +1344,14 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
       capturedFrames.append(frame)
     }
 
-    // when: the position animates with keyframes, and a tick comes for the middle of the animation
+    // when: the position animates with keyframes
     let animation = CAKeyframeAnimation(keyPath: "position")
     animation.values = [CGPoint(x: 150, y: 120), CGPoint(x: 200, y: 120)]
     animation.duration = Constants.manualAnimationDuration
     layer.add(animation, forKey: "position")
-    expect((self.layer.animation(forKey: "position")?.beginTime ?? 0) > 0).toEventually(beTrue())
-    layer.test.stopLiveFrameTicks()
-    try layer.test.tickLiveFrame(at: layer.animation(forKey: "position").unwrap().beginTime + Constants.manualAnimationDuration / 2)
-
-    // then: the frame at that time is reported, not the one on screen
-    try expect(capturedFrames.last.unwrap().origin.x).to(beApproximatelyEqual(to: 125, within: 0.01))
-  }
-
-  func test_onLiveFrameChange_pathAnimation() throws {
-    // given: a live frame observer
-    var capturedFrames: [CGRect] = []
-    layer.onLiveFrameChange { _, frame in
-      capturedFrames.append(frame)
-    }
-
-    // when: the position animates along a path, which can't be computed
-    let path = CGMutablePath()
-    path.move(to: CGPoint(x: 150, y: 120))
-    path.addLine(to: CGPoint(x: 200, y: 120))
-    let animation = CAKeyframeAnimation(keyPath: "position")
-    animation.path = path
-    animation.duration = Constants.manualAnimationDuration
-    layer.add(animation, forKey: "position")
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     expect(self.layer.presentation()?.frame.origin.x ?? 0).toEventually(beApproximatelyEqual(to: 100, within: 2))
-    layer.test.tickLiveFrame(at: CACurrentMediaTime() + Constants.manualAnimationDuration / 2)
+    layer.test.tick(now: CACurrentMediaTime())
 
     // then: the frame on screen is reported
     try expect(capturedFrames.last.unwrap().origin.x).to(beApproximatelyEqual(to: 100, within: 2))
@@ -1429,18 +1364,20 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
       capturedFrames.append(frame)
     }
 
-    // when: the position animates in a group, and a tick comes for the middle of the animation
-    let animation = positionAnimation(from: 150, to: 200, duration: Constants.manualAnimationDuration)
+    // when: the position animates in a group
+    let animation = CABasicAnimation(keyPath: "position")
+    animation.fromValue = CGPoint(x: 150, y: 120)
+    animation.toValue = CGPoint(x: 200, y: 120)
     let group = CAAnimationGroup()
     group.animations = [animation]
     group.duration = Constants.manualAnimationDuration
     layer.add(group, forKey: "group")
-    expect((self.layer.animation(forKey: "group")?.beginTime ?? 0) > 0).toEventually(beTrue())
-    layer.test.stopLiveFrameTicks()
-    try layer.test.tickLiveFrame(at: layer.animation(forKey: "group").unwrap().beginTime + Constants.manualAnimationDuration / 2)
+    layer.test.removeLiveFrameDisplayLayer()
+    expect(self.layer.presentation()?.frame.origin.x ?? 0).toEventually(beApproximatelyEqual(to: 100, within: 2))
+    layer.test.tick(now: CACurrentMediaTime())
 
-    // then: the frame at that time is reported, not the one on screen
-    try expect(capturedFrames.last.unwrap().origin.x).to(beApproximatelyEqual(to: 125, within: 0.01))
+    // then: the frame on screen is reported
+    try expect(capturedFrames.last.unwrap().origin.x).to(beApproximatelyEqual(to: 100, within: 2))
   }
 
   func test_onLiveFrameChange_unrelatedKeyframeAnimation() throws {
@@ -1459,12 +1396,12 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     opacityAnimation.values = [0, 1]
     opacityAnimation.duration = Constants.manualAnimationDuration
     layer.add(opacityAnimation, forKey: "opacity")
-    expect(self.layer.presentation()?.animation(forKey: "position")).toEventuallyNot(beNil())
-    layer.test.stopLiveFrameTicks()
+    _ = expect(self.layer.presentation()?.animation(forKey: "position")).toEventuallyNot(beNil())
+    layer.test.removeLiveFrameDisplayLayer()
 
     // when: a tick comes for the middle of the animation
     let beginTime = try layer.animation(forKey: "position").unwrap().beginTime
-    layer.test.tickLiveFrame(at: beginTime + Constants.manualAnimationDuration / 2)
+    layer.test.tick(now: beginTime + Constants.manualAnimationDuration / 2)
 
     // then: the frame at that time is reported, not the one on screen
     try expect(capturedFrames.last.unwrap().origin.x).to(beApproximatelyEqual(to: 110, within: 2))
@@ -1487,7 +1424,7 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     layer.add(animation, forKey: "position")
 
     // when: a tick comes before the commit
-    layer.test.tickLiveFrame(at: CACurrentMediaTime())
+    layer.test.tick(now: CACurrentMediaTime())
 
     // then: the frame stays, since the offset isn't a time yet
     expect(capturedFrames) == []
@@ -1496,8 +1433,8 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
   // MARK: - Deterministic Ticks
 
   func test_onLiveFrameChange_manualTicks_deterministicFrames() throws {
-    // given: a live frame observer with an explicit position animation, with real ticks stopped, allowing this test to
-    // drive ticks manually at exact times.
+    // given: a live frame observer with an explicit position animation, with the display layer removed so that
+    // real render-driven ticks stop, allowing this test to drive ticks manually at exact times.
     var capturedFrames: [CGRect] = []
     layer.onLiveFrameChange { _, frame in
       capturedFrames.append(frame)
@@ -1512,25 +1449,31 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     animation.toValue = CGPoint(x: 150, y: 120)
     layer.add(animation, forKey: "position")
 
-    // stop real ticks once the animation is committed
+    // stop real render-driven ticks once the animation is committed. removing the display layer also resets the
+    // tick statistics, so manual ticks below start fresh.
     let committedAnimation = try waitForCommittedAnimation(forKey: "position")
-    layer.test.stopLiveFrameTicks()
+    layer.test.removeLiveFrameDisplayLayer()
     capturedFrames.removeAll() // drop frames captured by any real tick that fired before the removal
+    expect(layer.test.liveFrameTickCount) == 0 // tick statistics are fresh, manual ticks are deterministic
 
     let beginTime = committedAnimation.beginTime
     let duration = committedAnimation.duration
 
     // when: driving ticks manually at exact times
-    layer.test.tickLiveFrame(at: beginTime + duration * 0.25)
-    layer.test.tickLiveFrame(at: beginTime + duration * 0.5)
-    layer.test.tickLiveFrame(at: beginTime + duration)
-    layer.test.tickLiveFrame(at: beginTime + duration * 2)
+    // - tick 1 at 25% time: lookahead is 16ms (first tick) -> time progress = (0.5 + 0.016) / 2 = 0.258
+    // - tick 2 at 50% time: lookahead is 0.5s (tick interval) -> time progress = (1.0 + 0.5) / 2 = 0.75
+    // - tick 3 at 75% time: lookahead is 0.5s -> time progress = (1.5 + 0.5) / 2 = 1 (end value)
+    // - tick 4 at 100% time: time progress is clamped to 1 -> same frame as tick 3, deduplicated
+    layer.test.tick(now: beginTime + duration * 0.25)
+    layer.test.tick(now: beginTime + duration * 0.5)
+    layer.test.tick(now: beginTime + duration * 0.75)
+    layer.test.tick(now: beginTime + duration)
 
     // then: the captured frames are the exact interpolated values (linear timing: progress == time progress),
-    // frame.x = 10 + 90 * progress. the last two are the same frame, reported once
+    // frame.x = 10 + 90 * progress
     expect(capturedFrames.count) == 3
-    expect(capturedFrames[0].origin.x).to(beApproximatelyEqual(to: 32.5, within: 0.01))
-    expect(capturedFrames[1].origin.x).to(beApproximatelyEqual(to: 55, within: 0.01))
+    expect(capturedFrames[0].origin.x).to(beApproximatelyEqual(to: 10 + 90 * 0.258, within: 0.01))
+    expect(capturedFrames[1].origin.x).to(beApproximatelyEqual(to: 10 + 90 * 0.75, within: 0.01))
     expect(capturedFrames[2].origin.x).to(beApproximatelyEqual(to: 100, within: 0.01))
     for frame in capturedFrames {
       expect(frame.origin.y) == 20

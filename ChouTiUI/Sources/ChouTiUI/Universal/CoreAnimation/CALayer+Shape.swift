@@ -114,7 +114,11 @@ public extension CALayer {
     case (.some, .some(let newShape)):
       let existingMaskLayer = (mask as? CAShapeLayer).assertNotNil("should have mask layer")
       if let existingMaskLayer, existingMaskLayer === shapeMaskLayer {
-        existingMaskLayer.sizedPath = Self.sizedPath(of: newShape)
+        // update the mask layer path so that if the bounds changes, the mask layer will be updated
+        CATransaction.disableAnimations { // disable the implicit animation for the path change
+          existingMaskLayer.frame = bounds
+          existingMaskLayer.path = newShape.path(in: bounds)
+        }
       } else {
         // the mask is missing or replaced externally, reinstall the mask layer to restore the shape
         ChouTi.assert(existingMaskLayer == nil, "mask layer should be the shape-installed mask layer")
@@ -133,11 +137,19 @@ public extension CALayer {
     setFullSizeMask(maskLayer)
     shapeMaskLayer = maskLayer
 
-    maskLayer.sizedPath = Self.sizedPath(of: shape)
-  }
-
-  private static func sizedPath(of shape: any Shape) -> (CGSize) -> CGPath {
-    { size in shape.path(in: CGRect(origin: .zero, size: size)) }
+    // observe the mask layer's size change so that the mask layer's path can be updated, including when the host layer is animated.
+    // we don't animate the mask layer's path here because the path animation can't be additive where the host layer usually animates its size change additively.
+    // to make sure the mask layer's path is updated in sync with the host layer's size change, we use `onLiveFrameChange`.
+    //
+    // the block reads the host layer's current shape (instead of capturing the shape at setup time) so that shape
+    // updates after the setup are reflected on later frame changes.
+    maskLayer.path = shape.path(in: bounds)
+    maskLayer.onLiveFrameChange { [weak self] (layer: CAShapeLayer, frame) in
+      guard let shape = self?.shape else {
+        return
+      }
+      layer.path = shape.path(in: frame.origin(.zero))
+    }
   }
 
   /// Animate the shape of the layer.

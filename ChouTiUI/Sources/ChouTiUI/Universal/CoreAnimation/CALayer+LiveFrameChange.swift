@@ -39,8 +39,10 @@ private extension CALayer {
     static let positionToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let boundsToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let frameChangeBlocks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
-    static let ticker = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
-    static let restTickCount = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let displayLayer = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let firstTickTime = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let tickCount = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let lastFrame = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let lastNotifiedFrames = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   }
 
@@ -72,16 +74,28 @@ private extension CALayer {
     }
   }
 
-  /// The ticker that runs while the frame animates.
-  private var ticker: FrameTicker? {
-    get { getAssociatedObject(for: AssociateKey.ticker) as? FrameTicker }
-    set { setAssociatedObject(newValue, for: AssociateKey.ticker) }
+  /// The layer that can trigger display calls.
+  private var displayLayer: DisplayLayer? {
+    get { getAssociatedObject(for: AssociateKey.displayLayer) as? DisplayLayer }
+    set { setAssociatedObject(newValue, for: AssociateKey.displayLayer) }
   }
 
-  /// The number of ticks since the frame's animations came to rest, see `isAtRest(at:)`.
-  private var restTickCount: Int {
-    get { getAssociatedObject(for: AssociateKey.restTickCount) as? Int ?? 0 }
-    set { setAssociatedObject(newValue, for: AssociateKey.restTickCount) }
+  /// The first tick time.
+  private var firstTickTime: TimeInterval {
+    get { getAssociatedObject(for: AssociateKey.firstTickTime) as? TimeInterval ?? 0 }
+    set { setAssociatedObject(newValue, for: AssociateKey.firstTickTime) }
+  }
+
+  /// The tick counter.
+  private var tickCount: Int {
+    get { getAssociatedObject(for: AssociateKey.tickCount) as? Int ?? 0 }
+    set { setAssociatedObject(newValue, for: AssociateKey.tickCount) }
+  }
+
+  /// The last frame used for frame change blocks.
+  private var lastFrame: CGRect {
+    get { getAssociatedObject(for: AssociateKey.lastFrame) as? CGRect ?? CGRect.zero }
+    set { setAssociatedObject(newValue, for: AssociateKey.lastFrame) }
   }
 
   /// The last notified frames for each block.
@@ -114,6 +128,8 @@ public extension CALayer {
   }
 
   private func _onLiveFrameChange(_ block: @escaping (CALayer, CGRect) -> Void) -> CancellableToken {
+    lastFrame = frame // set initial last frame
+
     let token = ValueCancellableToken(value: block) { [weak self] token in
       guard let self else {
         return
@@ -124,41 +140,54 @@ public extension CALayer {
       // stop frame observation if there's no callbacks
       if frameChangeBlocks.isEmpty {
         self.tearDownFrameObservation()
-        self.stopTicker()
+        self.tearDownDisplayLayer()
       }
     }
     token.store(in: &frameChangeBlocks)
 
-    setUpFrameObservation()
+    lastNotifiedFrames[ObjectIdentifier(token)] = frame // set initial last notified frame
 
-    if frameAnimations(at: currentTime).isEmpty {
-      lastNotifiedFrames[ObjectIdentifier(token)] = frame // set initial last notified frame
-    } else {
-      // the frame already animates
-      startTicker()
-    }
+    setUpFrameObservation()
+    setUpDisplayLayer()
 
     return token
   }
 
   private func setUpFrameObservation() {
-    guard animationsToken == nil else {
-      return
-    }
-
-    // update in the next run loop to make sure the animation added after a frame change can be found, also an implicit one.
-    //
-    // schedule in the common run loop modes, otherwise the block won't run during event tracking run loop modes
-    // (e.g. macOS window live resizing, iOS scrolling) and live frame updates would stall until tracking ends.
-    func scheduleUpdate(_ layer: CALayer) {
-      RunLoop.main.perform(inModes: [.common]) { [weak layer] in
-        layer?.updateTicker()
+    if animationsToken == nil {
+      // an animation can change without a frame change, such as when a paused animation is scrubbed or resumed
+      animationsToken = onAnimationsChange { [weak self] _ in
+        RunLoop.main.perform(inModes: [.common]) {
+          self?.onFrameAnimationsChange()
+        }
       }
     }
 
-    animationsToken = onAnimationsChange { layer in scheduleUpdate(layer) }
-    positionToken = onPositionChange { layer, _, _ in scheduleUpdate(layer) }
-    boundsToken = onBoundsChange { layer, _, _ in scheduleUpdate(layer) }
+    if positionToken == nil {
+      positionToken = onPositionChange { [weak self] layer, old, new in
+        // schedule to the next run loop to make sure the animation added after the position change can be found
+        // layer's implicit animation will be added to the next run loop
+        //
+        // schedule in the common run loop modes, otherwise the block won't run during event tracking run loop modes
+        // (e.g. macOS window live resizing, iOS scrolling) and live frame updates would stall until tracking ends.
+        RunLoop.main.perform(inModes: [.common]) {
+          self?.onPositionChange(oldPosition: old, newPosition: new)
+        }
+      }
+    }
+
+    if boundsToken == nil {
+      boundsToken = onBoundsChange { [weak self] layer, old, new in
+        // schedule to the next run loop to make sure the animation added after the bounds change can be found
+        // layer's implicit animation will be added to the next run loop
+        //
+        // schedule in the common run loop modes, otherwise the block won't run during event tracking run loop modes
+        // (e.g. macOS window live resizing, iOS scrolling) and live frame updates would stall until tracking ends.
+        RunLoop.main.perform(inModes: [.common]) {
+          self?.onBoundsChange(oldBounds: old, newBounds: new)
+        }
+      }
+    }
   }
 
   private func tearDownFrameObservation() {
@@ -170,59 +199,236 @@ public extension CALayer {
     boundsToken = nil
   }
 
-  /// Reports the frame on every tick while it animates, or once when it doesn't.
-  private func updateTicker() {
-    guard !frameChangeBlocks.isEmpty else {
+  private func setUpDisplayLayer() {
+    guard displayLayer == nil else {
       return
     }
 
-    if frameAnimations(at: currentTime).isEmpty {
+    let displayLayer = DisplayLayer()
+    insertSublayer(displayLayer, at: 0)
+    self.displayLayer = displayLayer
+  }
+
+  private func tearDownDisplayLayer() {
+    displayLayer?.removeFromSuperlayer()
+    displayLayer = nil
+
+    firstTickTime = 0
+    tickCount = 0
+  }
+
+  private func onFrameAnimationsChange() {
+    let maxDuration = getMaxAnimationDuration(keyPaths: Constants.positionKeyPaths + Constants.boundsKeyPaths)
+    if maxDuration > 0, !frameChangeBlocks.isEmpty {
+      startDisplayRun(for: maxDuration)
+    }
+  }
+
+  private func onPositionChange(oldPosition: CGPoint, newPosition: CGPoint) {
+    let maxDuration = getMaxAnimationDuration(keyPaths: Constants.positionKeyPaths)
+    guard maxDuration > 0 else {
+      // no position animation, use model value
       notifyFrameChangeBlocks(with: self.frame)
-      stopTicker()
-    } else {
-      restTickCount = 0
-      startTicker()
+      return
     }
+
+    startDisplayRun(for: maxDuration)
   }
 
-  private func startTicker() {
-    let ticker = ticker ?? FrameTicker(layer: self) { [weak self] time in
-      self?.tick(at: time)
+  private func onBoundsChange(oldBounds: CGRect, newBounds: CGRect) {
+    let maxDuration = getMaxAnimationDuration(keyPaths: Constants.boundsKeyPaths)
+    guard maxDuration > 0 else {
+      // no bounds animation, use model value
+      notifyFrameChangeBlocks(with: self.frame)
+      return
     }
-    self.ticker = ticker
-    ticker.start()
+
+    startDisplayRun(for: maxDuration)
   }
 
-  private func stopTicker() {
-    ticker?.stop()
-    ticker = nil
-    restTickCount = 0
-  }
-
-  /// Reports the frame that's shown at a time.
+  /// Start (or extend) a display run so that `tick()` is called while the animation is in flight.
   ///
-  /// - Parameter time: The time, in the layer's time space.
-  private func tick(at time: TimeInterval) {
-    let frameAnimations = frameAnimations(at: time)
-    guard !frameAnimations.isEmpty else {
-      // the animations are finished
-      updateTicker()
+  /// - Parameter maxAnimationDuration: The max duration of the in-flight animations.
+  private func startDisplayRun(for maxAnimationDuration: TimeInterval) {
+    setUpDisplayLayer()
+    guard let displayLayer else {
+      ChouTi.assertFailure("missing display layer") // impossible, `setUpDisplayLayer()` ensures it
       return
     }
 
-    // the presentation layer has the frame on screen, one frame late
-    notifyFrameChangeBlocks(with: animatedFrame(at: time, animations: frameAnimations) ?? presentation()?.frame ?? self.frame)
+    if !displayLayer.isRunning {
+      // reset the tick statistics so that the average tick duration reflects only this session's ticks.
+      //
+      // the reset in `tearDownDisplayLayer()` is not enough, an unrelated long-lived animation (e.g. opacity) can keep
+      // the layer's animations non-empty so that the tick-based teardown never runs, leaving stale statistics that
+      // would poison the next session's lookahead.
+      firstTickTime = 0
+      tickCount = 0
+    }
 
-    guard frameAnimations.allSatisfy({ $0.isAtRest(at: time) }) else {
-      restTickCount = 0
+    displayLayer.run(for: maxAnimationDuration * 1.5) { [weak self] in
+      self?.tick()
+    }
+  }
+
+  private func getMaxAnimationDuration(keyPaths: [String]) -> TimeInterval {
+    animations()
+      .filter { $0.animates(keyPaths: keyPaths) }
+      .map(\.duration)
+      .max() ?? 0
+  }
+
+  private func tick(now: TimeInterval = CACurrentMediaTime()) {
+    if self.animationKeys() == nil {
+      // no animation, meaning the animations are finished, notify with the model value to finalize the frame
+      notifyFrameChangeBlocks(with: self.frame)
+      tearDownDisplayLayer()
       return
     }
 
-    // the animations can stay forever. they're on screen after a few ticks
-    restTickCount += 1
-    if restTickCount >= Constants.maximumRestTickCount {
-      stopTicker()
+    // Tick Average Duration Calculation
+    let tickTime = now
+
+    if firstTickTime == 0 {
+      firstTickTime = tickTime
     }
+
+    let averageTickDuration: TimeInterval
+    if tickCount == 0 {
+      averageTickDuration = 0.016 // use 16ms as the average tick duration for the first tick
+    } else {
+      averageTickDuration = (tickTime - firstTickTime) / Double(tickCount)
+    }
+
+    tickCount += 1
+
+    // Frame Calculation
+    var xBase: CGFloat = self.position.x
+    var yBase: CGFloat = self.position.y
+    var xDelta: CGFloat = 0
+    var yDelta: CGFloat = 0
+
+    var widthBase: CGFloat = self.bounds.size.width
+    var heightBase: CGFloat = self.bounds.size.height
+    var widthDelta: CGFloat = 0
+    var heightDelta: CGFloat = 0
+
+    let frameKeyPaths = Constants.positionKeyPaths + Constants.boundsKeyPaths
+    for animation in self.animations() where animation.animates(keyPaths: frameKeyPaths) {
+      guard let animation = animation as? CABasicAnimation else {
+        // the progress of other animations can't be computed ahead, so use the frame on screen
+        notifyFrameChangeBlocks(with: presentation()?.frame ?? self.frame)
+        return
+      }
+
+      guard animation.hasResolvedBeginTime() else {
+        // skip the animation if it's not added in the render tree (begin time is negative)
+        // use the last frame for the frame change blocks
+        notifyFrameChangeBlocks(with: lastFrame)
+        return
+      }
+
+      guard animation.speed == 1, animation.timeOffset == 0 else {
+        // paused or scrubbed, use the frame on screen
+        notifyFrameChangeBlocks(with: presentation()?.frame ?? self.frame)
+        return
+      }
+
+      let beginTime = animation.beginTime
+      let timeProgress = ((tickTime - beginTime + averageTickDuration) / animation.duration).clamped(to: 0 ... 1)
+      let progress: Double = Double(animation.progress(for: Float(timeProgress)) ?? 1)
+
+      switch animation.keyPath {
+      case "position":
+        let fromValue = (animation.fromValue as? CGPoint) ?? self.position
+        let toValue = (animation.toValue as? CGPoint) ?? self.position
+
+        if animation.isAdditive {
+          xDelta += (fromValue.x - toValue.x) * (1 - progress)
+          yDelta += (fromValue.y - toValue.y) * (1 - progress)
+        } else {
+          xBase = fromValue.x + (toValue.x - fromValue.x) * progress
+          yBase = fromValue.y + (toValue.y - fromValue.y) * progress
+        }
+      case "position.x":
+        let fromValue = (animation.fromValue as? CGFloat) ?? self.position.x
+        let toValue = (animation.toValue as? CGFloat) ?? self.position.x
+
+        if animation.isAdditive {
+          xDelta += (fromValue - toValue) * (1 - progress)
+        } else {
+          xBase = fromValue + (toValue - fromValue) * progress
+        }
+      case "position.y":
+        let fromValue = (animation.fromValue as? CGFloat) ?? self.position.y
+        let toValue = (animation.toValue as? CGFloat) ?? self.position.y
+
+        if animation.isAdditive {
+          yDelta += (fromValue - toValue) * (1 - progress)
+        } else {
+          yBase = fromValue + (toValue - fromValue) * progress
+        }
+      case "bounds":
+        let fromValue = (animation.fromValue as? CGRect) ?? self.bounds
+        let toValue = (animation.toValue as? CGRect) ?? self.bounds
+
+        // must use `size.width`/`size.height` instead of `width`/`height`
+        // additive animations use negative values for the from/to deltas, and `CGRect.width`/`CGRect.height` return
+        // normalized (absolute) values, which would flip the delta's sign.
+        if animation.isAdditive {
+          widthDelta += (fromValue.size.width - toValue.size.width) * (1 - progress)
+          heightDelta += (fromValue.size.height - toValue.size.height) * (1 - progress)
+        } else {
+          widthBase = fromValue.size.width + (toValue.size.width - fromValue.size.width) * progress
+          heightBase = fromValue.size.height + (toValue.size.height - fromValue.size.height) * progress
+        }
+      case "bounds.size":
+        let fromValue = (animation.fromValue as? CGSize) ?? self.bounds.size
+        let toValue = (animation.toValue as? CGSize) ?? self.bounds.size
+
+        if animation.isAdditive {
+          widthDelta += (fromValue.width - toValue.width) * (1 - progress)
+          heightDelta += (fromValue.height - toValue.height) * (1 - progress)
+        } else {
+          widthBase = fromValue.width + (toValue.width - fromValue.width) * progress
+          heightBase = fromValue.height + (toValue.height - fromValue.height) * progress
+        }
+      case "bounds.size.width":
+        let fromValue = (animation.fromValue as? CGFloat) ?? self.bounds.size.width
+        let toValue = (animation.toValue as? CGFloat) ?? self.bounds.size.width
+
+        if animation.isAdditive {
+          widthDelta += (fromValue - toValue) * (1 - progress)
+        } else {
+          widthBase = fromValue + (toValue - fromValue) * progress
+        }
+      case "bounds.size.height":
+        let fromValue = (animation.fromValue as? CGFloat) ?? self.bounds.size.height
+        let toValue = (animation.toValue as? CGFloat) ?? self.bounds.size.height
+
+        if animation.isAdditive {
+          heightDelta += (fromValue - toValue) * (1 - progress)
+        } else {
+          heightBase = fromValue + (toValue - fromValue) * progress
+        }
+      default:
+        break
+      }
+    }
+
+    let x = xBase + xDelta
+    let y = yBase + yDelta
+
+    let width = widthBase + widthDelta
+    let height = heightBase + heightDelta
+
+    let frameX = x - anchorPoint.x * width
+    let frameY = y - anchorPoint.y * height
+
+    let frame = CGRect(x: frameX, y: frameY, width: width, height: height)
+
+    // Notify the frame change blocks
+    notifyFrameChangeBlocks(with: frame)
   }
 
   private func notifyFrameChangeBlocks(with frame: CGRect) {
@@ -234,15 +440,16 @@ public extension CALayer {
       lastNotifiedFrames[tokenIdentifier] = frame
       token.value(self, frame)
     }
+
+    lastFrame = frame
   }
 }
 
 // MARK: - Constants
 
 private enum Constants {
-
-  /// The number of ticks after which an animation at rest is on screen.
-  static let maximumRestTickCount = 3
+  static let positionKeyPaths = ["position", "position.x", "position.y"]
+  static let boundsKeyPaths = ["bounds", "bounds.size", "bounds.size.width", "bounds.size.height"]
 }
 
 // MARK: - Testing
@@ -259,22 +466,61 @@ extension CALayer.Test {
     host.lastNotifiedFrames.count
   }
 
-  /// Reports the frame that's shown at a time, as on a tick.
+  /// Drives a live frame tick manually, as if the display layer ticked at the given time.
   ///
-  /// - Parameter time: The time, in the layer's time space.
-  func tickLiveFrame(at time: TimeInterval) {
-    host.tick(at: time)
+  /// - Parameter now: The tick time, in the same time space as the animation's resolved `beginTime`.
+  func tick(now: TimeInterval) {
+    host.tick(now: now)
   }
 
-  /// Stops the live frame ticks, until the layer's animations change.
-  func stopLiveFrameTicks() {
-    host.stopTicker()
+  /// Removes the display layer so that real render-driven ticks stop.
+  func removeLiveFrameDisplayLayer() {
+    host.tearDownDisplayLayer()
   }
 
-  /// Whether the live frames tick.
-  var isLiveFrameTicking: Bool {
-    host.ticker != nil
+  var liveFrameFirstTickTime: TimeInterval {
+    host.firstTickTime
+  }
+
+  var liveFrameTickCount: Int {
+    host.tickCount
   }
 }
 
 #endif
+
+private extension CAAnimation {
+
+  /// Returns whether the animation, or an animation in the group, animates one of the key paths.
+  func animates(keyPaths: [String]) -> Bool {
+    if let group = self as? CAAnimationGroup {
+      return (group.animations ?? []).contains { $0.animates(keyPaths: keyPaths) }
+    }
+    return (self as? CAPropertyAnimation)?.keyPath.map { keyPaths.contains($0) } ?? false
+  }
+
+  private static let beginTimeModeKey = String("emiTnigeb".reversed() + "Mode") // beginTimeMode
+
+  func hasResolvedBeginTime() -> Bool {
+    // non-zero: the begin time is used as set. it's zero when just added to the layer, until it's resolved at commit,
+    //           or positive when set when added, as ComposeUI's animations do
+    // absolute: the begin time is resolved to a positive time at commit
+    // relative: the begin time is an offset from the commit, as UIKit sets when it pauses an animation
+
+    guard let beginTimeMode = value(forKey: Self.beginTimeModeKey) as? String else {
+      ChouTi.assertFailure("beginTimeMode is not set")
+      return false
+    }
+
+    switch beginTimeMode {
+    case "absolute",
+         "non-zero":
+      return beginTime > 0
+    case "relative":
+      return false
+    default:
+      ChouTi.assertFailure("unknown beginTimeMode: \(beginTimeMode)")
+      return false
+    }
+  }
+}

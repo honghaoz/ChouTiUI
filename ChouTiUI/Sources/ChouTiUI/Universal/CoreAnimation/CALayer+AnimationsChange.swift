@@ -31,10 +31,13 @@
 import QuartzCore
 
 import ChouTi
+@_spi(Private) import ComposeUI
 
 extension CALayer {
 
   /// Adds a block to be called after an animation is added to or removed from the layer, implicit animations included.
+  ///
+  /// An animation that is added without a key gets one, so that `animationKeys()` lists it. Without one, nothing can find it.
   ///
   /// The block isn't called when an animation finishes and Core Animation removes it.
   ///
@@ -54,8 +57,8 @@ extension CALayer {
     }
 
     let tokens = [
-      intercept(selector: #selector(CALayer.add(_:forKey:))) { (_, _, animation: CAAnimation, key: String?, callOriginal) in
-        callOriginal(animation, key)
+      intercept(selector: #selector(CALayer.add(_:forKey:))) { [weak self] (_, _, animation: CAAnimation, key: String?, callOriginal) in
+        callOriginal(animation, key ?? self?.uniqueAnimationKey(key: Constants.defaultKey))
         notify()
       },
       intercept(selector: #selector(CALayer.removeAnimation(forKey:))) { (_, _, key: String?, callOriginal) in
@@ -71,4 +74,12 @@ extension CALayer {
       tokens.forEach { $0.cancel() }
     }
   }
+}
+
+// MARK: - Constants
+
+private enum Constants {
+
+  /// The key of an animation that is added without one.
+  static let defaultKey = "animation"
 }

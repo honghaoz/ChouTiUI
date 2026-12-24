@@ -86,11 +86,19 @@ class CALayer_AnimationsChangeTests: XCTestCase {
     }
     defer { token.cancel() }
 
-    // when: an animation is added without a key
+    // when: animations are added without a key
     layer.add(CABasicAnimation(keyPath: "opacity"), forKey: nil)
+    layer.add(CABasicAnimation(keyPath: "bounds"), forKey: nil)
 
-    // then: the block is called
-    expect(callCount) == 1
+    // then: the block is called, and the layer lists both of them
+    expect(callCount) == 2
+    expect(layer.animations().compactMap { ($0 as? CABasicAnimation)?.keyPath }) == ["opacity", "bounds"]
+
+    // when: all animations are removed
+    layer.removeAllAnimations()
+
+    // then: they are gone
+    expect(layer.animationKeys()) == nil
   }
 
   func test_onAnimationsChange_implicitAnimation() {

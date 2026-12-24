@@ -232,6 +232,34 @@ class FullSizeLayerTrackerTests: XCTestCase {
     expect(hostLayer.test.boundsKVOObservation) == nil
   }
 
+  func test_animationWithoutKey() {
+    // given: a host layer with a full size layer
+    let hostLayer = CALayer()
+    hostLayer.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+    let layer = CALayer()
+    hostLayer.addFullSizeSublayer(layer)
+
+    // when: the size animates without a key, and another layer is added
+    let animation = CABasicAnimation(keyPath: "bounds.size.width")
+    animation.fromValue = 10
+    animation.toValue = 200
+    animation.duration = 1
+    hostLayer.add(animation, forKey: nil)
+    let otherLayer = CALayer()
+    hostLayer.addFullSizeSublayer(otherLayer)
+
+    // then: both have copies
+    expect(layer.animationKeys()) == ["position.x", "bounds.size.width"]
+    expect(otherLayer.animationKeys()) == ["position.x", "bounds.size.width"]
+
+    // when: the animation is removed
+    hostLayer.removeAllAnimations()
+
+    // then: the copies are too
+    expect(layer.animationKeys()) == nil
+    expect(otherLayer.animationKeys()) == nil
+  }
+
   func test_addedMidResize_transactionTimingFunction() throws {
     // given: a host layer in the middle of a linear resize
     let hostLayer = CALayer()
