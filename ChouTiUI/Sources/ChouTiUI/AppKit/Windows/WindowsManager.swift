@@ -45,6 +45,7 @@ import ChouTi
 ///   SettingsWindow()
 /// }
 /// ```
+@preconcurrency @MainActor
 public final class WindowsManager {
 
   /// The shared manager.

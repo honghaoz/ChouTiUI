@@ -365,7 +365,7 @@ class WindowsManagerTests: XCTestCase {
 
   func test_findWindows_offMainThread_asserts() throws {
     // given: a manager and a window
-    nonisolated(unsafe) let manager = try XCTUnwrap(manager)
+    let manager = try XCTUnwrap(manager)
     let window = makeWindow()
 
     // when: windows are looked up off the main thread
