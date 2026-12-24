@@ -39,10 +39,11 @@ extension CAAnimation {
   /// - Parameters:
   ///   - bounds: The bounds of the animated layer.
   ///   - anchorPoint: The anchor point of the layer to add the copies to.
+  ///   - expansion: How far the layer to add the copies to extends past each edge of the bounds.
   /// - Returns: The copies, empty if the animation doesn't animate the bounds.
-  func fullSizeCopies(bounds: CGRect, anchorPoint: CGPoint) -> [CAAnimation] {
+  func fullSizeCopies(bounds: CGRect, anchorPoint: CGPoint, expansion: CGFloat = 0) -> [CAAnimation] {
     if let group = self as? CAAnimationGroup {
-      let animations = (group.animations ?? []).flatMap { $0.fullSizeCopies(bounds: bounds, anchorPoint: anchorPoint) }
+      let animations = (group.animations ?? []).flatMap { $0.fullSizeCopies(bounds: bounds, anchorPoint: anchorPoint, expansion: expansion) }
       guard !animations.isEmpty, let copy = group.copy() as? CAAnimationGroup else {
         return []
       }
@@ -55,58 +56,72 @@ extension CAAnimation {
       return []
     }
 
-    // the layer's position is `bounds.origin + anchorPoint * bounds.size`. an animation of one of the two moves the
-    // position from where the other one puts it
-    let sizeOffset = CGPoint(x: anchorPoint.x * bounds.size.width, y: anchorPoint.y * bounds.size.height)
+    // the layer's frame is the bounds with the expansion around it. an animation of the bounds' origin or size moves the
+    // layer's position from where the other one puts it, and an offset, as in an additive animation, leaves out both
+    func position(origin: CGPoint, size: CGSize) -> CGPoint {
+      CGPoint(
+        x: origin.x - expansion + anchorPoint.x * (size.width + 2 * expansion),
+        y: origin.y - expansion + anchorPoint.y * (size.height + 2 * expansion)
+      )
+    }
+    func positionOffset(origin: CGPoint, size: CGSize) -> CGPoint {
+      CGPoint(x: origin.x + anchorPoint.x * size.width, y: origin.y + anchorPoint.y * size.height)
+    }
+    func length(_ length: CGFloat, isOffset: Bool) -> CGFloat {
+      isOffset ? length : length + 2 * expansion
+    }
+    func size(_ size: CGSize, isOffset: Bool) -> CGSize {
+      CGSize(width: length(size.width, isOffset: isOffset), height: length(size.height, isOffset: isOffset))
+    }
 
     switch animation.keyPath {
     case "bounds":
       return [
-        animation.copy(keyPath: "position") { (value: CGRect, _) in
-          CGPoint(
-            x: value.origin.x + anchorPoint.x * value.size.width,
-            y: value.origin.y + anchorPoint.y * value.size.height
-          )
+        animation.copy(keyPath: "position") { (value: CGRect, isOffset) in
+          isOffset ? positionOffset(origin: value.origin, size: value.size) : position(origin: value.origin, size: value.size)
         },
-        animation.copy(keyPath: "bounds.size") { (value: CGRect, _) in value.size },
+        animation.copy(keyPath: "bounds.size") { (value: CGRect, isOffset) in size(value.size, isOffset: isOffset) },
       ]
     case "bounds.size":
       return [
         animation.copy(keyPath: "position") { (value: CGSize, isOffset) in
-          CGPoint(
-            x: (isOffset ? 0 : bounds.origin.x) + anchorPoint.x * value.width,
-            y: (isOffset ? 0 : bounds.origin.y) + anchorPoint.y * value.height
-          )
+          isOffset ? positionOffset(origin: .zero, size: value) : position(origin: bounds.origin, size: value)
         },
-        animation.copy(keyPath: "bounds.size") { (value: CGSize, _) in value },
+        animation.copy(keyPath: "bounds.size") { (value: CGSize, isOffset) in size(value, isOffset: isOffset) },
       ]
     case "bounds.size.width":
       return [
         animation.copy(keyPath: "position.x") { (value: CGFloat, isOffset) in
-          (isOffset ? 0 : bounds.origin.x) + anchorPoint.x * value
+          let size = CGSize(width: value, height: 0)
+          return (isOffset ? positionOffset(origin: .zero, size: size) : position(origin: bounds.origin, size: size)).x
         },
-        animation.copy(keyPath: "bounds.size.width") { (value: CGFloat, _) in value },
+        animation.copy(keyPath: "bounds.size.width") { (value: CGFloat, isOffset) in length(value, isOffset: isOffset) },
       ]
     case "bounds.size.height":
       return [
         animation.copy(keyPath: "position.y") { (value: CGFloat, isOffset) in
-          (isOffset ? 0 : bounds.origin.y) + anchorPoint.y * value
+          let size = CGSize(width: 0, height: value)
+          return (isOffset ? positionOffset(origin: .zero, size: size) : position(origin: bounds.origin, size: size)).y
         },
-        animation.copy(keyPath: "bounds.size.height") { (value: CGFloat, _) in value },
+        animation.copy(keyPath: "bounds.size.height") { (value: CGFloat, isOffset) in length(value, isOffset: isOffset) },
       ]
     case "bounds.origin":
       return [
         animation.copy(keyPath: "position") { (value: CGPoint, isOffset) in
-          CGPoint(x: value.x + (isOffset ? 0 : sizeOffset.x), y: value.y + (isOffset ? 0 : sizeOffset.y))
+          isOffset ? value : position(origin: value, size: bounds.size)
         },
       ]
     case "bounds.origin.x":
       return [
-        animation.copy(keyPath: "position.x") { (value: CGFloat, isOffset) in value + (isOffset ? 0 : sizeOffset.x) },
+        animation.copy(keyPath: "position.x") { (value: CGFloat, isOffset) in
+          isOffset ? value : position(origin: CGPoint(x: value, y: 0), size: bounds.size).x
+        },
       ]
     case "bounds.origin.y":
       return [
-        animation.copy(keyPath: "position.y") { (value: CGFloat, isOffset) in value + (isOffset ? 0 : sizeOffset.y) },
+        animation.copy(keyPath: "position.y") { (value: CGFloat, isOffset) in
+          isOffset ? value : position(origin: CGPoint(x: 0, y: value), size: bounds.size).y
+        },
       ]
     default:
       return []

@@ -42,8 +42,9 @@ public extension CALayer {
   /// - Parameters:
   ///   - sublayer: The sublayer to add.
   ///   - index: The index to insert the sublayer at. If it's `nil`, the sublayer is added to the top.
-  func addFullSizeSublayer(_ sublayer: CALayer, at index: UInt32? = nil) {
-    keepFullSize(sublayer) {
+  ///   - expansion: How far the sublayer extends past each edge of the layer. The default value is 0.
+  func addFullSizeSublayer(_ sublayer: CALayer, at index: UInt32? = nil, expandedBy expansion: CGFloat = 0) {
+    keepFullSize(sublayer, expandedBy: expansion) {
       if let index {
         insertSublayer(sublayer, at: index)
       } else {
@@ -57,18 +58,22 @@ public extension CALayer {
   /// The mask stays at the layer's bounds, also while they animate, for as long as it's the layer's mask. To take it
   /// away, set the layer's `mask` to `nil`.
   ///
-  /// - Parameter maskLayer: The mask to set.
-  func setFullSizeMask(_ maskLayer: CALayer) {
-    keepFullSize(maskLayer) {
-      mask = maskLayer
+  /// - Parameters:
+  ///   - maskLayer: The mask to set.
+  ///   - expansion: How far the mask extends past each edge of the layer. The default value is 0.
+  func setFullSizeMask(_ maskLayer: CALayer, expandedBy expansion: CGFloat = 0) {
+    keepFullSize(maskLayer, expandedBy: expansion) {
+      if mask !== maskLayer {
+        mask = maskLayer
+      }
     }
   }
 
-  private func keepFullSize(_ layer: CALayer, attach: () -> Void) {
+  private func keepFullSize(_ layer: CALayer, expandedBy expansion: CGFloat, attach: () -> Void) {
     CATransaction.disableAnimations(attach) // disable the implicit animation to avoid ghost layer
 
     let tracker = fullSizeLayerTracker ?? FullSizeLayerTracker(hostLayer: self)
     fullSizeLayerTracker = tracker
-    tracker.track(layer)
+    tracker.track(layer, expandedBy: expansion)
   }
 }

@@ -93,6 +93,67 @@ class CAAnimation_FullSizeLayerTests: XCTestCase {
     expect(size.toValue as? CGSize) == CGSize(width: 200, height: 300)
   }
 
+  func test_expansion() throws {
+    // given: animations of each part of the bounds, that go from another value to the bounds'
+    let animations: [(keyPath: String, from: Any, to: Any)] = [
+      ("bounds", CGRect(x: 0, y: 0, width: 100, height: 100), bounds),
+      ("bounds.size", CGSize(width: 100, height: 100), bounds.size),
+      ("bounds.size.width", 100, bounds.width),
+      ("bounds.size.height", 100, bounds.height),
+      ("bounds.origin", CGPoint.zero, bounds.origin),
+      ("bounds.origin.x", 0, bounds.origin.x),
+      ("bounds.origin.y", 0, bounds.origin.y),
+    ]
+    for (keyPath, from, to) in animations {
+      let animation = CABasicAnimation(keyPath: keyPath)
+      animation.fromValue = from
+      animation.toValue = to
+      animation.duration = 1
+      animation.beginTime = 1000
+      animation.fillMode = .both
+
+      // when: a layer has copies for a frame that is 7 points bigger on each edge
+      let layer = CALayer()
+      layer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
+      layer.anchorPoint = anchorPoint
+      layer.frame = bounds.expanded(by: 7)
+      let copies = animation.fullSizeCopies(bounds: bounds, anchorPoint: anchorPoint, expansion: 7)
+      func frame(at time: TimeInterval) throws -> CGRect {
+        try layer.animatedFrame(at: time, animations: copies).unwrap()
+      }
+
+      // then: the layer ends at its frame, and starts at the frame for the other value
+      try expect(frame(at: 1001), keyPath) == bounds.expanded(by: 7)
+      var startBounds = bounds
+      switch keyPath {
+      case "bounds":
+        startBounds = CGRect(x: 0, y: 0, width: 100, height: 100)
+      case "bounds.size":
+        startBounds.size = CGSize(width: 100, height: 100)
+      case "bounds.size.width":
+        startBounds.size.width = 100
+      case "bounds.size.height":
+        startBounds.size.height = 100
+      case "bounds.origin":
+        startBounds.origin = .zero
+      case "bounds.origin.x":
+        startBounds.origin.x = 0
+      default:
+        startBounds.origin.y = 0
+      }
+      try expect(frame(at: 1000), keyPath) == startBounds.expanded(by: 7)
+
+      // then: an additive animation has the same copies whatever the expansion, since its values are offsets
+      animation.isAdditive = true
+      let additiveCopies = animation.fullSizeCopies(bounds: bounds, anchorPoint: anchorPoint, expansion: 7)
+      let expectedCopies = animation.fullSizeCopies(bounds: bounds, anchorPoint: anchorPoint)
+      expect(additiveCopies.count) == expectedCopies.count
+      for (copy, expectedCopy) in zip(additiveCopies, expectedCopies) {
+        expect(((copy as? CABasicAnimation)?.fromValue as? NSObject), keyPath) == ((expectedCopy as? CABasicAnimation)?.fromValue as? NSObject)
+      }
+    }
+  }
+
   func test_integerKeyframes() throws {
     // given: keyframes with integers
     let animation = CAKeyframeAnimation(keyPath: "bounds.size.width")

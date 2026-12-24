@@ -56,16 +56,20 @@ final class FullSizeLayerTracker {
 
     let layer: CALayer
 
+    /// How far the layer extends past each edge of the host layer's bounds.
+    var expansion: CGFloat
+
     /// The copies of the host layer's animations, by the animations' keys on the host layer.
     private var copies: [String: Copies] = [:]
 
-    init(layer: CALayer) {
+    init(layer: CALayer, expansion: CGFloat) {
       self.layer = layer
+      self.expansion = expansion
     }
 
-    func setFrame(_ frame: CGRect) {
+    func updateFrame(from hostBounds: CGRect) {
       layer.disableActions(for: "position", "bounds") {
-        layer.frame = frame
+        layer.frame = hostBounds.expanded(by: expansion)
       }
     }
 
@@ -82,7 +86,7 @@ final class FullSizeLayerTracker {
         guard let animation = hostLayer.animation(forKey: key) else {
           continue
         }
-        let newCopies = animation.fullSizeCopies(bounds: hostLayer.bounds, anchorPoint: layer.anchorPoint)
+        let newCopies = animation.fullSizeCopies(bounds: hostLayer.bounds, anchorPoint: layer.anchorPoint, expansion: expansion)
         guard !newCopies.isEmpty else {
           continue
         }
@@ -127,7 +131,7 @@ final class FullSizeLayerTracker {
       self?.trackedLayers.forEach { $0.updateCopies(from: hostLayer) }
     }
     boundsToken = hostLayer.onBoundsChange { [weak self] _, _, newBounds in
-      self?.trackedLayers.forEach { $0.setFrame(newBounds) }
+      self?.trackedLayers.forEach { $0.updateFrame(from: newBounds) }
     }
     layersObservations = [
       hostLayer.observe(\.sublayers) { [weak self] _, _ in self?.untrackDepartedLayers() },
@@ -142,15 +146,27 @@ final class FullSizeLayerTracker {
 
   /// Starts to keep a layer at the host layer's bounds.
   ///
-  /// - Parameter layer: The layer to track, a sublayer or the mask of the host layer.
-  func track(_ layer: CALayer) {
-    guard let hostLayer, !trackedLayers.contains(where: { $0.layer === layer }) else {
+  /// - Parameters:
+  ///   - layer: The layer to track, a sublayer or the mask of the host layer.
+  ///   - expansion: How far the layer extends past each edge of the bounds.
+  func track(_ layer: CALayer, expandedBy expansion: CGFloat = 0) {
+    guard let hostLayer else {
       return
     }
 
-    let trackedLayer = TrackedLayer(layer: layer)
-    trackedLayers.append(trackedLayer)
-    trackedLayer.setFrame(hostLayer.bounds)
+    let trackedLayer: TrackedLayer
+    if let existingTrackedLayer = trackedLayers.first(where: { $0.layer === layer }) {
+      guard existingTrackedLayer.expansion != expansion else {
+        return
+      }
+      trackedLayer = existingTrackedLayer
+      trackedLayer.expansion = expansion
+      trackedLayer.removeAllCopies()
+    } else {
+      trackedLayer = TrackedLayer(layer: layer, expansion: expansion)
+      trackedLayers.append(trackedLayer)
+    }
+    trackedLayer.updateFrame(from: hostLayer.bounds)
     trackedLayer.updateCopies(from: hostLayer)
   }
 

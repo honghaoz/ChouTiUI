@@ -428,11 +428,85 @@ class BorderLayerTests: XCTestCase {
     expect(updatedMaskPathBounds) != initialMaskPathBounds
   }
 
+  func test_resize_layersFollow() throws {
+    // given: borders made of a content layer and a mask, that reach past the layer, and don't
+    for (borderMask, expansion) in [(BorderLayer.BorderMask.shape(Rectangle(cornerRadius: 12), offset: 8), 8.0), (.shape(Rectangle(cornerRadius: 12), offset: -8), 0), (.cornerRadius(12, offset: 8), 8), (.cornerRadius(12, offset: -8), 0)] {
+      for borderContent in [BorderLayer.BorderContent.color(.red), .gradient(.linearGradient(LinearGradientColor(colors: [.red, .green], locations: [0, 1]))), .layer(CALayer())] {
+        let window = TestWindow()
+        window.orderInOffScreen()
+        defer { window.orderOutOffScreen() }
+        let layer = makeBorderLayer()
+        layer.test.usesNativeBorderOffset = false
+        layer.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+        layer.borderContent = borderContent
+        layer.borderMask = borderMask
+        window.layer.addSublayer(layer)
+        wait(timeout: 0.05)
+
+        // when: the layer resizes with keyframes in a group
+        let animation = CAKeyframeAnimation(keyPath: "bounds.size.width")
+        animation.values = [100, 400, 200]
+        animation.duration = 1
+        let group = CAAnimationGroup()
+        group.animations = [animation]
+        group.duration = 1
+        layer.bounds.size.width = 200
+        layer.add(group, forKey: "size")
+        wait(timeout: 0.1)
+
+        // then: the border's layers follow the size on screen
+        let bounds = try layer.presentation().unwrap().bounds
+        expect(bounds.width) > 120
+        let contentLayer = try layer.sublayers.unwrap()[0].presentation().unwrap()
+        expect(contentLayer.frame.width).to(beApproximatelyEqual(to: bounds.width + 2 * expansion, within: 1))
+        expect(contentLayer.frame.minX).to(beApproximatelyEqual(to: -expansion, within: 0.01))
+        let maskLayer = try layer.mask.unwrap().presentation().unwrap()
+        switch borderMask {
+        case .cornerRadius(_, _, let offset):
+          expect(maskLayer.frame.width).to(beApproximatelyEqual(to: bounds.width + 2 * offset, within: 1))
+        case .shape(_, let offset):
+          try expect((maskLayer as? CAShapeLayer).unwrap().path.unwrap().boundingBoxOfPath.width).to(beApproximatelyEqual(to: bounds.width + 2 * offset, within: 1))
+          let clipLayer = try (maskLayer.mask as? CAShapeLayer).unwrap()
+          try expect(clipLayer.path.unwrap().boundingBoxOfPath.width).to(beApproximatelyEqual(to: bounds.width + 2 * offset, within: 1))
+        }
+      }
+    }
+  }
+
+  func test_offset_changedMidResize() throws {
+    // given: a border in the middle of a resize
+    let window = TestWindow()
+    window.orderInOffScreen()
+    defer { window.orderOutOffScreen() }
+    let layer = makeBorderLayer()
+    layer.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+    layer.borderContent = .color(.red)
+    layer.borderMask = .shape(Rectangle())
+    window.layer.addSublayer(layer)
+    wait(timeout: 0.05)
+    let animation = CABasicAnimation(keyPath: "bounds.size.width")
+    animation.fromValue = 100
+    animation.toValue = 200
+    animation.duration = 10
+    layer.bounds.size.width = 200
+    layer.add(animation, forKey: "size")
+    wait(timeout: 0.05)
+
+    // when: its offset changes
+    layer.borderMask = .shape(Rectangle(), offset: 8)
+    wait(timeout: 0.05)
+
+    // then: its layers are at the new offset from the size on screen
+    let width = try layer.presentation().unwrap().bounds.width
+    expect(width) < 120
+    try expect(layer.sublayers.unwrap()[0].presentation().unwrap().bounds.width).to(beApproximatelyEqual(to: width + 16, within: 0.5))
+    try expect(layer.mask.unwrap().presentation().unwrap().bounds.width).to(beApproximatelyEqual(to: width + 16, within: 0.5))
+  }
+
   /// Verifies changing only the shape (same bounds and offset) refreshes the mask path immediately.
   ///
   /// Regression context:
-  /// Replacing the path provider without calling `updateMaskPath()` left the previous geometry on screen until the next
-  /// bounds change, because `onLiveFrameChange` only fires when the frame changes.
+  /// Replacing the shape left the previous geometry on screen until the next bounds change.
   func test_solidColor_shape_change_updatesMaskPath_whenBoundsAndOffsetUnchanged() {
     // given: a shape border with a fixed offset
     let layer = makeBorderLayer()
