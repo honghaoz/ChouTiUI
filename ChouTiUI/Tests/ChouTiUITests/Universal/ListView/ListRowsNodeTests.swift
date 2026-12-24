@@ -28,7 +28,7 @@
 //  IN THE SOFTWARE.
 //
 
-import CoreGraphics
+import Foundation
 
 import ComposeUI
 
@@ -83,27 +83,74 @@ class ListRowsNodeTests: XCTestCase {
     expect(ids) == reversedIds.reversed()
   }
 
-  func test_width() {
-    // given: a node that shows a row
+  func test_layoutChanges() {
+    // given: a node that shows a custom row whose height follows its width
     var madeRows: [String] = []
-    var node = makeNode([ListRow(id: "a", title: "a")], onMakeRow: { madeRows.append($0) })
-    _ = node.renderableItems(in: CGRect(x: 0, y: 0, width: 320, height: 48))
-
-    // when: the width changes
-    _ = node.layout(containerSize: CGSize(width: 500, height: 480), context: ComposeNodeLayoutContext(scaleFactor: 2))
-
-    // then: the same row takes the new width
-    expect(node.renderableItems(in: CGRect(x: 0, y: 0, width: 500, height: 48)).map(\.frame)) == [CGRect(x: 0, y: 0, width: 500, height: 48)]
+    let row = ListRow(id: "a") { _ in
+      LabelNode("A text that takes more lines in a narrow row").numberOfLines(0).fixedSize(width: false, height: true)
+    }
+    var node = makeNode([row], onMakeRow: { madeRows.append($0) })
+    let bounds = CGRect(x: 0, y: 0, width: 1000, height: 1000)
+    _ = node.renderableItems(in: bounds)
     expect(madeRows) == ["a"]
+
+    // when: it's laid out again in the same way
+    _ = node.layout(containerSize: CGSize(width: 320, height: 200), context: ComposeNodeLayoutContext(scaleFactor: 2))
+    _ = node.renderableItems(in: bounds)
+
+    // then: the row stays
+    expect(madeRows) == ["a"]
+
+    // when: the width changes, and then the scale
+    for (width, scaleFactor) in [(60, 2), (60, 3)] as [(CGFloat, CGFloat)] {
+      madeRows = []
+      _ = node.layout(containerSize: CGSize(width: width, height: 480), context: ComposeNodeLayoutContext(scaleFactor: scaleFactor))
+
+      // then: the row is made for it, in its new size
+      expect(node.renderableItems(in: bounds).map(\.frame)) == [CGRect(origin: .zero, size: node.size)]
+      expect(node.size.width) == width
+      expect(node.size.height) > 48
+      expect(madeRows) == ["a"]
+    }
+  }
+
+  func test_scroll_releasesFarRows() {
+    // given: a long list
+    var madeCount = 0
+    let aliveObjects = NSHashTable<NSObject>.weakObjects()
+    var node = ListRowsNode(rowsLayout: ListRowsLayout(rows: (0 ..< 2000).map { ListRow(id: "\($0)", title: "\($0)") })) { row, _ in
+      madeCount += 1
+      let object = NSObject()
+      aliveObjects.add(object)
+      return ColorNode(.red).onUpdate { _, _ in _ = object }
+    }
+    _ = node.layout(containerSize: CGSize(width: 320, height: 480), context: ComposeNodeLayoutContext(scaleFactor: 2))
+
+    // when: it scrolls to its end
+    for y in stride(from: 0, to: node.size.height, by: 480) {
+      autoreleasepool {
+        _ = node.renderableItems(in: CGRect(x: 0, y: y, width: 320, height: 480))
+      }
+    }
+
+    // then: each row is made once, and only the last ones are kept
+    expect(madeCount) == 2000
+    expect(aliveObjects.allObjects.count) <= 300
+
+    // when: it scrolls back a little
+    _ = node.renderableItems(in: CGRect(x: 0, y: node.size.height - 960, width: 320, height: 480))
+
+    // then: no row is made again
+    expect(madeCount) == 2000
   }
 
   // MARK: - Helpers
 
   /// Makes a node that shows a color for each row, and lays it out.
   private func makeNode(_ rows: [ListRow], onMakeRow: @escaping (String) -> Void = { _ in }) -> ListRowsNode {
-    var node = ListRowsNode(rowsLayout: ListRowsLayout(rows: rows)) { row in
+    var node = ListRowsNode(rowsLayout: ListRowsLayout(rows: rows)) { row, height in
       onMakeRow(row.id)
-      return ColorNode(.red).fixedId("row-\(row.id)")
+      return ColorNode(.red).frame(width: .flexible, height: height).fixedId("row-\(row.id)")
     }
     _ = node.layout(containerSize: CGSize(width: 320, height: 480), context: ComposeNodeLayoutContext(scaleFactor: 2))
     return node

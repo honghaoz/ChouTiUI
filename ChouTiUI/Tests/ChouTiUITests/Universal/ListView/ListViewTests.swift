@@ -195,7 +195,47 @@ class ListViewTests: XCTestCase {
     expect(listView.listButtons.count) == 8
     expect(listView.listButtons.contains { $0.isSelected }) == false
   }
+
+  func test_select_higherHighlightedContent() {
+    // given: a custom row whose content is higher while it's highlighted
+    let listView = ListView(rows: [
+      ListRow(id: "a", content: { isHighlighted in Spacer(height: isHighlighted ? 120 : 60) }, action: {}),
+      row("b"),
+    ])
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    listView.refresh(animated: false)
+
+    // when: it's tapped
+    expect(listView.listButtons[0].accessibilityPerformPress()) == true
+    listView.refresh(animated: false)
+
+    // then: it keeps its height, clear of the next row
+    expect(listView.listButtons.map(\.isSelected)) == [true, false]
+    expect(listView.listButtons.map(\.frame.minY)) == [0, 60]
+    expect(listView.listButtons.map(\.frame.height)) == [60, 48]
+  }
   #endif
+
+  func test_sizeThatFits_keepsShownRows() {
+    // given: a list whose first row takes more lines in a narrow list
+    let text = String(repeating: "text ", count: 40)
+    let listView = ListView(rows: [
+      ListRow(id: "text", content: { _ in LabelNode(text).numberOfLines(0).fixedSize(width: false, height: true) }, action: {}),
+    ] + (0 ..< 50).map { row("\($0)") })
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    listView.refresh(animated: false)
+    let height = listView.listButtons[0].frame.height
+    expect(height) > 48
+
+    // when: it's measured at another width, and then scrolls
+    _ = listView.sizeThatFits(CGSize(width: 1280, height: 480))
+    listView.contentOffset.y = 1
+    listView.layoutIfNeeded()
+
+    // then: the rows stay where they are
+    expect(listView.listButtons[0].frame.height) == height
+    expect(listView.listButtons[1].frame.minY) == height
+  }
 
   func test_look() {
     // given: a list

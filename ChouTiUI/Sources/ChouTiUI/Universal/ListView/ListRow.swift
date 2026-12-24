@@ -103,7 +103,7 @@ public struct ListRow {
     self.content = { label.makeNode(highlightedColor: $0?.textColor) }
     self.fixedHeight = ListStyle.rowHeight
     self.isChecked = accessory == .checkmark
-    self.accessibilityLabel = [title, subtitle, detail].compactMap { $0 }.joined(separator: ", ")
+    self.accessibilityLabel = [title, subtitle, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     self.action = action
   }
 

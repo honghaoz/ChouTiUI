@@ -74,10 +74,10 @@ struct ListRowTextsNode: ComposeNode {
     var titlesWidth = containerSize.width
     if detail != nil {
       let detailWidth = detailWidth(containerSize: containerSize, context: context)
-      detail?.layout(containerSize: CGSize(width: detailWidth, height: containerSize.height), context: context)
+      _ = detail?.layout(containerSize: CGSize(width: detailWidth, height: containerSize.height), context: context)
       titlesWidth = max(titlesWidth - spacing - detailWidth, 0)
     }
-    titles.layout(containerSize: CGSize(width: titlesWidth, height: containerSize.height), context: context)
+    _ = titles.layout(containerSize: CGSize(width: titlesWidth, height: containerSize.height), context: context)
 
     size = CGSize(width: containerSize.width, height: max(titles.size.height, detail?.size.height ?? 0))
     return ComposeNodeSizing(width: .flexible, height: .fixed(size.height))
@@ -94,7 +94,7 @@ struct ListRowTextsNode: ComposeNode {
 
   /// Returns the width for the detail text.
   private mutating func detailWidth(containerSize: CGSize, context: ComposeNodeLayoutContext) -> CGFloat {
-    fullDetail?.layout(containerSize: containerSize, context: context)
+    _ = fullDetail?.layout(containerSize: containerSize, context: context)
     let fullWidth = fullDetail?.size.width ?? 0
 
     let textsWidth = max(containerSize.width - spacing, 0)
@@ -103,7 +103,7 @@ struct ListRowTextsNode: ComposeNode {
     }
 
     for index in fullTitles.indices {
-      fullTitles[index].layout(containerSize: containerSize, context: context)
+      _ = fullTitles[index].layout(containerSize: containerSize, context: context)
     }
     let titlesWidth = fullTitles.map(\.size.width).max() ?? 0
     let availableWidth = max(textsWidth - titlesWidth, textsWidth / 2)

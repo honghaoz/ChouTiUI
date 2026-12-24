@@ -43,7 +43,7 @@ import ComposeUI
 @MainActor
 func makeRowView(_ row: ListRow, isSelected: Bool = false) -> ComposeView {
   let view = ComposeView {
-    row.makeNode(isSelected: isSelected, listHighlight: .blue, onTap: { row.action?() })
+    row.makeNode(height: row.testHeight, isSelected: isSelected, listHighlight: .blue, onTap: { row.action?() })
   }
   view.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
   view.refresh(animated: false)
@@ -110,5 +110,13 @@ extension View {
   var highlightLayers: [CAGradientLayer] {
     let colors = [Color.hex("#058CF5").cgColor, Color.hex("#015DE6").cgColor]
     return contentLayers.compactMap { $0.layer as? CAGradientLayer }.filter { $0.colors as? [CGColor] == colors }
+  }
+}
+
+extension ListRow {
+
+  /// The height of the row in a list that is 320 points wide.
+  var testHeight: CGFloat {
+    height(width: 320, context: ComposeNodeLayoutContext(scaleFactor: 2))
   }
 }

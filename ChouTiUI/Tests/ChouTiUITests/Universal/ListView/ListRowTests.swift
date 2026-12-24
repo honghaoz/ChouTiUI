@@ -58,6 +58,9 @@ class ListRowTests: XCTestCase {
 
     // then: it's the row's block
     expect(row.accessibilityLabel) == "Title"
+
+    // then: empty texts are left out of the label
+    expect(ListRow(id: "a", title: "Title", subtitle: "", detail: "Detail").accessibilityLabel) == "Title, Detail"
     expect(tapCount) == 1
   }
 

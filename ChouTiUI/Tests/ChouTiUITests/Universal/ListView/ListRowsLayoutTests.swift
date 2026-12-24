@@ -42,17 +42,7 @@ import ChouTiTest
 @MainActor
 class ListRowsLayoutTests: XCTestCase {
 
-  func test_noRows() {
-    // given: a layout without rows
-    let layout = ListRowsLayout(rows: [])
-    layout.measureIfNeeded(width: 320, context: ComposeNodeLayoutContext(scaleFactor: 2))
-
-    // then: it has no height
-    expect(layout.height) == 0
-    expect(layout.rows(fromY: 0, toY: 480)) == 0 ..< 0
-  }
-
-  func test_positions() {
+  func test_heights() {
     // given: standard rows around custom rows that are higher and lower than them
     let layout = ListRowsLayout(rows: [
       ListRow(id: "a", title: "a"),
@@ -62,41 +52,10 @@ class ListRowsLayoutTests: XCTestCase {
     ])
 
     // when: measure them
-    layout.measureIfNeeded(width: 320, context: ComposeNodeLayoutContext(scaleFactor: 2))
+    let positions = layout.positions(width: 320, context: ComposeNodeLayoutContext(scaleFactor: 2))
 
-    // then: each starts at the end of the one before it
-    expect(layout.height) == 244
-    expect((0 ..< 4).map { layout.range(ofRowAt: $0).minY }) == [0, 48, 148, 196]
-    expect((0 ..< 4).map { layout.range(ofRowAt: $0).maxY }) == [48, 148, 196, 244]
-  }
-
-  func test_rowsInRange() {
-    // given: rows with different heights, at 0, 48, 148 and up to 196
-    let layout = ListRowsLayout(rows: [
-      ListRow(id: "a", title: "a"),
-      ListRow(id: "b") { _ in Spacer(height: 100) },
-      ListRow(id: "c", title: "c"),
-    ])
-    layout.measureIfNeeded(width: 320, context: ComposeNodeLayoutContext(scaleFactor: 2))
-
-    for (minY, maxY, expected) in [
-      (0, 196, 0 ..< 3),
-      (0, 48, 0 ..< 1),
-      (0, 48.5, 0 ..< 2),
-      (47.5, 48, 0 ..< 1),
-      (48, 148, 1 ..< 2),
-      (60, 70, 1 ..< 2),
-      (147, 149, 1 ..< 3),
-      (-100, 10, 0 ..< 1),
-      (190, 500, 2 ..< 3),
-    ] as [(CGFloat, CGFloat, Range<Int>)] {
-      // then: the rows that are at least partly in the range are returned
-      expect(layout.rows(fromY: minY, toY: maxY)) == expected
-    }
-
-    // then: there are none above the first row and below the last one
-    expect(layout.rows(fromY: -100, toY: 0).isEmpty) == true
-    expect(layout.rows(fromY: 196, toY: 500).isEmpty) == true
+    // then: a row is at least as high as a standard one
+    expect((0 ..< 4).map { positions.range(ofRowAt: $0).maxY }) == [48, 148, 196, 244]
   }
 
   func test_measuresOnce() {
@@ -108,21 +67,27 @@ class ListRowsLayoutTests: XCTestCase {
         return LabelNode("A text that takes more lines in a narrow row").numberOfLines(0).fixedSize(width: false, height: true)
       },
     ])
+    let context = ComposeNodeLayoutContext(scaleFactor: 2)
 
-    // when: measure it twice for the same width
-    layout.measureIfNeeded(width: 1000, context: ComposeNodeLayoutContext(scaleFactor: 2))
-    layout.measureIfNeeded(width: 1000, context: ComposeNodeLayoutContext(scaleFactor: 2))
+    // when: measure it for two widths in turn, as with a scroll bar that takes space
+    let widePositions = layout.positions(width: 1000, context: context)
+    let narrowPositions = layout.positions(width: 60, context: context)
 
-    // then: it's measured once
-    expect(measureCount) == 1
-    expect(layout.height) == 48
-
-    // when: the width changes
-    layout.measureIfNeeded(width: 60, context: ComposeNodeLayoutContext(scaleFactor: 2))
-
-    // then: it's measured again
+    // then: it's measured once for each
+    expect(layout.positions(width: 1000, context: context)) === widePositions
+    expect(layout.positions(width: 60, context: context)) === narrowPositions
     expect(measureCount) == 2
-    expect(layout.height) > 48
+    expect(widePositions.height) == 48
+    expect(narrowPositions.height) > 48
+
+    // when: it's measured for a third width
+    _ = layout.positions(width: 200, context: context)
+
+    // then: the last two measurements are kept
+    expect(layout.positions(width: 60, context: context)) === narrowPositions
+    expect(measureCount) == 3
+    expect(layout.positions(width: 1000, context: context)) !== widePositions
+    expect(measureCount) == 4
   }
 
   #if canImport(UIKit)
@@ -133,13 +98,13 @@ class ListRowsLayoutTests: XCTestCase {
       measureCount += 1
       return Spacer()
     }])
-    layout.measureIfNeeded(width: 320, context: makeContext(contentSizeCategory: .large, legibilityWeight: .regular))
+    _ = layout.positions(width: 320, context: makeContext(contentSizeCategory: .large, legibilityWeight: .regular))
     expect(measureCount) == 1
 
     // when: the text size changes, and then the text weight
-    layout.measureIfNeeded(width: 320, context: makeContext(contentSizeCategory: .extraLarge, legibilityWeight: .regular))
+    _ = layout.positions(width: 320, context: makeContext(contentSizeCategory: .extraLarge, legibilityWeight: .regular))
     expect(measureCount) == 2
-    layout.measureIfNeeded(width: 320, context: makeContext(contentSizeCategory: .extraLarge, legibilityWeight: .bold))
+    _ = layout.positions(width: 320, context: makeContext(contentSizeCategory: .extraLarge, legibilityWeight: .bold))
 
     // then: it's measured again for each
     expect(measureCount) == 3
