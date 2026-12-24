@@ -201,21 +201,14 @@ public extension NSWindow {
   /// - Returns: A token to cancel the callback. The callback stays added if the token isn't kept.
   @discardableResult
   func onFrameChanged(block: @escaping (_ frame: CGRect) -> Void) -> CancellableToken {
-    let events = events
-    let token = CancellableTokenGroup(
+    CancellableTokenGroup(
       tokens: [
         events.didMove.addCallback(block, to: self),
         events.didResize.addCallback(block, to: self),
       ],
-      cancel: { [weak events] token in
-        guard let events else {
-          return
-        }
-        token.remove(from: &events.frameTokens)
-      }
+      cancelOnDeallocate: false,
+      cancel: { _ in }
     )
-    token.store(in: &events.frameTokens)
-    return token
   }
 }
 
@@ -337,9 +330,6 @@ private final class WindowEvents {
   let didResize = WindowEvent<CGRect>([NSWindow.didResizeNotification: { $0.frame }])
   let didEndLiveResize = WindowEvent<CGSize>([NSWindow.didEndLiveResizeNotification: { $0.frame.size }])
 
-  /// The tokens of the frame callbacks, which are callbacks of both `didMove` and `didResize`.
-  var frameTokens = OrderedDictionary<ObjectIdentifier, CancellableTokenGroup>()
-
   let willMiniaturize = WindowEvent<Void>([NSWindow.willMiniaturizeNotification: { _ in }])
   let didMiniaturize = WindowEvent<Void>([NSWindow.didMiniaturizeNotification: { _ in }])
   let didDeminiaturize = WindowEvent<Void>([NSWindow.didDeminiaturizeNotification: { _ in }])
@@ -362,7 +352,10 @@ private class WindowEvent<Value> {
   private let appNotifications: Notifications
 
   private var observers: [NSObjectProtocol] = []
-  private var callbacks = OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(Value) -> Void>>()
+
+  /// The callbacks by id, in the order they were added.
+  private var callbacks = OrderedDictionary<Int, (Value) -> Void>()
+  private var nextCallbackId = 0
 
   /// Creates an event.
   ///
@@ -391,15 +384,18 @@ private class WindowEvent<Value> {
       startObserving(window)
     }
 
-    let token = ValueCancellableToken(value: callback, cancel: { [weak self] token in
-      self?.removeCallback(token)
+    let id = nextCallbackId
+    nextCallbackId += 1
+    callbacks[id] = callback
+
+    // the token doesn't hold the callback, so a callback that captures its own token doesn't leak
+    return SimpleCancellableToken(cancelOnDeallocate: false, cancel: { [weak self] _ in
+      self?.removeCallback(id)
     })
-    token.store(in: &callbacks)
-    return token
   }
 
-  private func removeCallback(_ token: ValueCancellableToken<(Value) -> Void>) {
-    token.remove(from: &callbacks)
+  private func removeCallback(_ id: Int) {
+    callbacks.removeValue(forKey: id)
     if callbacks.isEmpty {
       stopObserving()
     }
@@ -433,8 +429,8 @@ private class WindowEvent<Value> {
   ///
   /// - Parameter value: Gets the current value for each callback, since an earlier callback can change it.
   func callCallbacks(value: () -> Value) {
-    for token in callbacks.values where callbacks[ObjectIdentifier(token)] != nil {
-      token.value(value())
+    for id in callbacks.keys {
+      callbacks[id]?(value())
     }
   }
 }

@@ -606,21 +606,19 @@ class NSWindow_EventsTests: XCTestCase {
       let window = makeWindow()
       var callCount = 0
       weak var token: CancellableToken?
-      token = event.addCallback(window) { callCount += 1 }
+      autoreleasepool {
+        token = event.addCallback(window) { callCount += 1 }
+      }
 
-      // when: the event happens
-      post(event, window)
-
-      // then: the callback is called
-      expect(callCount, event.name) == 1
-
-      // when: the event happens after cancelling with a weak reference to the token
-      token?.cancel()
-      post(event, window)
-
-      // then: the callback isn't called, and the window released the token
-      expect(callCount, event.name) == 1
+      // then: the token is deallocated
       expect(token, event.name) == nil
+
+      // when: the event happens twice
+      post(event, window)
+      post(event, window)
+
+      // then: the callback is called each time
+      expect(callCount, event.name) == 2
     }
   }
 
@@ -756,6 +754,64 @@ class NSWindow_EventsTests: XCTestCase {
   }
 
   // MARK: - Deallocation
+
+  func test_callbackCancelsItself_isDeallocated() {
+    for event in Self.events {
+      // given: a window with a callback that captures the window and its own token
+      weak var weakWindow: NSWindow?
+      weak var weakToken: CancellableToken?
+      weak var weakObject: NSObject?
+      var callCount = 0
+      autoreleasepool {
+        let window = makeWindow()
+        weakWindow = window
+        let object = NSObject()
+        weakObject = object
+        var token: CancellableToken?
+        token = event.addCallback(window) {
+          callCount += 1
+          token?.cancel()
+          _ = (window, object)
+        }
+        weakToken = token
+
+        // when: the event happens twice, and the callback cancels itself the first time
+        post(event, window)
+        post(event, window)
+      }
+
+      // then: the callback is called once, and everything is deallocated
+      expect(callCount, event.name) == 1
+      expect(weakToken, event.name) == nil
+      expect(weakObject, event.name) == nil
+      expect(weakWindow, event.name) == nil
+    }
+  }
+
+  func test_windowDeallocated_callbackCapturesItsToken() {
+    for event in Self.events {
+      // given: a window with a callback that captures its own token
+      weak var weakToken: CancellableToken?
+      weak var weakObject: NSObject?
+      autoreleasepool {
+        let window = makeWindow()
+        let object = NSObject()
+        weakObject = object
+        var token: CancellableToken?
+        token = event.addCallback(window) {
+          token?.cancel()
+          _ = object
+        }
+        weakToken = token
+
+        // when: the window is released, with the callback still added
+      }
+
+      // then: the callback and its token are deallocated
+      expect(weakToken, event.name) == nil
+      expect(weakObject, event.name) == nil
+    }
+  }
 
   func test_windowDeallocated_withCallbacks() {
     for event in Self.events {
