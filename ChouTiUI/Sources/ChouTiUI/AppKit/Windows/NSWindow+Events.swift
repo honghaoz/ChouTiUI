@@ -429,11 +429,13 @@ private class WindowEvent<Value> {
     observers = []
   }
 
-  /// Calls the callbacks in the order they were added.
+  /// Calls the callbacks in the order they were added, except the ones that an earlier callback cancelled.
   ///
   /// - Parameter value: Gets the current value for each callback, since an earlier callback can change it.
   func callCallbacks(value: () -> Value) {
-    callbacks.values.forEach { $0.value(value()) }
+    for token in callbacks.values where callbacks[ObjectIdentifier(token)] != nil {
+      token.value(value())
+    }
   }
 }
 

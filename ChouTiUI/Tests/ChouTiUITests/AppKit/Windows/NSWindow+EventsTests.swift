@@ -665,7 +665,7 @@ class NSWindow_EventsTests: XCTestCase {
     }
   }
 
-  func test_cancel_inEarlierCallback_stillCallsCancelledCallback() {
+  func test_cancel_inEarlierCallback() {
     for event in Self.events {
       // given: a window whose first callback cancels the second one
       let window = makeWindow()
@@ -680,19 +680,12 @@ class NSWindow_EventsTests: XCTestCase {
       // when: the event happens
       post(event, window)
 
-      // then: the cancelled callback is still called for this event
-      expect(calls, event.name) == [1, 2]
-
-      // when: the event happens again
-      calls = []
-      post(event, window)
-
       // then: the cancelled callback isn't called
       expect(calls, event.name) == [1]
     }
   }
 
-  func test_cancel_allInFirstCallback_stillCallsCancelledCallbacks() {
+  func test_cancel_allInFirstCallback() {
     for event in Self.events {
       // given: a window whose first callback cancels every callback
       let window = makeWindow()
@@ -708,8 +701,8 @@ class NSWindow_EventsTests: XCTestCase {
       post(event, window)
       post(event, window)
 
-      // then: every callback is called for the first event only
-      expect(calls, event.name) == [1, 2]
+      // then: only the first callback is called, for the first event
+      expect(calls, event.name) == [1]
     }
   }
 
