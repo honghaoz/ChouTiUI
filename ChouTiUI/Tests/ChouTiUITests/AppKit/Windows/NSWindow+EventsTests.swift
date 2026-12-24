@@ -1,0 +1,820 @@
+//
+//  NSWindow+EventsTests.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/23/26.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+#if canImport(AppKit)
+
+import AppKit
+
+import ChouTi
+
+import ChouTiTest
+
+import ChouTiUI
+
+@MainActor
+class NSWindow_EventsTests: XCTestCase {
+
+  // MARK: - Close
+
+  func test_onWillClose() {
+    // given: a window with a callback
+    let window = makeWindow()
+    var callCount = 0
+    window.onWillClose { callCount += 1 }
+
+    // when: the window closes
+    window.close()
+
+    // then: the callback is called once
+    expect(callCount) == 1
+  }
+
+  func test_onWillClose_closeAgainInCallback() {
+    // given: a window whose callback closes the window again
+    let window = makeWindow()
+    var notificationCount = 0
+    let observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { _ in
+      notificationCount += 1
+    }
+    defer {
+      NotificationCenter.default.removeObserver(observer)
+    }
+
+    var callCount = 0
+    var isClosingAfterClosingAgain: Bool?
+    window.onWillClose { [weak window] in
+      callCount += 1
+      window?.close()
+      isClosingAfterClosingAgain = window?.isClosing
+    }
+
+    // when: the window closes
+    window.close()
+
+    // then: the window reports the second close, but the callback isn't called again
+    expect(notificationCount) == 2
+    expect(callCount) == 1
+    expect(isClosingAfterClosingAgain) == true
+    expect(window.isClosing) == false
+  }
+
+  func test_isClosing() {
+    // given: a window with two callbacks
+    let window = makeWindow()
+    var values: [Bool?] = []
+    window.onWillClose { [weak window] in values.append(window?.isClosing) }
+    window.onWillClose { [weak window] in values.append(window?.isClosing) }
+
+    // then: it's not closing before it closes
+    expect(window.isClosing) == false
+
+    // when: the window closes
+    window.close()
+
+    // then: it's closing only while the callbacks are called
+    expect(values) == [true, true]
+    expect(window.isClosing) == false
+  }
+
+  func test_isClosing_lastCallbackCancelledWhileClosing() {
+    // given: a window whose only callback cancels itself
+    let window = makeWindow()
+    var token: CancellableToken?
+    var isClosing: Bool?
+    token = window.onWillClose { [weak window] in
+      token?.cancel()
+      isClosing = window?.isClosing
+    }
+
+    // when: the window closes
+    window.close()
+
+    // then: it's still closing after the callback is cancelled
+    expect(isClosing) == true
+    expect(window.isClosing) == false
+  }
+
+  func test_isClosing_withoutWillCloseCallbacks_isFalseWhileClosing() {
+    // given: a window without a will close callback
+    let window = makeWindow()
+    var isClosing: Bool?
+    let observer = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { [weak window] _ in
+      MainActor.assumeIsolated {
+        isClosing = window?.isClosing
+      }
+    }
+    defer {
+      NotificationCenter.default.removeObserver(observer)
+    }
+
+    // when: the window closes
+    window.close()
+
+    // then: it's not reported as closing
+    expect(isClosing) == false
+  }
+
+  // MARK: - Key Window
+
+  func test_onKeyChanged() {
+    // given: a window with a callback
+    let window = makeWindow()
+    var values: [Bool] = []
+    window.onKeyChanged { values.append($0) }
+
+    // when: the window becomes key
+    window.isKeyWindow = true
+    window.becomeKey()
+
+    // then: the callback gets true
+    expect(values) == [true]
+
+    // when: the window resigns key
+    window.isKeyWindow = false
+    window.resignKey()
+
+    // then: the callback gets false
+    expect(values) == [true, false]
+  }
+
+  func test_onKeyChanged_windowNotKeyYetWhenItBecomesKey() {
+    // given: a window that isn't the key window
+    let window = makeWindow()
+    var values: [Bool] = []
+    window.onKeyChanged { values.append($0) }
+
+    // when: it reports that it became key before `isKeyWindow` is true
+    window.becomeKey()
+
+    // then: the callback gets the current value of `isKeyWindow`
+    expect(values) == [false]
+  }
+
+  func test_onKeyChanged_appBecomesActive_callsWithUnchangedValue() {
+    // given: a key window and another window
+    let keyWindow = makeWindow()
+    keyWindow.isKeyWindow = true
+    let otherWindow = makeWindow()
+    var keyWindowValues: [Bool] = []
+    var otherWindowValues: [Bool] = []
+    keyWindow.onKeyChanged { keyWindowValues.append($0) }
+    otherWindow.onKeyChanged { otherWindowValues.append($0) }
+
+    // when: the app becomes active
+    NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApplication.shared)
+
+    // then: both callbacks are called, though no window changed
+    expect(keyWindowValues) == [true]
+    expect(otherWindowValues) == [false]
+  }
+
+  func test_onKeyChanged_callImmediately() {
+    // given: a key window and another window
+    let keyWindow = makeWindow()
+    keyWindow.isKeyWindow = true
+    let otherWindow = makeWindow()
+    var values: [Bool] = []
+
+    // when: adding callbacks to call immediately
+    keyWindow.onKeyChanged(callImmediately: true) { values.append($0) }
+    otherWindow.onKeyChanged(callImmediately: true) { values.append($0) }
+
+    // then: they are called with the current values
+    expect(values) == [true, false]
+
+    // when: adding a callback without calling it immediately
+    keyWindow.onKeyChanged { values.append($0) }
+
+    // then: it isn't called
+    expect(values) == [true, false]
+  }
+
+  // MARK: - Main Window
+
+  func test_onMainChanged() {
+    // given: a window with a callback
+    let window = makeWindow()
+    var values: [Bool] = []
+    window.onMainChanged { values.append($0) }
+
+    // when: the window becomes main, then resigns main
+    window.becomeMain()
+    window.resignMain()
+
+    // then: the callback gets both changes
+    expect(values) == [true, false]
+  }
+
+  func test_onMainChanged_callImmediately() {
+    // given: a main window and another window
+    let mainWindow = MainWindow()
+    let otherWindow = makeWindow()
+    var values: [Bool] = []
+
+    // when: adding callbacks to call immediately
+    mainWindow.onMainChanged(callImmediately: true) { values.append($0) }
+    otherWindow.onMainChanged(callImmediately: true) { values.append($0) }
+
+    // then: they are called with the current values
+    expect(values) == [true, false]
+
+    // when: adding a callback without calling it immediately
+    mainWindow.onMainChanged { values.append($0) }
+
+    // then: it isn't called
+    expect(values) == [true, false]
+  }
+
+  // MARK: - Full Screen
+
+  func test_onFullScreenMode() {
+    // given: a window with a callback for each phase
+    let window = makeWindow()
+    var calls: [String] = []
+    window.onFullScreenModeWillChange { calls.append("will \($0)") }
+    window.onFullScreenModeChanged { calls.append("did \($0)") }
+
+    // when: the window enters full screen
+    post(NSWindow.willEnterFullScreenNotification, window)
+    post(NSWindow.didEnterFullScreenNotification, window)
+
+    // then: each callback is called once with true
+    expect(calls) == ["will true", "did true"]
+
+    // when: the window exits full screen
+    calls = []
+    post(NSWindow.willExitFullScreenNotification, window)
+    post(NSWindow.didExitFullScreenNotification, window)
+
+    // then: each callback is called once with false
+    expect(calls) == ["will false", "did false"]
+  }
+
+  func test_onFullScreenMode_cancelOnePhase() {
+    // given: a window with a callback for each phase
+    let window = makeWindow()
+    var calls: [String] = []
+    let willChangeToken = window.onFullScreenModeWillChange { calls.append("will \($0)") }
+    window.onFullScreenModeChanged { calls.append("did \($0)") }
+
+    // when: the window enters full screen after one callback is cancelled
+    willChangeToken.cancel()
+    post(NSWindow.willEnterFullScreenNotification, window)
+    post(NSWindow.didEnterFullScreenNotification, window)
+
+    // then: the other callback is still called
+    expect(calls) == ["did true"]
+  }
+
+  // MARK: - Move
+
+  func test_onWillMove() {
+    // given: a window with a callback
+    let window = makeWindow()
+    var frames: [CGRect] = []
+    window.onWillMove { frames.append($0) }
+
+    // when: the window is about to move
+    post(NSWindow.willMoveNotification, window)
+
+    // then: the callback gets the frame before the move
+    expect(frames) == [CGRect(x: 0, y: 0, width: 500, height: 500)]
+  }
+
+  func test_onMoved() {
+    // given: a window with a callback
+    let window = makeWindow()
+    var frames: [CGRect] = []
+    window.onMoved { frames.append($0) }
+
+    // when: the window moves
+    window.setFrameOrigin(CGPoint(x: 50, y: 60))
+
+    // then: the callback gets the new frame
+    expect(frames) == [CGRect(x: 50, y: 60, width: 500, height: 500)]
+  }
+
+  // MARK: - Resize
+
+  func test_onWillResize_onEndResize() {
+    // given: a window with a callback for the start and the end of a live resize
+    let window = makeWindow()
+    var willResizeSizes: [CGSize] = []
+    var endResizeSizes: [CGSize] = []
+    window.onWillResize { willResizeSizes.append($0) }
+    window.onEndResize { endResizeSizes.append($0) }
+
+    // when: a live resize starts
+    post(NSWindow.willStartLiveResizeNotification, window)
+
+    // then: the start callback gets the size before the resize
+    expect(willResizeSizes) == [CGSize(width: 500, height: 500)]
+    expect(endResizeSizes) == []
+
+    // when: the live resize changes the size, then ends
+    window.setContentSize(CGSize(width: 300, height: 200))
+    post(NSWindow.didEndLiveResizeNotification, window)
+
+    // then: the end callback gets the size after the resize
+    expect(willResizeSizes) == [CGSize(width: 500, height: 500)]
+    expect(endResizeSizes) == [CGSize(width: 300, height: 200)]
+  }
+
+  func test_onWillResize_onEndResize_notLiveResize() {
+    // given: a window with a callback for the start and the end of a live resize
+    let window = makeWindow()
+    var callCount = 0
+    window.onWillResize { _ in callCount += 1 }
+    window.onEndResize { _ in callCount += 1 }
+
+    // when: the window resizes without a live resize
+    window.setContentSize(CGSize(width: 300, height: 200))
+
+    // then: no callback is called
+    expect(callCount) == 0
+  }
+
+  func test_onResized() {
+    // given: a window with a callback
+    let window = makeWindow()
+    var sizes: [CGSize] = []
+    window.onResized { sizes.append($0) }
+
+    // when: the window resizes
+    window.setContentSize(CGSize(width: 300, height: 200))
+
+    // then: the callback gets the new size
+    expect(sizes) == [CGSize(width: 300, height: 200)]
+  }
+
+  // MARK: - Frame
+
+  func test_onFrameChanged() {
+    // given: a window with a callback
+    let window = makeWindow()
+    var frames: [CGRect] = []
+    window.onFrameChanged { frames.append($0) }
+
+    // when: the window moves
+    window.setFrameOrigin(CGPoint(x: 50, y: 60))
+
+    // then: the callback gets the new frame
+    expect(frames) == [CGRect(x: 50, y: 60, width: 500, height: 500)]
+
+    // when: the window resizes in place
+    frames = []
+    window.setFrame(CGRect(x: 50, y: 60, width: 300, height: 200), display: false)
+
+    // then: the callback gets the new frame
+    expect(frames) == [CGRect(x: 50, y: 60, width: 300, height: 200)]
+  }
+
+  func test_onFrameChanged_moveAndResizeInOneChange_callsOnce() {
+    // given: a window with a callback for each kind of frame change
+    let window = makeWindow()
+    var frames: [CGRect] = []
+    var movedFrames: [CGRect] = []
+    var sizes: [CGSize] = []
+    window.onFrameChanged { frames.append($0) }
+    window.onMoved { movedFrames.append($0) }
+    window.onResized { sizes.append($0) }
+
+    // when: one change moves and resizes the window
+    window.setFrame(CGRect(x: 50, y: 60, width: 300, height: 200), display: false)
+
+    // then: AppKit reports only the resize
+    expect(frames) == [CGRect(x: 50, y: 60, width: 300, height: 200)]
+    expect(sizes) == [CGSize(width: 300, height: 200)]
+    expect(movedFrames) == []
+  }
+
+  func test_onFrameChanged_moveAndResizeBothReported_callsTwice() {
+    // given: a window with a callback
+    let window = makeWindow()
+    var frames: [CGRect] = []
+    window.onFrameChanged { frames.append($0) }
+
+    // when: the window reports both a move and a resize
+    post(NSWindow.didMoveNotification, window)
+    post(NSWindow.didResizeNotification, window)
+
+    // then: the callback is called for each, with the same frame
+    expect(frames) == [window.frame, window.frame]
+  }
+
+  func test_onFrameChanged_calledInOrderWithOtherCallbacks() {
+    // given: a window with callbacks for frame changes between callbacks for moves and resizes
+    let window = makeWindow()
+    var calls: [String] = []
+    window.onMoved { _ in calls.append("moved 1") }
+    window.onResized { _ in calls.append("resized 1") }
+    window.onFrameChanged { _ in calls.append("frame") }
+    window.onMoved { _ in calls.append("moved 2") }
+    window.onResized { _ in calls.append("resized 2") }
+
+    // when: the window moves
+    window.setFrameOrigin(CGPoint(x: 50, y: 60))
+
+    // then: the callbacks are called in the order they were added
+    expect(calls) == ["moved 1", "frame", "moved 2"]
+
+    // when: the window resizes
+    calls = []
+    window.setContentSize(CGSize(width: 300, height: 200))
+
+    // then: the callbacks are called in the order they were added
+    expect(calls) == ["resized 1", "frame", "resized 2"]
+  }
+
+  // MARK: - Miniaturize
+
+  func test_onMiniaturize() {
+    // given: a window with a callback for each phase
+    let window = makeWindow()
+    var calls: [String] = []
+    window.onWillMiniaturize { calls.append("will miniaturize") }
+    window.onMiniaturized { calls.append("miniaturized") }
+    window.onDeminiaturized { calls.append("deminiaturized") }
+
+    // when: the window miniaturizes
+    post(NSWindow.willMiniaturizeNotification, window)
+    post(NSWindow.didMiniaturizeNotification, window)
+
+    // then: only the callbacks for miniaturizing are called
+    expect(calls) == ["will miniaturize", "miniaturized"]
+
+    // when: the window deminiaturizes
+    calls = []
+    post(NSWindow.didDeminiaturizeNotification, window)
+
+    // then: only the callback for deminiaturizing is called
+    expect(calls) == ["deminiaturized"]
+  }
+
+  // MARK: - Occlusion State
+
+  func test_onOcclusionStateChanged() {
+    // given: a window with a callback
+    let window = OcclusionWindow()
+    var states: [NSWindow.OcclusionState] = []
+    window.onOcclusionStateChanged { states.append($0) }
+
+    // when: the window becomes visible, then hidden
+    window.state = .visible
+    post(NSWindow.didChangeOcclusionStateNotification, window)
+    window.state = []
+    post(NSWindow.didChangeOcclusionStateNotification, window)
+
+    // then: the callback gets both states
+    expect(states) == [.visible, []]
+  }
+
+  // MARK: - Screen
+
+  func test_onScreenChanged() {
+    // given: a window with a callback
+    let window = makeWindow()
+    var callCount = 0
+    window.onScreenChanged { callCount += 1 }
+
+    // when: the window changes screen
+    post(NSWindow.didChangeScreenNotification, window)
+
+    // then: the callback is called
+    expect(callCount) == 1
+  }
+
+  // MARK: - Every Event
+
+  func test_callOrder() {
+    for event in Self.events {
+      // given: a window with three callbacks
+      let window = makeWindow()
+      var calls: [Int] = []
+      for index in 1 ... 3 {
+        event.addCallback(window) { calls.append(index) }
+      }
+
+      // when: the event happens
+      post(event.notification, window)
+
+      // then: the callbacks are called in the order they were added
+      expect(calls, event.name) == [1, 2, 3]
+    }
+  }
+
+  func test_otherWindow() {
+    for event in Self.events {
+      // given: two windows with a callback each
+      let window1 = makeWindow()
+      let window2 = makeWindow()
+      var calls: [Int] = []
+      event.addCallback(window1) { calls.append(1) }
+      event.addCallback(window2) { calls.append(2) }
+
+      // when: the event happens in one window
+      post(event.notification, window2)
+
+      // then: only its callback is called
+      expect(calls, event.name) == [2]
+    }
+  }
+
+  func test_token_notKept() {
+    for event in Self.events {
+      // given: a window with a callback whose token isn't kept
+      let window = makeWindow()
+      var callCount = 0
+      weak var token: CancellableToken?
+      token = event.addCallback(window) { callCount += 1 }
+
+      // when: the event happens
+      post(event.notification, window)
+
+      // then: the callback is called
+      expect(callCount, event.name) == 1
+
+      // when: the event happens after cancelling with a weak reference to the token
+      token?.cancel()
+      post(event.notification, window)
+
+      // then: the callback isn't called, and the window released the token
+      expect(callCount, event.name) == 1
+      expect(token, event.name) == nil
+    }
+  }
+
+  func test_cancel_oneOfSeveral() {
+    for event in Self.events {
+      // given: a window with three callbacks
+      let window = makeWindow()
+      var calls: [Int] = []
+      let tokens = (1 ... 3).map { index in
+        event.addCallback(window) { calls.append(index) }
+      }
+
+      // when: the event happens after one callback is cancelled twice
+      tokens[1].cancel()
+      tokens[1].cancel()
+      post(event.notification, window)
+
+      // then: the other callbacks are called
+      expect(calls, event.name) == [1, 3]
+    }
+  }
+
+  func test_cancel_last_thenAddAgain() {
+    for event in Self.events {
+      // given: a window whose only callback is cancelled
+      let window = makeWindow()
+      var calls: [Int] = []
+      event.addCallback(window) { calls.append(1) }.cancel()
+
+      // when: the event happens
+      post(event.notification, window)
+
+      // then: the callback isn't called
+      expect(calls, event.name) == []
+
+      // when: the event happens after adding a callback again
+      event.addCallback(window) { calls.append(2) }
+      post(event.notification, window)
+
+      // then: the new callback is called once
+      expect(calls, event.name) == [2]
+    }
+  }
+
+  func test_cancel_inEarlierCallback_stillCallsCancelledCallback() {
+    for event in Self.events {
+      // given: a window whose first callback cancels the second one
+      let window = makeWindow()
+      var calls: [Int] = []
+      var token: CancellableToken?
+      event.addCallback(window) {
+        calls.append(1)
+        token?.cancel()
+      }
+      token = event.addCallback(window) { calls.append(2) }
+
+      // when: the event happens
+      post(event.notification, window)
+
+      // then: the cancelled callback is still called for this event
+      expect(calls, event.name) == [1, 2]
+
+      // when: the event happens again
+      calls = []
+      post(event.notification, window)
+
+      // then: the cancelled callback isn't called
+      expect(calls, event.name) == [1]
+    }
+  }
+
+  func test_cancel_allInFirstCallback_stillCallsCancelledCallbacks() {
+    for event in Self.events {
+      // given: a window whose first callback cancels every callback
+      let window = makeWindow()
+      var calls: [Int] = []
+      var tokens: [CancellableToken] = []
+      tokens.append(event.addCallback(window) {
+        calls.append(1)
+        tokens.forEach { $0.cancel() }
+      })
+      tokens.append(event.addCallback(window) { calls.append(2) })
+
+      // when: the event happens twice
+      post(event.notification, window)
+      post(event.notification, window)
+
+      // then: every callback is called for the first event only
+      expect(calls, event.name) == [1, 2]
+    }
+  }
+
+  func test_addCallback_inCallback() {
+    for event in Self.events {
+      // given: a window whose callback adds another callback
+      let window = makeWindow()
+      var calls: [Int] = []
+      var isAdded = false
+      event.addCallback(window) { [weak window] in
+        calls.append(1)
+        if let window, !isAdded {
+          isAdded = true
+          event.addCallback(window) { calls.append(2) }
+        }
+      }
+
+      // when: the event happens
+      post(event.notification, window)
+
+      // then: the new callback isn't called for this event
+      expect(calls, event.name) == [1]
+
+      // when: the event happens again
+      calls = []
+      post(event.notification, window)
+
+      // then: both callbacks are called
+      expect(calls, event.name) == [1, 2]
+    }
+  }
+
+  func test_changeInCallback_laterCallbackGetsCurrentValue() {
+    // given: a window whose first callback moves the window again
+    let window = makeWindow()
+    var origins: [CGPoint] = []
+    var isMovedAgain = false
+    window.onMoved { [weak window] _ in
+      if !isMovedAgain {
+        isMovedAgain = true
+        window?.setFrameOrigin(CGPoint(x: 70, y: 80))
+      }
+    }
+    window.onMoved { origins.append($0.origin) }
+
+    // when: the window moves
+    window.setFrameOrigin(CGPoint(x: 50, y: 60))
+
+    // then: the second callback gets the latest frame for both moves
+    expect(origins) == [CGPoint(x: 70, y: 80), CGPoint(x: 70, y: 80)]
+  }
+
+  // MARK: - Deallocation
+
+  func test_windowDeallocated_withCallbacks() {
+    for event in Self.events {
+      // given: a window with a callback that keeps an object
+      weak var weakWindow: NSWindow?
+      weak var weakObject: NSObject?
+      var token: CancellableToken?
+      autoreleasepool {
+        let window = makeWindow()
+        weakWindow = window
+        let object = NSObject()
+        weakObject = object
+
+        // when: the window is released, with the callback still added
+        event.addCallback(window) { _ = object }
+        token = event.addCallback(window) {}
+      }
+
+      // then: the window and the callback are deallocated
+      expect(weakWindow, event.name) == nil
+      expect(weakObject, event.name) == nil
+
+      // then: cancelling afterwards does nothing
+      token?.cancel()
+    }
+  }
+
+  func test_windowDeallocated_withoutCallbacksLeft() {
+    for event in Self.events {
+      // given: a window whose only callback is cancelled
+      weak var weakWindow: NSWindow?
+      autoreleasepool {
+        let window = makeWindow()
+        weakWindow = window
+
+        // when: the window is released
+        event.addCallback(window) {}.cancel()
+      }
+
+      // then: the window is deallocated
+      expect(weakWindow, event.name) == nil
+    }
+  }
+
+  // MARK: - Helpers
+
+  /// A window event, with one of the notifications that report it.
+  private struct Event {
+
+    let name: String
+    let notification: Notification.Name
+
+    /// Adds a callback for the event to a window.
+    let add: @MainActor (_ window: NSWindow, _ callback: @escaping () -> Void) -> CancellableToken
+
+    @MainActor
+    @discardableResult
+    func addCallback(_ window: NSWindow, _ callback: @escaping () -> Void) -> CancellableToken {
+      add(window, callback)
+    }
+  }
+
+  private static let events: [Event] = [
+    Event(name: "onWillClose", notification: NSWindow.willCloseNotification) { window, callback in window.onWillClose(block: callback) },
+    Event(name: "onKeyChanged", notification: NSWindow.didBecomeKeyNotification) { window, callback in window.onKeyChanged { _ in callback() } },
+    Event(name: "onMainChanged", notification: NSWindow.didBecomeMainNotification) { window, callback in window.onMainChanged { _ in callback() } },
+    Event(name: "onFullScreenModeWillChange", notification: NSWindow.willEnterFullScreenNotification) { window, callback in window.onFullScreenModeWillChange { _ in callback() } },
+    Event(name: "onFullScreenModeChanged", notification: NSWindow.didEnterFullScreenNotification) { window, callback in window.onFullScreenModeChanged { _ in callback() } },
+    Event(name: "onWillMove", notification: NSWindow.willMoveNotification) { window, callback in window.onWillMove { _ in callback() } },
+    Event(name: "onMoved", notification: NSWindow.didMoveNotification) { window, callback in window.onMoved { _ in callback() } },
+    Event(name: "onWillResize", notification: NSWindow.willStartLiveResizeNotification) { window, callback in window.onWillResize { _ in callback() } },
+    Event(name: "onResized", notification: NSWindow.didResizeNotification) { window, callback in window.onResized { _ in callback() } },
+    Event(name: "onEndResize", notification: NSWindow.didEndLiveResizeNotification) { window, callback in window.onEndResize { _ in callback() } },
+    Event(name: "onFrameChanged (move)", notification: NSWindow.didMoveNotification) { window, callback in window.onFrameChanged { _ in callback() } },
+    Event(name: "onFrameChanged (resize)", notification: NSWindow.didResizeNotification) { window, callback in window.onFrameChanged { _ in callback() } },
+    Event(name: "onWillMiniaturize", notification: NSWindow.willMiniaturizeNotification) { window, callback in window.onWillMiniaturize(block: callback) },
+    Event(name: "onMiniaturized", notification: NSWindow.didMiniaturizeNotification) { window, callback in window.onMiniaturized(block: callback) },
+    Event(name: "onDeminiaturized", notification: NSWindow.didDeminiaturizeNotification) { window, callback in window.onDeminiaturized(block: callback) },
+    Event(name: "onOcclusionStateChanged", notification: NSWindow.didChangeOcclusionStateNotification) { window, callback in window.onOcclusionStateChanged { _ in callback() } },
+    Event(name: "onScreenChanged", notification: NSWindow.didChangeScreenNotification) { window, callback in window.onScreenChanged(block: callback) },
+  ]
+
+  private func makeWindow() -> TestWindow {
+    let window = TestWindow()
+    window.isReleasedWhenClosed = false
+    return window
+  }
+
+  private func post(_ name: Notification.Name, _ window: NSWindow) {
+    NotificationCenter.default.post(name: name, object: window)
+  }
+}
+
+/// A window that is always the main window.
+private final class MainWindow: NSWindow {
+
+  override var isMainWindow: Bool { true }
+}
+
+/// A window with an occlusion state to set.
+private final class OcclusionWindow: NSWindow {
+
+  var state: NSWindow.OcclusionState = []
+
+  override var occlusionState: NSWindow.OcclusionState { state }
+}
+
+#endif
