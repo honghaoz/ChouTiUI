@@ -337,7 +337,8 @@ private final class RowHost {
     self.isSelected = isSelected
     view = ComposeView { [weak self] in
       if let self {
-        self.row.makeNode(height: self.row.testHeight, isSelected: self.isSelected, listHighlight: .blue, onTap: { [weak self] in self?.row.action?() })
+        self.row.makeNode(isSelected: self.isSelected, listHighlight: .blue, onTap: { [weak self] in self?.row.action?() })
+          .frame(width: .flexible, height: self.row.testHeight)
       }
     }
     window = RouterTestWindow(view: view)

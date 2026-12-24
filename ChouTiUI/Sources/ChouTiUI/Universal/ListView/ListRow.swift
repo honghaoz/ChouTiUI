@@ -96,6 +96,9 @@ public struct ListRow {
               highlight: ListRowHighlight? = nil,
               action: (() -> Void)? = nil)
   {
+    // an empty text takes no space
+    let subtitle = subtitle.flatMap { $0.isEmpty ? nil : $0 }
+    let detail = detail.flatMap { $0.isEmpty ? nil : $0 }
     let label = ListRowLabel(icon: icon, title: title, subtitle: subtitle, detail: detail, accessory: accessory)
 
     self.id = id
@@ -103,7 +106,7 @@ public struct ListRow {
     self.content = { label.makeNode(highlightedColor: $0?.textColor) }
     self.fixedHeight = ListStyle.rowHeight
     self.isChecked = accessory == .checkmark
-    self.accessibilityLabel = [title, subtitle, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    self.accessibilityLabel = [title.isEmpty ? nil : title, subtitle, detail].compactMap { $0 }.joined(separator: ", ")
     self.action = action
   }
 

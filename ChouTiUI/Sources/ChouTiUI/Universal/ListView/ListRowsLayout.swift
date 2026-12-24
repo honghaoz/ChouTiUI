@@ -42,7 +42,7 @@ final class ListRowsLayout {
 
   let rows: [ListRow]
 
-  /// The latest measurements, the last one at the end.
+  /// The latest measurements, the last used one at the end.
   private var measurements: [(environment: Environment, positions: ListRowPositions)] = []
 
   init(rows: [ListRow]) {
@@ -57,7 +57,9 @@ final class ListRowsLayout {
   /// - Returns: The positions, which are the same object until the rows are measured again.
   func positions(width: CGFloat, context: ComposeNodeLayoutContext) -> ListRowPositions {
     let environment = Environment(width: width, context: context)
-    if let measurement = measurements.last(where: { $0.environment == environment }) {
+    if let index = measurements.firstIndex(where: { $0.environment == environment }) {
+      let measurement = measurements.remove(at: index)
+      measurements.append(measurement)
       return measurement.positions
     }
 

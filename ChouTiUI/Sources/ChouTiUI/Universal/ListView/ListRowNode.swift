@@ -39,20 +39,19 @@ import ComposeUI
 
 extension ListRow {
 
-  /// Makes the node that shows the row.
+  /// Makes the node that shows the row, which fills the space that the list gives it.
   ///
   /// - Parameters:
-  ///   - height: The row's height.
   ///   - isSelected: Whether the row stays highlighted.
   ///   - listHighlight: The list's highlight, for a row without its own.
   ///   - onTap: The block to call when a row with an action is tapped.
   /// - Returns: The node.
-  func makeNode(height: CGFloat, isSelected: Bool, listHighlight: ListRowHighlight, onTap: @escaping () -> Void) -> some ComposeNode {
+  func makeNode(isSelected: Bool, listHighlight: ListRowHighlight, onTap: @escaping () -> Void) -> some ComposeNode {
     ZStack(alignment: .bottom) {
       ColorNode(ListStyle.separatorColor)
         .frame(width: .flexible, height: ListStyle.separatorHeight)
       if action != nil {
-        makeButton(height: height, isSelected: isSelected, highlight: highlight ?? listHighlight, onTap: onTap)
+        makeButton(isSelected: isSelected, highlight: highlight ?? listHighlight, onTap: onTap)
       } else {
         makeContent(shownHighlight: nil)
       }
@@ -77,12 +76,11 @@ extension ListRow {
   /// Makes the button of a row with an action.
   ///
   /// - Parameters:
-  ///   - height: The row's height.
   ///   - isSelected: Whether the row stays highlighted.
   ///   - highlight: The row's highlight.
   ///   - onTap: The block to call when the row is tapped.
   /// - Returns: The node.
-  private func makeButton(height: CGFloat, isSelected: Bool, highlight: ListRowHighlight, onTap: @escaping () -> Void) -> some ComposeNode {
+  private func makeButton(isSelected: Bool, highlight: ListRowHighlight, onTap: @escaping () -> Void) -> some ComposeNode {
     // only the end of a highlight fades, not the other changes to a row, so the button's last look is kept
     var wasHighlighted = false
 
@@ -94,7 +92,7 @@ extension ListRow {
         if view != nil {
           wasHighlighted = isHighlighted
         }
-        return makeButtonContent(height: height, shownHighlight: isHighlighted ? highlight : nil, fades: fades)
+        return makeButtonContent(shownHighlight: isHighlighted ? highlight : nil, fades: fades)
       },
       onTap: onTap
     )
@@ -112,7 +110,7 @@ extension ListRow {
         // the row can change as its highlight ends, such as its detail text, so the highlighted row takes the changes
         // first. otherwise, the texts would also slide and stretch to their new frames during the fade
         button.frame = context.newFrame
-        button.configure(content: { _, _ in makeButtonContent(height: height, shownHighlight: highlight, fades: false) }, onTap: onTap)
+        button.configure(content: { _, _ in makeButtonContent(shownHighlight: highlight, fades: false) }, onTap: onTap)
         button.refresh(animated: false)
       }
     }
@@ -136,15 +134,16 @@ extension ListRow {
   ///
   /// The highlight shows at once. As it ends, it fades out while the content fades to its normal look.
   ///
+  /// The content has the button's height, which changes with the list's width while the button keeps its content.
+  ///
   /// - Parameters:
-  ///   - height: The row's height, also for highlighted content that is higher.
   ///   - shownHighlight: The highlight that the row shows now, or `nil` for none.
   ///   - fades: Whether the content fades to its new look.
   /// - Returns: The content.
   @ComposeContentBuilder
-  private func makeButtonContent(height: CGFloat, shownHighlight: ListRowHighlight?, fades: Bool) -> ComposeContent {
+  private func makeButtonContent(shownHighlight: ListRowHighlight?, fades: Bool) -> ComposeContent {
     makeContent(shownHighlight: shownHighlight)
-      .frame(width: .flexible, height: height, alignment: .top)
+      .frame(width: .flexible, height: .flexible, alignment: .top)
       .if(fades) { $0.animation(Constants.highlightFadeTiming) }
       .underlay {
         if let shownHighlight {

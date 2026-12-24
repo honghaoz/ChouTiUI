@@ -155,6 +155,65 @@ class ListViewTests: XCTestCase {
     expect(listView.listButtons.map(\.frame.minY)) == [0, 48]
   }
 
+  func test_customRows_contentFollowsWidth() throws {
+    for (width, newWidth) in [(320, 640), (640, 320)] as [(CGFloat, CGFloat)] {
+      // given: a list with a row whose text wraps
+      let text = String(repeating: "text ", count: 120)
+      let listView = ListView(rows: [
+        ListRow(id: "text", content: { _ in LabelNode(text).numberOfLines(0).fixedSize(width: false, height: true) }, action: {}),
+      ])
+      listView.frame = CGRect(x: 0, y: 0, width: width, height: 480)
+      listView.refresh(animated: false)
+      let button = listView.listButtons[0]
+      button.refresh(animated: false)
+      let height = button.bounds.height
+
+      // when: the list's width changes
+      listView.frame.size.width = newWidth
+      listView.layoutIfNeeded()
+      button.layoutIfNeeded()
+
+      // then: the text fills the row at its new height, and the row doesn't scroll
+      expect(button.bounds.height) != height
+      expect(try listView.labels.first.unwrap().frame) == button.bounds
+      expect(button.contentSize) == button.bounds.size
+      expect(button.isScrollEnabled) == false
+    }
+  }
+
+  func test_customRows_keepsOneNodePerRow() {
+    // given: a list of custom rows that keep an object each
+    let objects = NSHashTable<NSObject>.weakObjects()
+    let listView = ListView(rows: (0 ..< 400).map { index in
+      ListRow(id: "\(index)") { _ in
+        let object = NSObject()
+        objects.add(object)
+        return LayerNode<CALayer>(update: { _, _ in _ = object }).height(48)
+      }
+    })
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    listView.refresh(animated: false)
+
+    // when: it scrolls to its end twice, and its width changes
+    for _ in 0 ..< 2 {
+      for y in stride(from: 0, to: 400 * 48, by: 480) {
+        autoreleasepool {
+          listView.contentOffset.y = CGFloat(y)
+          listView.layoutIfNeeded()
+        }
+      }
+    }
+    for width in 321 ..< 340 {
+      autoreleasepool {
+        listView.frame.size.width = CGFloat(width)
+        listView.layoutIfNeeded()
+      }
+    }
+
+    // then: there is one for each row
+    expect(objects.allObjects.count) <= 400
+  }
+
   #if canImport(AppKit)
   func test_select_remakesOnlyVisibleRows() {
     // given: a long list of custom rows

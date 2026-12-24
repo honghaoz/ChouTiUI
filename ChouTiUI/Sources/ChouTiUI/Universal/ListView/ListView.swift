@@ -153,8 +153,8 @@ public final class ListView: ComposeView {
     let selectedRowId = selectedRowId
     let rowHighlight = rowHighlight
     VStack(spacing: 0) {
-      ListRowsNode(rowsLayout: rowsLayout) { [weak self] row, height in
-        row.makeNode(height: height, isSelected: row.id == selectedRowId, listHighlight: rowHighlight, onTap: { self?.didTap(row) })
+      ListRowsNode(rowsLayout: rowsLayout) { [weak self] row in
+        row.makeNode(isSelected: row.id == selectedRowId, listHighlight: rowHighlight, onTap: { self?.didTap(row) })
           .fixedId("row-\(row.id)") // an id such as "B" is one of ComposeUI's own
       }
       ListEmptyRowsNode()

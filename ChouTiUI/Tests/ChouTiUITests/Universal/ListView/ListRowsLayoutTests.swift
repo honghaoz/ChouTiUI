@@ -80,13 +80,14 @@ class ListRowsLayoutTests: XCTestCase {
     expect(widePositions.height) == 48
     expect(narrowPositions.height) > 48
 
-    // when: it's measured for a third width
+    // when: the wide measurement is used again, and then it's measured for a third width
+    _ = layout.positions(width: 1000, context: context)
     _ = layout.positions(width: 200, context: context)
 
-    // then: the last two measurements are kept
-    expect(layout.positions(width: 60, context: context)) === narrowPositions
+    // then: the last two used measurements are kept
+    expect(layout.positions(width: 1000, context: context)) === widePositions
     expect(measureCount) == 3
-    expect(layout.positions(width: 1000, context: context)) !== widePositions
+    expect(layout.positions(width: 60, context: context)) !== narrowPositions
     expect(measureCount) == 4
   }
 

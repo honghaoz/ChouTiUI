@@ -103,10 +103,9 @@ class ListRowsNodeTests: XCTestCase {
 
     // when: the width changes, and then the scale
     for (width, scaleFactor) in [(60, 2), (60, 3)] as [(CGFloat, CGFloat)] {
-      madeRows = []
       _ = node.layout(containerSize: CGSize(width: width, height: 480), context: ComposeNodeLayoutContext(scaleFactor: scaleFactor))
 
-      // then: the row is made for it, in its new size
+      // then: the same node is laid out in its new size
       expect(node.renderableItems(in: bounds).map(\.frame)) == [CGRect(origin: .zero, size: node.size)]
       expect(node.size.width) == width
       expect(node.size.height) > 48
@@ -114,43 +113,29 @@ class ListRowsNodeTests: XCTestCase {
     }
   }
 
-  func test_scroll_releasesFarRows() {
+  func test_scroll_makesEachRowOnce() {
     // given: a long list
-    var madeCount = 0
-    let aliveObjects = NSHashTable<NSObject>.weakObjects()
-    var node = ListRowsNode(rowsLayout: ListRowsLayout(rows: (0 ..< 2000).map { ListRow(id: "\($0)", title: "\($0)") })) { row, _ in
-      madeCount += 1
-      let object = NSObject()
-      aliveObjects.add(object)
-      return ColorNode(.red).onUpdate { _, _ in _ = object }
-    }
-    _ = node.layout(containerSize: CGSize(width: 320, height: 480), context: ComposeNodeLayoutContext(scaleFactor: 2))
+    var madeRows: [String] = []
+    let node = makeNode((0 ..< 1000).map { ListRow(id: "\($0)", title: "\($0)") }, onMakeRow: { madeRows.append($0) })
 
-    // when: it scrolls to its end
-    for y in stride(from: 0, to: node.size.height, by: 480) {
-      autoreleasepool {
+    // when: it scrolls to its end twice
+    for _ in 0 ..< 2 {
+      for y in stride(from: 0, to: node.size.height, by: 480) {
         _ = node.renderableItems(in: CGRect(x: 0, y: y, width: 320, height: 480))
       }
     }
 
-    // then: each row is made once, and only the last ones are kept
-    expect(madeCount) == 2000
-    expect(aliveObjects.allObjects.count) <= 300
-
-    // when: it scrolls back a little
-    _ = node.renderableItems(in: CGRect(x: 0, y: node.size.height - 960, width: 320, height: 480))
-
-    // then: no row is made again
-    expect(madeCount) == 2000
+    // then: each row is made once
+    expect(madeRows) == (0 ..< 1000).map { "\($0)" }
   }
 
   // MARK: - Helpers
 
   /// Makes a node that shows a color for each row, and lays it out.
   private func makeNode(_ rows: [ListRow], onMakeRow: @escaping (String) -> Void = { _ in }) -> ListRowsNode {
-    var node = ListRowsNode(rowsLayout: ListRowsLayout(rows: rows)) { row, height in
+    var node = ListRowsNode(rowsLayout: ListRowsLayout(rows: rows)) { row in
       onMakeRow(row.id)
-      return ColorNode(.red).frame(width: .flexible, height: height).fixedId("row-\(row.id)")
+      return ColorNode(.red).fixedId("row-\(row.id)")
     }
     _ = node.layout(containerSize: CGSize(width: 320, height: 480), context: ComposeNodeLayoutContext(scaleFactor: 2))
     return node

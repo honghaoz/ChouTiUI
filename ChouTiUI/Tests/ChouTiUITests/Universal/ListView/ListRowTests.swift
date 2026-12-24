@@ -48,6 +48,15 @@ class ListRowTests: XCTestCase {
     expect(row.action == nil) == true
   }
 
+  func test_texts_empty() {
+    // given: a row with empty texts
+    let row = ListRow(id: "a", title: "Title", subtitle: "", detail: "")
+
+    // then: it shows and reads only its title
+    expect(makeRowView(row).labels.map(\.attributedString.string)) == ["Title"]
+    expect(row.accessibilityLabel) == "Title"
+  }
+
   func test_action() {
     // given: a row with an action
     var tapCount = 0
@@ -58,9 +67,6 @@ class ListRowTests: XCTestCase {
 
     // then: it's the row's block
     expect(row.accessibilityLabel) == "Title"
-
-    // then: empty texts are left out of the label
-    expect(ListRow(id: "a", title: "Title", subtitle: "", detail: "Detail").accessibilityLabel) == "Title, Detail"
     expect(tapCount) == 1
   }
 

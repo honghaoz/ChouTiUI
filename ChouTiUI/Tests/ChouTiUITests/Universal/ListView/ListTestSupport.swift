@@ -43,7 +43,8 @@ import ComposeUI
 @MainActor
 func makeRowView(_ row: ListRow, isSelected: Bool = false) -> ComposeView {
   let view = ComposeView {
-    row.makeNode(height: row.testHeight, isSelected: isSelected, listHighlight: .blue, onTap: { row.action?() })
+    row.makeNode(isSelected: isSelected, listHighlight: .blue, onTap: { row.action?() })
+      .frame(width: .flexible, height: row.testHeight)
   }
   view.frame = CGRect(x: 0, y: 0, width: 320, height: 200)
   view.refresh(animated: false)

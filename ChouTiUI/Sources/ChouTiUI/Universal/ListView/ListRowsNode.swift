@@ -37,16 +37,16 @@ struct ListRowsNode: ComposeNode {
 
   private let rowsLayout: ListRowsLayout
 
-  /// The block that makes the node of a row with a height.
-  private let makeRowNode: (_ row: ListRow, _ height: CGFloat) -> any ComposeNode
+  /// The block that makes the node of a row, which fills the row.
+  private let makeRowNode: (_ row: ListRow) -> any ComposeNode
 
   /// The positions of the rows and the context that they were laid out with.
   private var layout: (positions: ListRowPositions, context: ComposeNodeLayoutContext)?
 
-  /// The nodes of the rows near the visible ones, for the positions.
-  private var rowNodes = RowNodes()
+  /// The nodes of the rows that were visible.
+  private let rowNodes = RowNodes()
 
-  init(rowsLayout: ListRowsLayout, makeRowNode: @escaping (_ row: ListRow, _ height: CGFloat) -> any ComposeNode) {
+  init(rowsLayout: ListRowsLayout, makeRowNode: @escaping (_ row: ListRow) -> any ComposeNode) {
     self.rowsLayout = rowsLayout
     self.makeRowNode = makeRowNode
   }
@@ -59,9 +59,6 @@ struct ListRowsNode: ComposeNode {
 
   mutating func layout(containerSize: CGSize, context: ComposeNodeLayoutContext) -> ComposeNodeSizing {
     let positions = rowsLayout.positions(width: containerSize.width, context: context)
-    if positions !== layout?.positions {
-      rowNodes = RowNodes()
-    }
     layout = (positions, context)
     size = CGSize(width: containerSize.width, height: positions.height)
     return ComposeNodeSizing(width: .flexible, height: .fixed(size.height), dependence: .width)
@@ -74,8 +71,8 @@ struct ListRowsNode: ComposeNode {
 
     for index in positions.rows(fromY: visibleBounds.minY, toY: visibleBounds.maxY) {
       let (minY, maxY) = positions.range(ofRowAt: index)
-      let rowNode = rowNodes.node(at: index) {
-        var node = makeRowNode(rowsLayout.rows[index], maxY - minY)
+      let rowNode = rowNodes.node(at: index, positions: positions) { node in
+        var node = node ?? makeRowNode(rowsLayout.rows[index])
         node.layout(containerSize: CGSize(width: size.width, height: maxY - minY), context: context)
         return node
       }
@@ -90,37 +87,28 @@ struct ListRowsNode: ComposeNode {
   }
 
   /// The nodes of rows, by the rows' indices. It's a class since `render` makes the nodes.
+  ///
+  /// A node stays until the list's next refresh, and is only laid out again for other positions. ComposeUI keeps the
+  /// items of each node that it's given until then, so making a row's node again would only add to them.
   private final class RowNodes {
 
-    private var nodes: [Int: any ComposeNode] = [:]
+    private var nodes: [Int: (node: any ComposeNode, positions: ListRowPositions)] = [:]
 
-    /// Returns the node of a row, and makes it if there is none.
+    /// Returns the node of a row that is laid out for the positions.
     ///
     /// - Parameters:
     ///   - index: The row's index.
-    ///   - make: Makes the node.
+    ///   - positions: The positions.
+    ///   - layOut: Lays out the row's node, or a new one if there is none.
     /// - Returns: The node.
-    func node(at index: Int, make: () -> any ComposeNode) -> any ComposeNode {
-      if let node = nodes[index] {
-        return node
+    func node(at index: Int, positions: ListRowPositions, layOut: (_ node: (any ComposeNode)?) -> any ComposeNode) -> any ComposeNode {
+      let current = nodes[index]
+      if let current, current.positions === positions {
+        return current.node
       }
-      let node = make()
-      if nodes.count == Constants.maxNodeCount {
-        nodes = nodes.filter { abs($0.key - index) <= Constants.keptDistance }
-      }
-      nodes[index] = node
+      let node = layOut(current?.node)
+      nodes[index] = (node, positions)
       return node
     }
-  }
-
-  // MARK: - Constants
-
-  private enum Constants {
-
-    /// The number of nodes to keep before the ones far from the visible rows are released.
-    static let maxNodeCount = 300
-
-    /// How many rows away from a new one the nodes stay, which covers the rows that are visible or prefetched.
-    static let keptDistance = 100
   }
 }
