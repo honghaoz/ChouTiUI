@@ -306,6 +306,42 @@ class NSWindow_EventsTests: XCTestCase {
     expect(callCount) == 0
   }
 
+  func test_onMainChanged_windowNotMainYetWhenItBecomesMain() {
+    // given: a window that isn't the main window
+    let window = makeWindow()
+    var values: [Bool] = []
+    window.onMainChanged { values.append($0) }
+
+    // when: it reports that it became main before `isMainWindow` is true
+    window.becomeMain()
+
+    // then: the callback isn't called
+    expect(values) == []
+
+    // when: the app becomes active after `isMainWindow` is true
+    window.isMainWindow = true
+    postAppDidBecomeActive()
+
+    // then: the callback is called once with true
+    expect(values) == [true]
+  }
+
+  func test_onMainChanged_appBecomesActive_withoutChange() {
+    // given: a main window and another window
+    let mainWindow = makeWindow()
+    mainWindow.isMainWindow = true
+    let otherWindow = makeWindow()
+    var callCount = 0
+    mainWindow.onMainChanged { _ in callCount += 1 }
+    otherWindow.onMainChanged { _ in callCount += 1 }
+
+    // when: the app becomes active
+    postAppDidBecomeActive()
+
+    // then: no callback is called
+    expect(callCount) == 0
+  }
+
   func test_onMainChanged_otherWindowBecomesMainInEarlierCallback() {
     // given: a window whose first callback makes another window main
     let window = makeWindow()

@@ -281,17 +281,8 @@ private final class WindowEvents {
 
   let willClose = WindowWillCloseEvent([NSWindow.willCloseNotification: { _ in }])
 
-  // the window can report that it became key before `isKeyWindow` is true, so check again when the app becomes active
-  let keyChange = WindowStateEvent(
-    { $0.isKeyWindow },
-    windowNotifications: [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification],
-    appNotifications: [NSApplication.didBecomeActiveNotification]
-  )
-
-  let mainChange = WindowStateEvent(
-    { $0.isMainWindow },
-    windowNotifications: [NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification]
-  )
+  let keyChange = WindowStateEvent({ $0.isKeyWindow }, [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification])
+  let mainChange = WindowStateEvent({ $0.isMainWindow }, [NSWindow.didBecomeMainNotification, NSWindow.didResignMainNotification])
 
   let fullScreenWillChange = WindowEvent<Bool>([
     NSWindow.willEnterFullScreenNotification: { _ in true },
@@ -320,17 +311,12 @@ private final class WindowEvents {
 
 // MARK: - WindowEvent
 
-/// An event of a window: the notifications that report it, and the callbacks to call.
+/// An event of a window: the window's notifications that report it, and the callbacks to call.
 ///
 /// It observes the notifications only while it has callbacks.
 private class WindowEvent<Value> {
 
-  /// The notifications that report the event, each with how to get the callbacks' value from the window.
-  typealias Notifications = [Notification.Name: (NSWindow) -> Value]
-
-  private let windowNotifications: Notifications
-  private let appNotifications: Notifications
-
+  private let notifications: [Notification.Name: (NSWindow) -> Value]
   private var observers: [NSObjectProtocol] = []
 
   /// The callbacks by id, in the order they were added.
@@ -339,12 +325,10 @@ private class WindowEvent<Value> {
 
   /// Creates an event.
   ///
-  /// - Parameters:
-  ///   - windowNotifications: The notifications that the window posts.
-  ///   - appNotifications: The notifications that the app posts.
-  init(_ windowNotifications: Notifications, appNotifications: Notifications = [:]) {
-    self.windowNotifications = windowNotifications
-    self.appNotifications = appNotifications
+  /// - Parameter notifications: The window's notifications that report the event, each with how to get the callbacks'
+  ///   value from the window.
+  init(_ notifications: [Notification.Name: (NSWindow) -> Value]) {
+    self.notifications = notifications
   }
 
   deinit {
@@ -383,22 +367,31 @@ private class WindowEvent<Value> {
     }
   }
 
-  private func startObserving(_ window: NSWindow) {
-    func observe(_ notifications: Notifications, from object: Any?) {
-      for (name, value) in notifications {
-        let observer = NotificationCenter.default.addObserver(forName: name, object: object, queue: nil) { [weak self, weak window] _ in
-          assertOnMainThread()
-          guard let self, let window else {
-            return
-          }
-          self.callCallbacks { value(window) }
-        }
-        observers.append(observer)
-      }
+  /// Starts observing the notifications that report the event.
+  ///
+  /// - Parameter window: The window of the event.
+  func startObserving(_ window: NSWindow) {
+    for (name, value) in notifications {
+      observe(name, from: window, window: window, value: value)
     }
+  }
 
-    observe(windowNotifications, from: window)
-    observe(appNotifications, from: nil)
+  /// Calls the callbacks when a notification is posted, until the event has no callbacks left.
+  ///
+  /// - Parameters:
+  ///   - name: The notification.
+  ///   - sender: The object that posts the notification.
+  ///   - window: The window of the event.
+  ///   - value: Gets the callbacks' value from the window.
+  final func observe(_ name: Notification.Name, from sender: AnyObject, window: NSWindow, value: @escaping (NSWindow) -> Value) {
+    let observer = NotificationCenter.default.addObserver(forName: name, object: sender, queue: nil) { [weak self, weak window] _ in
+      assertOnMainThread()
+      guard let self, let window else {
+        return
+      }
+      self.callCallbacks { value(window) }
+    }
+    observers.append(observer)
   }
 
   private func stopObserving() {
@@ -419,7 +412,7 @@ private class WindowEvent<Value> {
 
 // MARK: - WindowStateEvent
 
-/// The event of a change of a window's state, such as whether it's the key window.
+/// The event of a change of a window's state: whether it's the key window or the main window.
 ///
 /// It calls a callback only when the state differs from the last one that the callback knows.
 private final class WindowStateEvent: WindowEvent<Bool> {
@@ -430,14 +423,17 @@ private final class WindowStateEvent: WindowEvent<Bool> {
   ///
   /// - Parameters:
   ///   - state: Gets the current state from the window.
-  ///   - windowNotifications: The notifications that the window posts when the state may have changed.
-  ///   - appNotifications: The notifications that the app posts when the state may have changed.
-  init(_ state: @escaping (NSWindow) -> Bool, windowNotifications: [Notification.Name], appNotifications: [Notification.Name] = []) {
+  ///   - notifications: The window's notifications that report a change of the state.
+  init(_ state: @escaping (NSWindow) -> Bool, _ notifications: [Notification.Name]) {
     self.state = state
-    super.init(
-      Dictionary(uniqueKeysWithValues: windowNotifications.map { ($0, state) }),
-      appNotifications: Dictionary(uniqueKeysWithValues: appNotifications.map { ($0, state) })
-    )
+    super.init(Dictionary(uniqueKeysWithValues: notifications.map { ($0, state) }))
+  }
+
+  override func startObserving(_ window: NSWindow) {
+    super.startObserving(window)
+
+    // the window can report a change before its state changes, so check again when the app becomes active
+    observe(NSApplication.didBecomeActiveNotification, from: NSApplication.shared, window: window, value: state)
   }
 
   /// Adds a callback.
