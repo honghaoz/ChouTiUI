@@ -157,9 +157,15 @@ public final class ListView: ComposeView {
   }
 
   override public func layoutSubviews() {
-    // the rows are made and measured for a width, so a new width starts over instead of adding to the old rows
+    // measuring the rows for a new width adds to what ComposeUI keeps until a refresh, so refresh for each width
     if bounds.width != refreshedWidth {
-      setNeedsRefresh()
+      #if canImport(UIKit)
+      // the rows follow an animated resize, such as a rotation, and don't animate on their own in any other
+      let isResizeAnimated = UIView.inheritedAnimationDuration > 0
+      #else
+      let isResizeAnimated = false
+      #endif
+      setNeedsRefresh(animated: isResizeAnimated)
     }
     super.layoutSubviews()
   }

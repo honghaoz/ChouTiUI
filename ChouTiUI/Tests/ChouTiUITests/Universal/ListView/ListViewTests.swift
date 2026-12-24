@@ -223,6 +223,60 @@ class ListViewTests: XCTestCase {
     expect(aliveCount()) <= 40
   }
 
+  func test_customRows_memory_sameWidth() {
+    // given: a list of custom rows that keep an object each
+    let objects = NSHashTable<NSObject>.weakObjects()
+    let listView = ListView(rows: (0 ..< 400).map { index in
+      ListRow(id: "\(index)") { _ in
+        let object = NSObject()
+        objects.add(object)
+        return LayerNode<CALayer>(update: { _, _ in _ = object }).height(48)
+      }
+    })
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    #if canImport(AppKit)
+    // a scroll bar that takes space, so the list is laid out with and without it
+    listView.scrollerStyle = .legacy
+    listView.scrollIndicatorBehavior = .auto
+    #endif
+    listView.refresh(animated: false)
+
+    // when: its height and side insets change many times
+    for step in 0 ..< 50 {
+      autoreleasepool {
+        listView.frame.size.height = CGFloat(480 + step % 2)
+        listView.contentInset.left = CGFloat(step)
+        listView.layoutIfNeeded()
+      }
+    }
+
+    // then: the rows aren't made again
+    expect(autoreleasepool { objects.allObjects.count }) <= 40
+  }
+
+  func test_resize_notAnimated() {
+    // given: a list with a row that animates its changes
+    var isAnimated: [Bool] = []
+    let listView = ListView(rows: [
+      ListRow(id: "a") { _ in
+        LayerNode<CALayer>(update: { _, context in isAnimated.append(context.animationTiming != nil) })
+          .height(48)
+          .animation(.easeInEaseOut(duration: 1))
+      },
+    ])
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    listView.refresh(animated: false)
+    isAnimated = []
+
+    // when: its width changes without an animation
+    listView.frame.size.width = 400
+    listView.layoutIfNeeded()
+
+    // then: the row doesn't animate
+    expect(isAnimated.isEmpty) == false
+    expect(isAnimated.contains(true)) == false
+  }
+
   #if canImport(UIKit)
   func test_resize_animated() throws {
     // given: a list in a window

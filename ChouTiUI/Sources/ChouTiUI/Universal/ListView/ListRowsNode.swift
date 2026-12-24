@@ -34,8 +34,8 @@ import ComposeUI
 
 /// A node that shows a list's rows, and makes only the visible ones.
 ///
-/// It makes each row's node once and keeps it, since ComposeUI also keeps the items of all nodes that it's given until
-/// the content is made again. The list makes its content again for a new width, which releases the old rows at once.
+/// It makes each row's node once and only lays it out again for other positions, since ComposeUI keeps the items of all
+/// nodes that it's given until the content is made again.
 struct ListRowsNode: ComposeNode {
 
   private let rowsLayout: ListRowsLayout
@@ -46,8 +46,8 @@ struct ListRowsNode: ComposeNode {
   /// The positions of the rows and the context that they were laid out with.
   private var layout: (positions: ListRowPositions, context: ComposeNodeLayoutContext)?
 
-  /// The nodes of the rows that were visible, for the positions.
-  private var rowNodes = RowNodes()
+  /// The nodes of the rows that were visible.
+  private let rowNodes = RowNodes()
 
   init(rowsLayout: ListRowsLayout, makeRowNode: @escaping (_ row: ListRow) -> any ComposeNode) {
     self.rowsLayout = rowsLayout
@@ -62,9 +62,6 @@ struct ListRowsNode: ComposeNode {
 
   mutating func layout(containerSize: CGSize, context: ComposeNodeLayoutContext) -> ComposeNodeSizing {
     let positions = rowsLayout.positions(width: containerSize.width, context: context)
-    if positions !== layout?.positions {
-      rowNodes = RowNodes()
-    }
     layout = (positions, context)
     size = CGSize(width: containerSize.width, height: positions.height)
     return ComposeNodeSizing(width: .flexible, height: .fixed(size.height), dependence: .width)
@@ -77,8 +74,8 @@ struct ListRowsNode: ComposeNode {
 
     for index in positions.rows(fromY: visibleBounds.minY, toY: visibleBounds.maxY) {
       let (minY, maxY) = positions.range(ofRowAt: index)
-      let rowNode = rowNodes.node(at: index) {
-        var node = makeRowNode(rowsLayout.rows[index])
+      let rowNode = rowNodes.node(at: index, positions: positions) { node in
+        var node = node ?? makeRowNode(rowsLayout.rows[index])
         node.layout(containerSize: CGSize(width: size.width, height: maxY - minY), context: context)
         return node
       }
@@ -95,20 +92,30 @@ struct ListRowsNode: ComposeNode {
   /// The nodes of rows, by the rows' indices. It's a class since `render` makes the nodes.
   private final class RowNodes {
 
-    private var nodes: [Int: any ComposeNode] = [:]
+    private struct Entry {
 
-    /// Returns the node of a row, and makes it if there is none.
+      let node: any ComposeNode
+
+      /// The positions that the node is laid out for. It's weak, so a row that isn't visible doesn't keep old positions.
+      weak var positions: ListRowPositions?
+    }
+
+    private var entries: [Int: Entry] = [:]
+
+    /// Returns the node of a row that is laid out for the positions.
     ///
     /// - Parameters:
     ///   - index: The row's index.
-    ///   - make: Makes the node.
+    ///   - positions: The positions.
+    ///   - layOut: Lays out the row's node, or a new one if there is none.
     /// - Returns: The node.
-    func node(at index: Int, make: () -> any ComposeNode) -> any ComposeNode {
-      if let node = nodes[index] {
-        return node
+    func node(at index: Int, positions: ListRowPositions, layOut: (_ node: (any ComposeNode)?) -> any ComposeNode) -> any ComposeNode {
+      let entry = entries[index]
+      if let entry, entry.positions === positions {
+        return entry.node
       }
-      let node = make()
-      nodes[index] = node
+      let node = layOut(entry?.node)
+      entries[index] = Entry(node: node, positions: positions)
       return node
     }
   }

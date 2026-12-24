@@ -103,10 +103,9 @@ class ListRowsNodeTests: XCTestCase {
 
     // when: the width changes, and then the scale
     for (width, scaleFactor) in [(60, 2), (60, 3)] as [(CGFloat, CGFloat)] {
-      madeRows = []
       _ = node.layout(containerSize: CGSize(width: width, height: 480), context: ComposeNodeLayoutContext(scaleFactor: scaleFactor))
 
-      // then: the row is made for it, in its new size
+      // then: the same node is laid out in its new size
       expect(node.renderableItems(in: bounds).map(\.frame)) == [CGRect(origin: .zero, size: node.size)]
       expect(node.size.width) == width
       expect(node.size.height) > 48
