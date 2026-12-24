@@ -56,8 +56,7 @@ class View_onLayoutSubviewsTests: XCTestCase {
     // add callback
     var callCount = 0
     var calledView: View?
-    weak var token: CancellableToken?
-    token = view.onLayoutSubviews { view in
+    let token = view.onLayoutSubviews { view in
       callCount += 1
       calledView = view
     }
@@ -77,7 +76,7 @@ class View_onLayoutSubviewsTests: XCTestCase {
     expect(calledView) === view
 
     // cancel callback
-    token?.cancel()
+    token.cancel()
     expect(getClassName(view)) == viewClassName
 
     // trigger again - should not call the block
@@ -95,8 +94,7 @@ class View_onLayoutSubviewsTests: XCTestCase {
     // add callback 1
     var callCount1 = 0
     var calledView1: View?
-    weak var token1: CancellableToken?
-    token1 = view.onLayoutSubviews { _ in
+    let token1 = view.onLayoutSubviews { _ in
       callCount1 += 1
       calledView1 = view
     }
@@ -112,8 +110,7 @@ class View_onLayoutSubviewsTests: XCTestCase {
     // add callback 2
     var callCount2 = 0
     var calledView2: View?
-    weak var token2: CancellableToken?
-    token2 = view.onLayoutSubviews { _ in
+    let token2 = view.onLayoutSubviews { _ in
       callCount2 += 1
       calledView2 = view
     }
@@ -131,8 +128,7 @@ class View_onLayoutSubviewsTests: XCTestCase {
     // add callback 3
     var callCount3 = 0
     var calledView3: View?
-    weak var token3: CancellableToken?
-    token3 = view.onLayoutSubviews { _ in
+    let token3 = view.onLayoutSubviews { _ in
       callCount3 += 1
       calledView3 = view
     }
@@ -150,7 +146,7 @@ class View_onLayoutSubviewsTests: XCTestCase {
     expect(calledView3) === view
 
     // cancel callback 2
-    token2?.cancel()
+    token2.cancel()
     expect(getClassName(view)) == "ChouTiIMI_\(viewClassName)" // still swizzled because of callbacks 1 and 3
 
     // trigger layout
@@ -161,7 +157,7 @@ class View_onLayoutSubviewsTests: XCTestCase {
     expect(callCount3) == 2
 
     // cancel callback 1
-    token1?.cancel()
+    token1.cancel()
     expect(getClassName(view)) == "ChouTiIMI_\(viewClassName)" // still swizzled because of callback 3
 
     // trigger layout
@@ -172,7 +168,7 @@ class View_onLayoutSubviewsTests: XCTestCase {
     expect(callCount3) == 3
 
     // cancel callback 3
-    token3?.cancel()
+    token3.cancel()
     expect(getClassName(view)) == viewClassName // reverted after all blocks removed
 
     // trigger layout
@@ -1462,5 +1458,16 @@ class View_onLayoutSubviewsTests: XCTestCase {
     token2.cancel()
     expect(getClassName(view1)) == viewClassName
     expect(getClassName(view2)) == "_TtCFC13ChouTiUITests26View_onLayoutSubviewsTests54test_onLayoutSubviews_duplicatedSwizzleOnSameViewClassFT_T_L_10CustomView"
+  }
+
+  func test_onLayoutSubviews_callbacks() {
+    testCallbacks(
+      makeObject: { View(frame: CGRect(x: 0, y: 0, width: 100, height: 100)) },
+      addCallback: { view, callback in view.onLayoutSubviews { _ in callback() } },
+      trigger: { view in
+        view.setNeedsLayout()
+        view.layoutIfNeeded()
+      }
+    )
   }
 }

@@ -56,8 +56,7 @@ class CALayer_LayoutSublayersTests: XCTestCase {
     // add callback
     var callCount = 0
     var calledLayer: CALayer?
-    weak var token: CancellableToken?
-    token = layer.onLayoutSublayers { layer in
+    let token = layer.onLayoutSublayers { layer in
       callCount += 1
       calledLayer = layer
     }
@@ -77,7 +76,7 @@ class CALayer_LayoutSublayersTests: XCTestCase {
     expect(calledLayer) === layer
 
     // cancel callback
-    token?.cancel()
+    token.cancel()
     expect(getClassName(layer)) == "CALayer"
 
     // trigger again - should not call the block
@@ -94,8 +93,7 @@ class CALayer_LayoutSublayersTests: XCTestCase {
     // add callback 1
     var callCount1 = 0
     var calledLayer1: CALayer?
-    weak var token1: CancellableToken?
-    token1 = layer.onLayoutSublayers { layer in
+    let token1 = layer.onLayoutSublayers { layer in
       callCount1 += 1
       calledLayer1 = layer
     }
@@ -111,8 +109,7 @@ class CALayer_LayoutSublayersTests: XCTestCase {
     // add callback 2
     var callCount2 = 0
     var calledLayer2: CALayer?
-    weak var token2: CancellableToken?
-    token2 = layer.onLayoutSublayers { layer in
+    let token2 = layer.onLayoutSublayers { layer in
       callCount2 += 1
       calledLayer2 = layer
     }
@@ -130,8 +127,7 @@ class CALayer_LayoutSublayersTests: XCTestCase {
     // add callback 3
     var callCount3 = 0
     var calledLayer3: CALayer?
-    weak var token3: CancellableToken?
-    token3 = layer.onLayoutSublayers { layer in
+    let token3 = layer.onLayoutSublayers { layer in
       callCount3 += 1
       calledLayer3 = layer
     }
@@ -149,7 +145,7 @@ class CALayer_LayoutSublayersTests: XCTestCase {
     expect(calledLayer3) === layer
 
     // cancel callback 2
-    token2?.cancel()
+    token2.cancel()
     expect(getClassName(layer)) == "ChouTiIMI_CALayer" // still swizzled because of callbacks 1 and 3
 
     // trigger layoutSublayers
@@ -160,7 +156,7 @@ class CALayer_LayoutSublayersTests: XCTestCase {
     expect(callCount3) == 2
 
     // cancel callback 1
-    token1?.cancel()
+    token1.cancel()
     expect(getClassName(layer)) == "ChouTiIMI_CALayer" // still swizzled because of callback 3
 
     // trigger layoutSublayers
@@ -171,7 +167,7 @@ class CALayer_LayoutSublayersTests: XCTestCase {
     expect(callCount3) == 3
 
     // cancel callback 3
-    token3?.cancel()
+    token3.cancel()
     expect(getClassName(layer)) == "CALayer" // reverted after all blocks removed
 
     // trigger layoutSublayers
@@ -1029,5 +1025,16 @@ class CALayer_LayoutSublayersTests: XCTestCase {
     token2.cancel()
     expect(getClassName(layer1)) == "NSKVONotifying_CALayer"
     expect(getClassName(layer2)) == "NSKVONotifying__TtCFC13ChouTiUITests28CALayer_LayoutSublayersTests56test_onLayoutSublayers_duplicatedSwizzleOnSameLayerClassFT_T_L_11CustomLayer"
+  }
+
+  func test_onLayoutSublayers_callbacks() {
+    testCallbacks(
+      makeObject: { CALayer() },
+      addCallback: { layer, callback in layer.onLayoutSublayers { _ in callback() } },
+      trigger: { layer in
+        layer.setNeedsLayout()
+        layer.layoutIfNeeded()
+      }
+    )
   }
 }
