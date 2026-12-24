@@ -191,6 +191,14 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     }
   }
 
+  func test_transform() {
+    // given: a scaled layer
+    layer.transform = CATransform3DMakeScale(2, 2, 1)
+
+    // then: its frame isn't evaluated, only Core Animation knows it
+    expect(self.frame([basic("bounds.size.width", 100, 200)], at: 0.5)) == nil
+  }
+
   // MARK: - Core Animation
 
   /// Compares the frames with Core Animation's own, for every kind of timing and value.
@@ -255,6 +263,8 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     }
     add("keyframes, ease", keyframes([0, 100, 50])) { $0.timingFunction = CAMediaTimingFunction(name: .easeIn) }
     add("keyframes, discrete", keyframes([0, 100, 50])) { ($0 as? CAKeyframeAnimation)?.calculationMode = .discrete }
+    add("keyframes, timing function past the ends", keyframes([0, 100, 50])) { $0.timingFunction = CAMediaTimingFunction(controlPoints: 0.5, -1, 0.5, 2) }
+    add("keyframes, same key times", keyframes([0, 100, 50, 80])) { ($0 as? CAKeyframeAnimation)?.keyTimes = [0, 0.5, 0.5, 1] }
     add("keyframes, additive", keyframes([0, 100, 50])) { ($0 as? CAPropertyAnimation)?.isAdditive = true }
     add("group", group([basic("position.x", 0, 100), basic("bounds.size.width", 50, 150)])) { _ in }
     add("group, ease", group([basic("position.x", 0, 100)])) { $0.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut) }

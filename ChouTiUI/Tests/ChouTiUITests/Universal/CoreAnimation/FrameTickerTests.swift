@@ -130,6 +130,24 @@ class FrameTickerTests: XCTestCase {
     try expect(times.first.unwrap()).to(beApproximatelyEqual(to: targetTime + 30, within: 0.001))
   }
 
+  func test_longPause() throws {
+    // given: a ticker whose display layer ticks
+    var times: [TimeInterval] = []
+    let ticker = FrameTicker(layer: layer) { times.append($0) }
+    ticker.start()
+    let displayLayer = try (layer.sublayers?.first as? DisplayLayer).unwrap()
+    displayLayer.onDisplay?(0)
+
+    // when: it ticks again after a long pause, as in a window that was hidden
+    Thread.sleep(forTimeInterval: 1)
+    times.removeAll()
+    displayLayer.onDisplay?(0)
+
+    // then: the tick isn't for a time far ahead
+    try expect(times.first.unwrap() - CACurrentMediaTime()) < 0.2
+    ticker.stop()
+  }
+
   func test_layerTime() {
     // given: a ticker for a layer with its own time
     layer.speed = 0

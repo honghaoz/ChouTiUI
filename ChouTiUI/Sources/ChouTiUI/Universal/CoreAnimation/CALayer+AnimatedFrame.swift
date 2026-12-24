@@ -45,8 +45,11 @@ extension CALayer {
   /// - Parameters:
   ///   - time: The time, in the layer's time space.
   ///   - animations: The layer's animations that change its frame, in the order they were added.
-  /// - Returns: The frame, or `nil` if an animation can't be evaluated, such as keyframes along a path.
+  /// - Returns: The frame, or `nil` if it can't be evaluated, such as for keyframes along a path or a transformed layer.
   func animatedFrame(at time: TimeInterval, animations: [CAAnimation]) -> CGRect? {
+    guard CATransform3DIsIdentity(transform) else {
+      return nil
+    }
     var geometry = FrameGeometry(position: position, size: bounds.size)
     for animation in animations {
       guard animation.apply(to: &geometry, elapsedTime: animation.elapsedTime(at: time)) else {
@@ -209,28 +212,39 @@ private extension CAKeyframeAnimation {
     guard path == nil, calculationMode == .linear || calculationMode == .discrete else {
       return nil
     }
-    let keyframes = (values ?? []).compactMap { FrameGeometry.components(of: $0) }
-    guard keyframes.count > 1, keyframes.count == values?.count, keyframes.allSatisfy({ $0.count == keyframes[0].count }) else {
+    guard let values, values.count > 1 else {
       return nil
     }
 
     // a discrete value has a duration, so its key times have one more, the end of the last value
     let isDiscrete = calculationMode == .discrete
-    let keyTimeCount = isDiscrete ? keyframes.count + 1 : keyframes.count
-    let keyTimes = keyTimes.map { $0.map { CGFloat($0.doubleValue) } } ?? (0 ..< keyTimeCount).map { CGFloat($0) / CGFloat(keyTimeCount - 1) }
-    guard keyTimes.count == keyTimeCount else {
+    let segmentCount = isDiscrete ? values.count : values.count - 1
+    guard keyTimes == nil || keyTimes?.count == segmentCount + 1 else {
+      return nil
+    }
+    func keyTime(_ index: Int) -> CGFloat {
+      keyTimes.map { CGFloat($0[index].doubleValue) } ?? CGFloat(index) / CGFloat(segmentCount)
+    }
+
+    // a timing function can go past the ends, where the first or the last value shows
+    let progress = progress.clamped(to: 0 ... 1)
+    let index = (0 ..< segmentCount).last { keyTime($0) <= progress } ?? 0
+    guard let start = FrameGeometry.components(of: values[index]) else {
+      return nil
+    }
+    guard !isDiscrete else {
+      return start
+    }
+    guard let end = FrameGeometry.components(of: values[index + 1]), end.count == start.count else {
       return nil
     }
 
-    let index = min(keyTimes.lastIndex { $0 <= progress } ?? 0, keyframes.count - 1)
-    guard !isDiscrete, index < keyframes.count - 1 else {
-      return keyframes[index]
-    }
-    var segmentProgress = (progress - keyTimes[index]) / (keyTimes[index + 1] - keyTimes[index])
+    let segmentDuration = keyTime(index + 1) - keyTime(index)
+    var segmentProgress = segmentDuration > 0 ? (progress - keyTime(index)) / segmentDuration : 1
     if let timingFunctions, index < timingFunctions.count {
       segmentProgress = timingFunctions[index].solveForInput(Float(segmentProgress)).map { CGFloat($0) } ?? segmentProgress
     }
-    return zip(keyframes[index], keyframes[index + 1]).map { $0 + ($1 - $0) * segmentProgress }
+    return zip(start, end).map { $0 + ($1 - $0) * segmentProgress }
   }
 }
 

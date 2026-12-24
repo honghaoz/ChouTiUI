@@ -176,7 +176,8 @@ final class FrameTicker {
     guard now - lastDisplayLinkTickTime > Constants.displayLinkTimeout else {
       return // the display link ticks
     }
-    tick(at: now + averageDuration)
+    // the average is long after a pause, such as in a window that was hidden
+    tick(at: now + min(averageDuration, Constants.displayLinkTimeout))
   }
 
   private func tick(at time: TimeInterval) {
