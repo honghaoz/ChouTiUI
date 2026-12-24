@@ -67,6 +67,65 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     expect(self.layer.frameAnimations().count) == 2
   }
 
+  func test_animations_order() {
+    // given: animations that begin at different times, two of them together, and one that begins at the commit
+    for (key, beginTime) in [("a", 3.0), ("b", 0), ("c", 1), ("d", 2), ("e", 1)] {
+      let animation = basic("bounds.size.width", 0, 1)
+      animation.beginTime = beginTime
+      layer.add(animation, forKey: key)
+    }
+
+    // then: they are in the order that they begin
+    expect(self.layer.sizeAnimations().map(\.beginTime)) == [1, 1, 2, 3, 0]
+    expect(self.layer.sizeAnimations()[0]) === layer.animation(forKey: "c")
+    expect(self.layer.sizeAnimations()[1]) === layer.animation(forKey: "e")
+    expect(self.layer.frameAnimations().map(\.beginTime)) == [1, 1, 2, 3, 0]
+  }
+
+  func test_sizeAnimations() {
+    // given: a layer with animations of its size, in and out of a group, and of its position
+    for (key, animation) in [("size", basic("bounds.size", CGSize.zero, CGSize.zero)), ("position", basic("position", CGPoint.zero, CGPoint.zero)), ("size group", group([basic("bounds", CGRect.zero, CGRect.zero)])), ("position group", group([basic("position.x", 0, 1)]))] {
+      layer.add(animation, forKey: key)
+    }
+
+    // then: only the ones that animate its size are returned
+    expect(self.layer.sizeAnimations().count) == 2
+  }
+
+  func test_animatedSize() {
+    // given: a transformed layer, and an animation that isn't committed yet
+    layer.transform = CATransform3DMakeScale(2, 2, 1)
+    let animation = basic("bounds.size.width", 100, 200)
+    animation.beginTime = 0
+
+    // then: the size is the one before the transform, and the animation begins at the commit time
+    expect(self.layer.animatedSize(at: 10.5, animations: [animation], commitTime: 10)) == CGSize(width: 150, height: 100)
+  }
+
+  func test_changeTimes() {
+    let animation = basic("bounds.size.width", 100, 200)
+    animation.duration = 2
+    animation.beginTime = 0
+    animation.speed = 0.5
+
+    // it begins at the commit, and ends after its duration at its speed
+    expect(animation.isUncommitted) == true
+    expect(animation.changeTimes(ifUncommitted: 10)) == [10, 14]
+    animation.beginTime = 5
+    expect(animation.isUncommitted) == false
+    expect(animation.changeTimes(ifUncommitted: 10)) == [5, 9]
+    animation.repeatCount = 3
+    animation.autoreverses = true
+    expect(animation.changeTimes(ifUncommitted: 10)) == [5, 29]
+    // a paused one doesn't end
+    animation.speed = 0
+    expect(animation.changeTimes(ifUncommitted: 10)) == [5]
+    // one that UIKit pauses doesn't begin either
+    animation.setValue("relative", forKey: "beginTimeMode")
+    expect(animation.isUncommitted) == false
+    expect(animation.changeTimes(ifUncommitted: 10)) == []
+  }
+
   func test_noAnimations() {
     expect(self.frame([], at: 1)) == layer.frame
   }

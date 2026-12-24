@@ -114,7 +114,7 @@ extension CAAnimation {
   }
 }
 
-private extension CAPropertyAnimation {
+extension CAPropertyAnimation {
 
   /// Returns a copy of the animation for another key path, without the delegate.
   ///
@@ -129,7 +129,8 @@ private extension CAPropertyAnimation {
     copy.keyPath = keyPath
 
     func transformValue(_ value: Any, isOffset: Bool) -> Any? {
-      (value as? Value).map { transform($0, isOffset) }
+      // through an object, since a keyframe can be another kind of number than a `CGFloat`
+      ((value as AnyObject) as? Value).map { transform($0, isOffset) }
     }
     if let animation = copy as? CABasicAnimation {
       animation.fromValue = animation.fromValue.flatMap { transformValue($0, isOffset: isAdditive) }

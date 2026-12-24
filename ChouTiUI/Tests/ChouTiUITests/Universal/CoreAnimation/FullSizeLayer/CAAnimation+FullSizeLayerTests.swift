@@ -93,6 +93,16 @@ class CAAnimation_FullSizeLayerTests: XCTestCase {
     expect(size.toValue as? CGSize) == CGSize(width: 200, height: 300)
   }
 
+  func test_integerKeyframes() throws {
+    // given: keyframes with integers
+    let animation = CAKeyframeAnimation(keyPath: "bounds.size.width")
+    animation.values = [100, 300]
+
+    // then: the copies have them all
+    let copies = animation.fullSizeCopies(bounds: bounds, anchorPoint: anchorPoint)
+    expect(copies.map { ($0 as? CAKeyframeAnimation)?.values as? [CGFloat] }) == [[60, 160], [100, 300]]
+  }
+
   func test_size_additive() throws {
     // given: an additive size animation
     let animation = CABasicAnimation(keyPath: "bounds.size")

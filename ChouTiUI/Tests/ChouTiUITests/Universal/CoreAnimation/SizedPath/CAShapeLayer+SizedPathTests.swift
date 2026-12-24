@@ -1,0 +1,268 @@
+//
+//  CAShapeLayer+SizedPathTests.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/24/26.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+import QuartzCore
+
+import ChouTi
+@_spi(Private) import ComposeUI
+
+import ChouTiTest
+
+@testable import ChouTiUI
+
+class CAShapeLayer_SizedPathTests: XCTestCase {
+
+  private var window: TestWindow!
+  private var layer: CAShapeLayer!
+
+  override func setUp() {
+    super.setUp()
+
+    window = TestWindow()
+    window.orderInOffScreen()
+    layer = CAShapeLayer()
+    layer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
+    layer.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+    window.layer.addSublayer(layer)
+    layer.sizedPath = Self.sizedPath
+    wait(timeout: 0.05)
+  }
+
+  override func tearDown() {
+    window.orderOutOffScreen()
+    window = nil
+    layer = nil
+    super.tearDown()
+  }
+
+  // MARK: - At Rest
+
+  func test_path() {
+    // given: a layer with a path for its size
+    expect(self.layer.path) == Self.sizedPath(CGSize(width: 200, height: 100))
+
+    // when: the size changes
+    layer.bounds.size.width = 300
+
+    // then: the path follows right away, at rest
+    expect(self.layer.path) == Self.sizedPath(CGSize(width: 300, height: 100))
+    expect(self.layer.animationKeys()) == nil
+
+    // when: it gets another path
+    let ellipse = { (size: CGSize) in CGPath(ellipseIn: CGRect(origin: .zero, size: size), transform: nil) }
+    layer.sizedPath = ellipse
+
+    // then: it has the new path
+    expect(self.layer.path) == ellipse(CGSize(width: 300, height: 100))
+  }
+
+  func test_nil() {
+    // given: a layer in the middle of a resize
+    layer.bounds.size.width = 300
+    layer.add(sizeAnimation(from: 200, to: 300), forKey: "size")
+    wait(timeout: 0.05)
+    expect(self.layer.animation(forKey: "sizedPath")) != nil
+
+    // when: it no longer has a path for its size
+    layer.sizedPath = nil
+
+    // then: the path stays where it is
+    expect(self.layer.sizedPath == nil) == true
+    expect(self.layer.animation(forKey: "sizedPath")) == nil
+    layer.bounds.size.width = 400
+    expect(self.layer.path) == Self.sizedPath(CGSize(width: 300, height: 100))
+  }
+
+  func test_released() {
+    // given: a layer with a path for its size, in the middle of a resize
+    weak var weakLayer: CAShapeLayer?
+    autoreleasepool {
+      let layer = CAShapeLayer()
+      layer.sizedPath = Self.sizedPath
+      layer.add(sizeAnimation(from: 200, to: 300), forKey: "size")
+      weakLayer = layer
+    }
+
+    // then: nothing keeps it
+    expect(weakLayer).toEventually(beNil())
+  }
+
+  // MARK: - Resize
+
+  func test_resize() throws {
+    layer.bounds.size.width = 300
+    layer.add(sizeAnimation(from: 200, to: 300), forKey: "size")
+    try expectPathOnScreen()
+  }
+
+  func test_resize_interrupted() throws {
+    // given: a layer in the middle of a resize
+    layer.animateFrame(to: CGRect(x: 0, y: 0, width: 300, height: 100), timing: .easeInEaseOut(duration: 1))
+    wait(timeout: 0.1)
+
+    // when: it resizes to another size
+    layer.animateFrame(to: CGRect(x: 0, y: 0, width: 250, height: 300), timing: .easeInEaseOut(duration: 1))
+
+    // then: the path follows both
+    try expectPathOnScreen()
+  }
+
+  func test_resize_widthAndHeight() throws {
+    // given: animations of the width and the height, with their own timings
+    let width = CABasicAnimation(keyPath: "bounds.size.width")
+    width.fromValue = 100
+    width.duration = 1
+    let height = CABasicAnimation(keyPath: "bounds.size.height")
+    height.fromValue = 300
+    height.duration = 2
+    layer.add(width, forKey: "width")
+    layer.add(height, forKey: "height")
+
+    try expectPathOnScreen()
+  }
+
+  func test_resize_keyframes() throws {
+    let animation = CAKeyframeAnimation(keyPath: "bounds.size.width")
+    animation.values = [100, 400, 200]
+    animation.duration = 1
+    layer.add(animation, forKey: "size")
+    try expectPathOnScreen()
+  }
+
+  func test_resize_beginTimesKnownAfterCommit() throws {
+    // given: a layer in the middle of a resize
+    layer.add(sizeAnimation(from: 0, to: 300), forKey: "size")
+    wait(timeout: 0.1)
+
+    // when: another one begins, in a commit that takes long
+    let animation = sizeAnimation(from: 100, to: 0)
+    animation.isAdditive = true
+    layer.add(animation, forKey: "other")
+    layer.layoutIfNeeded()
+    let begin = layer.convertTime(CACurrentMediaTime(), from: nil)
+    Thread.sleep(forTimeInterval: 0.1)
+    wait(timeout: 0.1)
+
+    // then: the path's keyframes are made again, from when the animations are known to begin
+    let pathAnimation = try layer.animation(forKey: "sizedPath").unwrap()
+    expect(pathAnimation.beginTime) > begin + 0.09
+  }
+
+  func test_resize_cancelled() {
+    // given: a layer in the middle of a resize
+    layer.bounds.size.width = 300
+    layer.add(sizeAnimation(from: 200, to: 300), forKey: "size")
+    wait(timeout: 0.05)
+
+    // when: it's cancelled
+    layer.removeAnimation(forKey: "size")
+    wait(timeout: 0.05)
+
+    // then: the path is at rest too
+    expect(self.layer.animationKeys()) == nil
+    expect(self.layer.path) == Self.sizedPath(CGSize(width: 300, height: 100))
+  }
+
+  func test_resize_changedMidResize() throws {
+    // given: a layer in the middle of a resize
+    layer.bounds.size.width = 300
+    let animation = sizeAnimation(from: 200, to: 300)
+    // without a begin time, a busy system can begin it later than it tells
+    animation.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil)
+    layer.add(animation, forKey: "size")
+    wait(timeout: 0.05)
+
+    // when: it gets another path
+    layer.sizedPath = { size in CGPath(rect: CGRect(x: 0, y: 0, width: size.width / 2, height: size.height), transform: nil) }
+    wait(timeout: 0.05)
+
+    // then: the new path follows the size on screen
+    let presentationLayer = try layer.presentation().unwrap()
+    try expect(presentationLayer.path.unwrap().boundingBoxOfPath.width).to(beApproximatelyEqual(to: presentationLayer.bounds.width / 2, within: 0.1))
+    expect(presentationLayer.bounds.width) < 250
+  }
+
+  // MARK: - Live Frames
+
+  func test_liveFrames() throws {
+    // given: a resize that can't be evaluated ahead of time
+    let animation = CAKeyframeAnimation(keyPath: "bounds.size.width")
+    animation.values = [100, 150, 200]
+    animation.calculationMode = .paced
+    animation.duration = 20
+    layer.add(animation, forKey: "size")
+
+    // then: the path follows on each frame
+    expect((self.layer.path?.boundingBoxOfPath.width ?? 0) < 150).toEventually(beTrue())
+    expect(self.layer.animation(forKey: "sizedPath")) == nil
+    let layerWidth = try layer.presentation().unwrap().bounds.width
+    try expect(layer.path.unwrap().boundingBoxOfPath.width).to(beApproximatelyEqual(to: layerWidth, within: 2))
+
+    // when: it's replaced with one that can
+    layer.add(sizeAnimation(from: 100, to: 200), forKey: "size")
+
+    // then: the path has an animation again
+    try expectPathOnScreen()
+    expect(self.layer.path) == Self.sizedPath(CGSize(width: 200, height: 100))
+
+    // when: it's cancelled
+    layer.add(animation, forKey: "size")
+    wait(timeout: 0.1)
+    layer.removeAllAnimations()
+
+    // then: the path is at the size
+    expect(self.layer.path?.boundingBoxOfPath.width).toEventually(beEqual(to: 200))
+  }
+
+  // MARK: - Helpers
+
+  private static func sizedPath(_ size: CGSize) -> CGPath {
+    CGPath(rect: CGRect(origin: .zero, size: size), transform: nil)
+  }
+
+  private func sizeAnimation(from: CGFloat, to: CGFloat) -> CABasicAnimation {
+    let animation = CABasicAnimation(keyPath: "bounds.size.width")
+    animation.fromValue = from
+    animation.toValue = to
+    animation.duration = 1
+    return animation
+  }
+
+  /// Expects the path to be as big as the layer on screen, a few times in a row.
+  private func expectPathOnScreen(file: StaticString = #filePath, line: UInt = #line) throws {
+    for _ in 0 ..< 5 {
+      wait(timeout: 0.03)
+      let presentationLayer = try layer.presentation().unwrap(file: file, line: line)
+      let pathSize = try presentationLayer.path.unwrap(file: file, line: line).boundingBoxOfPath.size
+      expect(pathSize.width, file: file, line: line).to(beApproximatelyEqual(to: presentationLayer.bounds.width, within: 0.5))
+      expect(pathSize.height, file: file, line: line).to(beApproximatelyEqual(to: presentationLayer.bounds.height, within: 0.5))
+    }
+  }
+}

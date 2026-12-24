@@ -653,10 +653,40 @@ class CALayer_ShapeTests: XCTestCase {
     layer.shape = Rectangle()
 
     // then: the mask's path follows the size on screen
+    wait(timeout: 0.1)
     let maskLayer = try (layer.mask as? CAShapeLayer).unwrap()
-    expect((maskLayer.path?.boundingBoxOfPath.width ?? 0) < 150).toEventually(beTrue())
     let widthOnScreen = try layer.presentation().unwrap().bounds.width
-    try expect(maskLayer.path.unwrap().boundingBoxOfPath.width).to(beApproximatelyEqual(to: widthOnScreen, within: 2))
+    expect(widthOnScreen) < 150
+    try expect(maskLayer.presentation().unwrap().path.unwrap().boundingBoxOfPath.width).to(beApproximatelyEqual(to: widthOnScreen, within: 0.1))
+  }
+
+  func test_shape_changedDuringPausedResize() throws {
+    // given: a layer with a shape, whose resize is paused half way
+    let window = TestWindow()
+    let layer = CALayer()
+    layer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
+    layer.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+    layer.shape = Rectangle()
+    window.layer.addSublayer(layer)
+    let animation = CABasicAnimation(keyPath: "bounds.size")
+    animation.fromValue = CGSize(width: 100, height: 100)
+    animation.toValue = CGSize(width: 200, height: 100)
+    animation.duration = 1
+    animation.speed = 0
+    animation.timeOffset = 0.5
+    layer.add(animation, forKey: "size")
+    wait(timeout: 0.1)
+
+    // when: its shape changes
+    layer.shape = Ellipse()
+    wait(timeout: 0.1)
+
+    // then: the mask has the new shape at the size on screen
+    let presentationLayer = try (layer.mask?.presentation() as? CAShapeLayer).unwrap()
+    let pathBounds = try presentationLayer.path.unwrap().boundingBoxOfPath
+    expect(pathBounds.width).to(beApproximatelyEqual(to: 150, within: 0.1))
+    expect(pathBounds.height).to(beApproximatelyEqual(to: 100, within: 0.1))
+    expect(presentationLayer.path?.pathElements().count) == Ellipse().path(in: layer.bounds).pathElements().count
   }
 
   #if canImport(UIKit)
@@ -724,7 +754,7 @@ class CALayer_ShapeTests: XCTestCase {
   }
 
   private func expectMaskPathOnScreen(of view: UIView) throws {
-    let maskLayer = try (view.layer.mask as? CAShapeLayer).unwrap()
+    let maskLayer = try (view.layer.mask?.presentation() as? CAShapeLayer).unwrap()
     let size = try maskLayer.path.unwrap().boundingBoxOfPath.size
     let sizeOnScreen = try view.layer.presentation().unwrap().bounds.size
     expect(size.width).to(beApproximatelyEqual(to: sizeOnScreen.width, within: 0.5))

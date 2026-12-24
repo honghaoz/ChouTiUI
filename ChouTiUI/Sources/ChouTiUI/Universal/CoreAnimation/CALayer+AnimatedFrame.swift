@@ -32,9 +32,25 @@ import QuartzCore
 
 extension CALayer {
 
-  /// The layer's animations that change its frame.
+  /// The layer's animations that change its frame, in the order that Core Animation applies them.
   func frameAnimations() -> [CAAnimation] {
-    animations().filter(\.animatesFrame)
+    animationsInBeginOrder().filter(\.animatesFrame)
+  }
+
+  /// The layer's animations that change its size, in the order that Core Animation applies them.
+  func sizeAnimations() -> [CAAnimation] {
+    animationsInBeginOrder().filter(\.animatesSize)
+  }
+
+  /// The layer's animations, from the first to begin to the last, and in the order they were added when they begin together.
+  ///
+  /// That's how they show on screen. It's not the order of `animationKeys()`, which has an animation without a begin time
+  /// first, as if it began before the others, although it begins at the commit. `presentation()` has that order too.
+  private func animationsInBeginOrder() -> [CAAnimation] {
+    animations().enumerated()
+      .map { (index: $0.offset, beginTime: $0.element.beginTime(ifUncommitted: .infinity), animation: $0.element) }
+      .sorted { ($0.beginTime, $0.index) < ($1.beginTime, $1.index) }
+      .map(\.animation)
   }
 
   /// Returns the frame that animations give the layer at a time, the way Core Animation shows it.
@@ -44,17 +60,14 @@ extension CALayer {
   ///
   /// - Parameters:
   ///   - time: The time, in the layer's time space.
-  ///   - animations: The layer's animations that change its frame, in the order they were added.
+  ///   - animations: The layer's animations that change its frame, see `frameAnimations()`.
   /// - Returns: The frame, or `nil` if it can't be evaluated, such as for keyframes along a path or a transformed layer.
   func animatedFrame(at time: TimeInterval, animations: [CAAnimation]) -> CGRect? {
     guard CATransform3DIsIdentity(transform) else {
       return nil
     }
-    var geometry = FrameGeometry(position: position, size: bounds.size)
-    for animation in animations {
-      guard animation.apply(to: &geometry, elapsedTime: animation.elapsedTime(at: time)) else {
-        return nil
-      }
+    guard let geometry = animatedGeometry(at: time, animations: animations, commitTime: time) else {
+      return nil
     }
     return CGRect(
       x: geometry.x - anchorPoint.x * geometry.width,
@@ -63,9 +76,61 @@ extension CALayer {
       height: geometry.height
     )
   }
+
+  /// Returns the size that animations give the layer at a time, see `animatedFrame(at:animations:)`.
+  ///
+  /// - Parameters:
+  ///   - time: The time, in the layer's time space.
+  ///   - animations: The layer's animations that change its size, see `sizeAnimations()`.
+  ///   - commitTime: The time that an animation begins at if it isn't committed yet.
+  /// - Returns: The size, or `nil` if an animation can't be evaluated.
+  func animatedSize(at time: TimeInterval, animations: [CAAnimation], commitTime: TimeInterval) -> CGSize? {
+    animatedGeometry(at: time, animations: animations, commitTime: commitTime).map { CGSize(width: $0.width, height: $0.height) }
+  }
+
+  private func animatedGeometry(at time: TimeInterval, animations: [CAAnimation], commitTime: TimeInterval) -> FrameGeometry? {
+    var geometry = FrameGeometry(position: position, size: bounds.size)
+    for animation in animations {
+      guard animation.apply(to: &geometry, elapsedTime: animation.elapsedTime(at: time, ifUncommitted: commitTime)) else {
+        return nil
+      }
+    }
+    return geometry
+  }
 }
 
 extension CAAnimation {
+
+  /// Whether the animation waits for the commit to begin.
+  var isUncommitted: Bool {
+    beginTime == 0 && !isBeginTimeRelative
+  }
+
+  /// Returns the time that the animation begins at.
+  ///
+  /// - Parameter commitTime: The time that it begins at if it isn't committed yet.
+  func beginTime(ifUncommitted commitTime: TimeInterval) -> TimeInterval {
+    beginTime == 0 ? commitTime : beginTime
+  }
+
+  /// Returns the times that the animation begins and ends at, when what it shows can jump.
+  ///
+  /// - Parameter commitTime: The time that it begins at if it isn't committed yet.
+  func changeTimes(ifUncommitted commitTime: TimeInterval) -> [TimeInterval] {
+    guard !isBeginTimeRelative else {
+      return []
+    }
+    let begin = beginTime(ifUncommitted: commitTime)
+    return speed > 0 ? [begin, begin + activeDuration / TimeInterval(speed)] : [begin]
+  }
+
+  /// Whether the animation, or an animation in the group, animates the size.
+  var animatesSize: Bool {
+    if let group = self as? CAAnimationGroup {
+      return (group.animations ?? []).contains { $0.animatesSize }
+    }
+    return (self as? CAPropertyAnimation)?.keyPath.map { FrameGeometry.sizeKeyPaths.contains($0) } ?? false
+  }
 
   /// Whether the animation stays on its layer without changing it any more: it's paused, or finished and not removed.
   ///
@@ -86,16 +151,16 @@ extension CAAnimation {
 
   /// The time since the animation began, negative before it begins.
   ///
-  /// - Parameter time: The time, in the layer's time space.
-  fileprivate func elapsedTime(at time: TimeInterval) -> TimeInterval {
-    switch value(forKey: Self.beginTimeModeKey) as? String {
-    case "relative":
-      // the begin time is an offset from the commit, as UIKit sets when it pauses an animation
-      return -beginTime
-    default:
-      // the begin time is zero until the commit, when the animation begins
-      return beginTime == 0 ? 0 : time - beginTime
-    }
+  /// - Parameters:
+  ///   - time: The time, in the layer's time space.
+  ///   - commitTime: The time that it begins at if it isn't committed yet, the given time by default.
+  fileprivate func elapsedTime(at time: TimeInterval, ifUncommitted commitTime: TimeInterval? = nil) -> TimeInterval {
+    isBeginTimeRelative ? -beginTime : time - beginTime(ifUncommitted: commitTime ?? time)
+  }
+
+  /// Whether the begin time is an offset from the commit, as UIKit sets when it pauses an animation.
+  private var isBeginTimeRelative: Bool {
+    value(forKey: Self.beginTimeModeKey) as? String == "relative"
   }
 
   private static let beginTimeModeKey = String("emiTnigeb".reversed() + "Mode") // beginTimeMode
@@ -273,6 +338,9 @@ private struct FrameGeometry {
     "bounds.size.width": [\.width],
     "bounds.size.height": [\.height],
   ]
+
+  /// The key paths of the size.
+  static let sizeKeyPaths: Set<String> = ["bounds", "bounds.size", "bounds.size.width", "bounds.size.height"]
 
   /// Returns the parts of an animation's value, in the order of `keyPaths`.
   static func components(of value: Any?) -> [CGFloat]? {

@@ -1,0 +1,315 @@
+//
+//  CALayer+SizedPathAnimationTests.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/24/26.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+import QuartzCore
+
+import ChouTi
+
+import ChouTiTest
+
+@testable import ChouTiUI
+
+class CALayer_SizedPathAnimationTests: XCTestCase {
+
+  private var layer: CALayer!
+
+  override func setUp() {
+    super.setUp()
+
+    layer = CALayer()
+    layer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
+    layer.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+  }
+
+  override func tearDown() {
+    layer = nil
+    super.tearDown()
+  }
+
+  // MARK: - Copy
+
+  func test_copy_keepsTiming() throws {
+    // given: a size animation with a timing and a delegate
+    let animation = CASpringAnimation(keyPath: "bounds.size")
+    animation.fromValue = CGSize(width: 100, height: 50)
+    animation.toValue = CGSize(width: 200, height: 100)
+    animation.damping = 7
+    animation.duration = 3
+    animation.beginTime = 5
+    animation.fillMode = .both
+    animation.delegate = Delegate()
+
+    // then: the path has a copy of it, without the delegate
+    let copy = try (pathAnimation([animation], at: 5) as? CASpringAnimation).unwrap()
+    expect(copy.keyPath) == "path"
+    expect(self.sizes(of: copy)) == [CGSize(width: 100, height: 50), CGSize(width: 200, height: 100)]
+    expect(copy.damping) == 7
+    expect(copy.duration) == 3
+    expect(copy.beginTime) == 5
+    expect(copy.fillMode) == .both
+    expect(copy.delegate) == nil
+    expect(animation.keyPath) == "bounds.size"
+  }
+
+  func test_copy_keyPaths() throws {
+    let animations: [(CAPropertyAnimation, [CGSize])] = [
+      (basic("bounds", CGRect(x: 5, y: 5, width: 10, height: 20), CGRect(x: 0, y: 0, width: 30, height: 40)), [CGSize(width: 10, height: 20), CGSize(width: 30, height: 40)]),
+      (basic("bounds.size", CGSize(width: 10, height: 20), CGSize(width: 30, height: 40)), [CGSize(width: 10, height: 20), CGSize(width: 30, height: 40)]),
+      (basic("bounds.size.width", 10, 30), [CGSize(width: 10, height: 100), CGSize(width: 30, height: 100)]),
+      (basic("bounds.size.height", 20, 40), [CGSize(width: 200, height: 20), CGSize(width: 200, height: 40)]),
+      (keyframes("bounds.size.width", [10, 50, 30]), [CGSize(width: 10, height: 100), CGSize(width: 50, height: 100), CGSize(width: 30, height: 100)]),
+    ]
+    for (animation, expectedSizes) in animations {
+      let copy = try (pathAnimation([animation], at: 1000)).unwrap()
+      expect(type(of: copy) == type(of: animation)) == true
+      expect(self.sizes(of: copy), animation.keyPath) == expectedSizes
+    }
+  }
+
+  func test_copy_additive() throws {
+    // given: additive animations, whose values are offsets from the layer's size
+    let animations: [CAPropertyAnimation] = [
+      basic("bounds", CGRect(x: 0, y: 0, width: -50, height: 0), CGRect.zero),
+      basic("bounds.size", CGSize(width: -50, height: 0), CGSize.zero),
+      basic("bounds.size.width", -50, 0),
+    ]
+    for animation in animations {
+      animation.isAdditive = true
+
+      // then: the path goes through the sizes that they give
+      let copy = try (pathAnimation([animation], at: 1000) as? CABasicAnimation).unwrap()
+      expect(copy.isAdditive) == false
+      expect(self.sizes(of: copy), animation.keyPath) == [CGSize(width: 150, height: 100), CGSize(width: 200, height: 100)]
+    }
+
+    let height = basic("bounds.size.height", -50, 0)
+    height.isAdditive = true
+    expect(try self.sizes(of: self.pathAnimation([height], at: 1000).unwrap())) == [CGSize(width: 200, height: 50), CGSize(width: 200, height: 100)]
+  }
+
+  func test_copy_group() throws {
+    // given: a group with an animation of the size, and one of something else
+    let group = CAAnimationGroup()
+    group.animations = [basic("opacity", 0, 1), basic("bounds.size.width", 100, 200)]
+    group.duration = 2
+    group.beginTime = 1000
+    group.delegate = Delegate()
+
+    // then: the path has a copy of the group, with only the size's
+    let copy = try (pathAnimation([group], at: 1000) as? CAAnimationGroup).unwrap()
+    expect(copy.duration) == 2
+    expect(copy.delegate) == nil
+    expect(copy.animations?.count) == 1
+    expect(try self.sizes(of: copy.animations.unwrap()[0])) == [CGSize(width: 100, height: 100), CGSize(width: 200, height: 100)]
+  }
+
+  func test_copy_endless() throws {
+    // given: an animation that never ends
+    let animation = basic("bounds.size.width", 100, 200)
+    animation.repeatCount = .infinity
+    animation.autoreverses = true
+
+    // then: the path has a copy of it
+    let copy = try (pathAnimation([animation], at: 1000) as? CABasicAnimation).unwrap()
+    expect(copy.repeatCount) == .infinity
+    expect(copy.autoreverses) == true
+  }
+
+  // MARK: - Keyframes
+
+  func test_keyframes_pathNotInProportion() throws {
+    // given: a shape whose corners change with the size
+    let animation = basic("bounds.size.width", 20, 200)
+
+    // then: the path has keyframes, each the shape for the size at its time
+    let pathAnimation = try (pathAnimation([animation], at: 1000, sizedPath: { Capsule().path(in: CGRect(origin: .zero, size: $0)) }) as? CAKeyframeAnimation).unwrap()
+    expect(pathAnimation.beginTime) == 1000
+    expect(pathAnimation.duration).to(beApproximatelyEqual(to: 1, within: 1e-6))
+    expect(pathAnimation.isRemovedOnCompletion) == true
+    let index = try pathAnimation.keyTimes.unwrap().firstIndex { $0.doubleValue >= 0.25 }.unwrap()
+    let path = try pathAnimation.values.unwrap()[index] as! CGPath // swiftlint:disable:this force_cast
+    expect(path.boundingBoxOfPath.width).to(beApproximatelyEqual(to: 65, within: 1.6))
+    expect(path.pathElements()) == Capsule().path(in: CGRect(x: 0, y: 0, width: path.boundingBoxOfPath.width, height: 100)).pathElements()
+  }
+
+  func test_keyframes_sum() throws {
+    // given: an additive resize, interrupted half way by another one that takes twice as long
+    let first = basic("bounds.size.width", -100, 0)
+    first.isAdditive = true
+    let second = basic("bounds.size.width", 60, 0)
+    second.isAdditive = true
+    second.beginTime = 1000.5
+    second.duration = 2
+
+    // then: the path's keyframes are at the sum of both
+    let animation = try pathAnimation([first, second], at: 1000.5).unwrap()
+    expect(self.width(of: animation, at: 1000.5)) == 200 - 50 + 60
+    expect(self.width(of: animation, at: 1000.75)).to(beApproximatelyEqual(to: 200 - 25 + 52.5, within: 0.01))
+    expect(self.width(of: animation, at: 1001)).to(beApproximatelyEqual(to: 200 + 45, within: 0.01))
+    expect(self.width(of: animation, at: 1002)).to(beApproximatelyEqual(to: 200 + 15, within: 0.01))
+    expect(self.width(of: animation, at: 1002.5)) == 200
+    expect(animation.isRemovedOnCompletion) == true
+  }
+
+  func test_keyframes_uncommitted() throws {
+    // given: a resize interrupted by one that isn't committed yet
+    let first = basic("bounds.size.width", 0, 100)
+    let second = basic("bounds.size.width", 60, 0)
+    second.isAdditive = true
+    second.beginTime = 0
+
+    // then: the second one begins now, on top of the first
+    let animation = try pathAnimation([first, second], at: 1000.5).unwrap()
+    expect(self.width(of: animation, at: 1000.5)) == 50 + 60
+    expect(self.width(of: animation, at: 1000.75)).to(beApproximatelyEqual(to: 75 + 45, within: 0.01))
+  }
+
+  func test_keyframes_allUncommitted() throws {
+    // given: animations of the width and the height that aren't committed yet
+    let width = basic("bounds.size.width", 100, 200)
+    width.beginTime = 0
+    let height = basic("bounds.size.height", 50, 100)
+    height.beginTime = 0
+
+    // then: the path's animation begins at the commit with them
+    let animation = try pathAnimation([width, height], at: 1000).unwrap()
+    expect(animation.beginTime) == 0
+    expect(self.sizes(of: animation).first) == CGSize(width: 100, height: 50)
+    expect(self.sizes(of: animation).last) == CGSize(width: 200, height: 100)
+  }
+
+  func test_keyframes_jump() throws {
+    // given: an animation that ends away from the layer's size, during another one
+    let first = basic("bounds.size.width", 100, 120)
+    let second = basic("bounds.size.width", 10, 0)
+    second.isAdditive = true
+    second.duration = 2
+
+    // then: the path jumps when it ends
+    let animation = try pathAnimation([first, second], at: 1000).unwrap()
+    expect(self.width(of: animation, at: 1000.9999)).to(beApproximatelyEqual(to: 125, within: 0.01))
+    expect(self.width(of: animation, at: 1001.0001)).to(beApproximatelyEqual(to: 205, within: 0.01))
+  }
+
+  func test_keyframes_otherSegments() throws {
+    // given: a shape with other segments from a width on
+    let sizedPath = { (size: CGSize) in
+      size.width < 150 ? CGPath(rect: CGRect(origin: .zero, size: size), transform: nil) : CGPath(ellipseIn: CGRect(origin: .zero, size: size), transform: nil)
+    }
+
+    // then: the path doesn't go from one to the other, it jumps
+    let animation = try (pathAnimation([basic("bounds.size.width", 100, 200)], at: 1000, sizedPath: sizedPath) as? CAKeyframeAnimation).unwrap()
+    let points = try animation.values.unwrap().map { PathPoints($0 as! CGPath) } // swiftlint:disable:this force_cast
+    let keyTimes = try animation.keyTimes.unwrap()
+    let changes = points.indices.dropFirst().filter { !points[$0].hasSameSegments(as: points[$0 - 1]) }
+    expect(changes.count) == 1
+    expect(keyTimes[changes[0]]) == keyTimes[changes[0] - 1]
+  }
+
+  func test_keyframes_kept() throws {
+    // given: a paused animation, and one that runs over it
+    let paused = basic("bounds.size.width", 100, 200)
+    paused.speed = 0
+    paused.timeOffset = 0.5
+    let running = basic("bounds.size.width", 20, 0)
+    running.isAdditive = true
+
+    // then: the path stays at the paused size after the other one ends
+    let animation = try pathAnimation([paused, running], at: 1000).unwrap()
+    expect(self.width(of: animation, at: 1000)) == 170
+    expect(self.width(of: animation, at: 1001)) == 150
+    expect(animation.isRemovedOnCompletion) == false
+    expect(animation.fillMode) == .forwards
+  }
+
+  // MARK: - None
+
+  func test_none() {
+    // paced keyframes can't be evaluated
+    let paced = keyframes("bounds.size.width", [10, 50, 30])
+    paced.calculationMode = .paced
+    expect(self.pathAnimation([paced], at: 1000)) == nil
+
+    // overlapping animations that take too long
+    let endless = basic("bounds.size.width", 100, 200)
+    endless.repeatCount = .infinity
+    expect(self.pathAnimation([endless, self.basic("bounds.size.width", 100, 200)], at: 1000)) == nil
+  }
+
+  // MARK: - Helpers
+
+  private func pathAnimation(_ animations: [CAAnimation], at now: TimeInterval, sizedPath: ((CGSize) -> CGPath)? = nil) -> CAAnimation? {
+    layer.removeAllAnimations()
+    for (index, animation) in animations.enumerated() {
+      layer.add(animation, forKey: "\(index)")
+    }
+    return layer.sizedPathAnimation(at: now, sizedPath: sizedPath ?? { CGPath(rect: CGRect(origin: .zero, size: $0), transform: nil) })
+  }
+
+  /// Returns a linear animation that takes 1 second.
+  private func basic(_ keyPath: String, _ from: Any, _ to: Any) -> CABasicAnimation {
+    let animation = CABasicAnimation(keyPath: keyPath)
+    animation.fromValue = from
+    animation.toValue = to
+    animation.duration = 1
+    animation.beginTime = 1000
+    return animation
+  }
+
+  private func keyframes(_ keyPath: String, _ values: [Any]) -> CAKeyframeAnimation {
+    let animation = CAKeyframeAnimation(keyPath: keyPath)
+    animation.values = values
+    animation.duration = 1
+    animation.beginTime = 1000
+    return animation
+  }
+
+  /// Returns the sizes that a path animation of rectangles goes through.
+  private func sizes(of animation: CAAnimation) -> [CGSize] {
+    let values = (animation as? CABasicAnimation).map { [$0.fromValue, $0.toValue] } ?? (animation as? CAKeyframeAnimation)?.values ?? []
+    return values.map { ($0 as! CGPath).boundingBoxOfPath.size } // swiftlint:disable:this force_cast
+  }
+
+  /// Returns the width that keyframes of rectangles show at a time.
+  private func width(of animation: CAAnimation, at time: TimeInterval) -> CGFloat? {
+    guard let animation = animation as? CAKeyframeAnimation, let keyTimes = animation.keyTimes?.map(\.doubleValue) else {
+      return nil
+    }
+    let progress = (time - animation.beginTime) / animation.duration
+    let widths = sizes(of: animation).map(\.width)
+    guard let next = keyTimes.firstIndex(where: { $0 > progress }), next > 0 else {
+      return progress <= 0 ? widths.first : widths.last
+    }
+    let fraction = (progress - keyTimes[next - 1]) / (keyTimes[next] - keyTimes[next - 1])
+    return widths[next - 1] + (widths[next] - widths[next - 1]) * fraction
+  }
+}
+
+private final class Delegate: NSObject, CAAnimationDelegate {}

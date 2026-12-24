@@ -370,8 +370,6 @@ class TopHighlightLayerTests: XCTestCase {
   ///   - width: The widths that the layer can have.
   private func expectLineOnScreen(of layer: TopHighlightLayer, width: ClosedRange<CGFloat>, file: StaticString = #filePath, line: UInt = #line) throws {
     wait(timeout: 0.2)
-    // the first update can be late on a stalled test machine
-    expect(abs((layer.path?.boundingBoxOfPath.width ?? 0) - (layer.presentation()?.bounds.width ?? 0)) < 1, file: file, line: line).toEventually(beTrue())
     for _ in 0 ..< 5 {
       wait(timeout: 0.02)
       let presentationLayer = try layer.presentation().unwrap(file: file, line: line)

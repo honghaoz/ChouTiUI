@@ -51,7 +51,7 @@ open class TopHighlightLayer: BaseCAShapeLayer {
   open var topCornerRadius: CGFloat = 0 {
     didSet {
       if topCornerRadius != oldValue {
-        updatePath()
+        updateSizedPath()
       }
     }
   }
@@ -79,9 +79,7 @@ open class TopHighlightLayer: BaseCAShapeLayer {
       preferredDynamicRange = .high
     }
 
-    onLiveFrameChange { (layer: TopHighlightLayer, frame) in
-      layer.updatePath(size: frame.size)
-    }
+    updateSizedPath()
   }
 
   /// Adds the layer above a layer's sublayers, at its size.
@@ -95,7 +93,6 @@ open class TopHighlightLayer: BaseCAShapeLayer {
     zPosition = Constants.zPosition
 
     hostLayer.addFullSizeSublayer(self)
-    updatePath()
   }
 
   override open func layoutSublayers() {
@@ -108,17 +105,10 @@ open class TopHighlightLayer: BaseCAShapeLayer {
       isGeometryFlipped = !isHostFlipped
     }
     #endif
-
-    updatePath()
   }
 
-  /// Updates the line to the layer's size, the one on screen while the size can animate.
-  private func updatePath() {
-    updatePath(size: animationKeys() == nil ? bounds.size : (presentation() ?? self).bounds.size)
-  }
-
-  private func updatePath(size: CGSize) {
-    path = Self.path(size: size, cornerRadius: topCornerRadius)
+  private func updateSizedPath() {
+    sizedPath = { [topCornerRadius] size in Self.path(size: size, cornerRadius: topCornerRadius) }
   }
 
   /// Returns the path of the line.

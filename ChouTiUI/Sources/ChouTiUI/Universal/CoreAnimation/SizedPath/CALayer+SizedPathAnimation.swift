@@ -1,0 +1,194 @@
+//
+//  CALayer+SizedPathAnimation.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/24/26.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+import QuartzCore
+
+extension CALayer {
+
+  /// Returns an animation of `path` that shows, at any time, the path for the size that the layer has on screen.
+  ///
+  /// Core Animation can't add path animations together, so the animation replaces the path. It's one of two:
+  /// - A copy of the size's animation, from path to path, when there is only one and the points of the path move in
+  ///   proportion to the size. It's exact on every frame.
+  /// - Otherwise keyframes of the path for the size that all animations add up to.
+  ///
+  /// - Parameters:
+  ///   - now: The current time, in the layer's time space.
+  ///   - sizedPath: Returns the path for a size.
+  /// - Returns: The animation, or `nil` when the size isn't known ahead of time or animates for too long.
+  func sizedPathAnimation(at now: TimeInterval, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
+    let animations = sizeAnimations()
+    if animations.count == 1, let animation = sizedPathCopy(of: animations[0], at: now, sizedPath: sizedPath) {
+      return animation
+    }
+    return sizedPathKeyframes(of: animations, at: now, sizedPath: sizedPath)
+  }
+
+  // MARK: - Copy
+
+  private func sizedPathCopy(of animation: CAAnimation, at now: TimeInterval, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
+    let begin = animation.beginTime(ifUncommitted: now)
+    let cycleDuration = animation.speed > 0 ? animation.duration / TimeInterval(animation.speed) : 0
+    var minSize = bounds.size
+    var maxSize = bounds.size
+    for index in 0 ... Constants.rangeSampleCount {
+      let time = begin + cycleDuration * TimeInterval(index) / TimeInterval(Constants.rangeSampleCount)
+      guard let size = animatedSize(at: time, animations: [animation], commitTime: now) else {
+        return nil
+      }
+      minSize = CGSize(width: min(minSize.width, size.width), height: min(minSize.height, size.height))
+      maxSize = CGSize(width: max(maxSize.width, size.width), height: max(maxSize.height, size.height))
+    }
+    guard PathPoints.areProportional(from: minSize, to: maxSize, sizedPath: sizedPath) else {
+      return nil
+    }
+    return animation.sizedPathCopy(size: bounds.size, sizedPath: sizedPath)
+  }
+
+  // MARK: - Keyframes
+
+  private func sizedPathKeyframes(of animations: [CAAnimation], at now: TimeInterval, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
+    let changeTimes = animations.flatMap { $0.changeTimes(ifUncommitted: now) }.filter { $0 > now }
+    let duration = max((changeTimes.max() ?? now) - now, Constants.frameDuration)
+    guard duration <= Constants.maximumKeyframesDuration else {
+      return nil
+    }
+
+    // the size can jump when an animation begins or ends, so there is a keyframe right before it too
+    let frameCount = Int((duration / Constants.frameDuration).rounded(.up))
+    var times = (0 ... frameCount).map { now + duration * TimeInterval($0) / TimeInterval(frameCount) }
+    times += changeTimes.flatMap { [$0 - Constants.jumpDuration, $0] }.filter { $0 > now }
+    times.sort()
+
+    var paths: [CGPath] = []
+    var keyTimes: [NSNumber] = []
+    var lastPoints: PathPoints?
+    for time in times {
+      guard let size = animatedSize(at: time, animations: animations, commitTime: now) else {
+        return nil
+      }
+      let path = sizedPath(size)
+      let points = PathPoints(path)
+      if let lastPath = paths.last, let lastPoints, !points.hasSameSegments(as: lastPoints) {
+        // Core Animation can't go from one to the other, so it jumps
+        paths.append(lastPath)
+        keyTimes.append(NSNumber(value: (time - now) / duration))
+      }
+      paths.append(path)
+      keyTimes.append(NSNumber(value: (time - now) / duration))
+      lastPoints = points
+    }
+
+    let animation = CAKeyframeAnimation(keyPath: "path")
+    animation.values = paths
+    animation.keyTimes = keyTimes
+    if !animations.allSatisfy(\.isUncommitted) {
+      // otherwise they all begin at the commit, and so does this one
+      animation.beginTime = now
+    }
+    animation.duration = duration
+    if animations.contains(where: { $0.speed == 0 || !$0.isRemovedOnCompletion }) {
+      // the size can stay where an animation left it
+      animation.isRemovedOnCompletion = false
+      animation.fillMode = .forwards
+    }
+    return animation
+  }
+
+  // MARK: - Constants
+
+  private enum Constants {
+
+    /// The number of parts that an animation is split into to find the smallest and the largest size.
+    static let rangeSampleCount = 120
+
+    /// The time between two keyframes. Core Animation draws straight lines between them, which are off by less than 0.2
+    /// points for a spring that moves 100 points.
+    static let frameDuration: TimeInterval = 1 / 120
+
+    /// The time that a jump takes, too short to be seen.
+    static let jumpDuration: TimeInterval = 1e-5
+
+    /// The longest animation to make keyframes for.
+    static let maximumKeyframesDuration: TimeInterval = 10
+  }
+}
+
+private extension CAAnimation {
+
+  /// Returns a copy of a size animation that animates the path for the size.
+  ///
+  /// - Parameters:
+  ///   - size: The size of the layer.
+  ///   - sizedPath: Returns the path for a size.
+  /// - Returns: The copy, or `nil` if the animation can't be copied.
+  func sizedPathCopy(size: CGSize, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
+    if let group = self as? CAAnimationGroup {
+      let animations = (group.animations ?? []).filter(\.animatesSize)
+      guard animations.count == 1, let animation = animations[0].sizedPathCopy(size: size, sizedPath: sizedPath), let copy = group.copy() as? CAAnimationGroup else {
+        return nil
+      }
+      copy.delegate = nil
+      copy.animations = [animation]
+      return copy
+    }
+
+    guard let animation = self as? CAPropertyAnimation else {
+      return nil
+    }
+    if let animation = animation as? CABasicAnimation, animation.fromValue == nil || animation.toValue == nil {
+      return nil
+    }
+
+    let copy: CAPropertyAnimation
+    switch animation.keyPath {
+    case "bounds":
+      copy = animation.copy(keyPath: "path") { (value: CGRect, isOffset) in
+        sizedPath(isOffset ? CGSize(width: size.width + value.size.width, height: size.height + value.size.height) : value.size)
+      }
+    case "bounds.size":
+      copy = animation.copy(keyPath: "path") { (value: CGSize, isOffset) in
+        sizedPath(isOffset ? CGSize(width: size.width + value.width, height: size.height + value.height) : value)
+      }
+    case "bounds.size.width":
+      copy = animation.copy(keyPath: "path") { (value: CGFloat, isOffset) in
+        sizedPath(CGSize(width: isOffset ? size.width + value : value, height: size.height))
+      }
+    case "bounds.size.height":
+      copy = animation.copy(keyPath: "path") { (value: CGFloat, isOffset) in
+        sizedPath(CGSize(width: size.width, height: isOffset ? size.height + value : value))
+      }
+    default:
+      return nil
+    }
+    copy.isAdditive = false
+    return copy
+  }
+}
