@@ -69,11 +69,25 @@ public extension CALayer {
     }
   }
 
-  private func keepFullSize(_ layer: CALayer, expandedBy expansion: CGFloat, attach: () -> Void) {
+  private func keepFullSize(_ layer: CALayer, expandedBy expansion: CGFloat = 0, followsCorners: Bool = false, attach: () -> Void) {
     CATransaction.disableAnimations(attach) // disable the implicit animation to avoid ghost layer
 
     let tracker = fullSizeLayerTracker ?? FullSizeLayerTracker(hostLayer: self)
     fullSizeLayerTracker = tracker
-    tracker.track(layer, expandedBy: expansion)
+    tracker.track(layer, expandedBy: expansion, followsCorners: followsCorners)
+  }
+}
+
+extension CALayer {
+
+  /// Adds a sublayer that fills the layer like its background color does, including the round corners.
+  ///
+  /// - Parameters:
+  ///   - sublayer: The sublayer to add.
+  ///   - index: The index to insert the sublayer at.
+  func addBackgroundSublayer(_ sublayer: CALayer, at index: UInt32) {
+    keepFullSize(sublayer, followsCorners: true) {
+      insertSublayer(sublayer, at: index)
+    }
   }
 }

@@ -319,6 +319,48 @@ class CAAnimation_FullSizeLayerTests: XCTestCase {
     expect(group.fullSizeCopies(bounds: bounds, anchorPoint: anchorPoint)) == []
   }
 
+  func test_cornerCopies() throws {
+    // given: an animation of the corner radius
+    let animation = CABasicAnimation(keyPath: "cornerRadius")
+    animation.fromValue = 10
+    animation.toValue = 30
+    animation.duration = 3
+    animation.delegate = Delegate()
+
+    // when: making copies
+    let copies = animation.cornerCopies()
+
+    // then: it's the same animation, without the delegate
+    expect(copies.count) == 1
+    let copy = try (copies.first as? CABasicAnimation).unwrap()
+    expect(copy) !== animation
+    expect(copy.keyPath) == "cornerRadius"
+    expect(copy.fromValue as? Int) == 10
+    expect(copy.toValue as? Int) == 30
+    expect(copy.duration) == 3
+    expect(copy.delegate) == nil
+
+    // then: an animation of something else has no copies
+    expect(CABasicAnimation(keyPath: "bounds.size").cornerCopies()) == []
+    expect(CATransition().cornerCopies()) == []
+  }
+
+  func test_cornerCopies_group() throws {
+    // given: a group with a corner radius animation and another animation
+    let group = CAAnimationGroup()
+    group.duration = 3
+    group.animations = [CABasicAnimation(keyPath: "bounds.size"), CABasicAnimation(keyPath: "cornerRadius")]
+
+    // when: making copies
+    let copies = group.cornerCopies()
+
+    // then: it's a group with only the corner radius animation
+    expect(copies.count) == 1
+    let copy = try (copies.first as? CAAnimationGroup).unwrap()
+    expect(copy.duration) == 3
+    expect(copy.animations?.compactMap { ($0 as? CAPropertyAnimation)?.keyPath }) == ["cornerRadius"]
+  }
+
   private func copies(of animation: CABasicAnimation) throws -> (position: CABasicAnimation, size: CABasicAnimation) {
     let copies = animation.fullSizeCopies(bounds: bounds, anchorPoint: anchorPoint).compactMap { $0 as? CABasicAnimation }
     expect(copies.count) == 2

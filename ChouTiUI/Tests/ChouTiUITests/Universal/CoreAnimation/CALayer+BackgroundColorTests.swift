@@ -189,6 +189,30 @@ class CALayer_BackgroundColorTests: XCTestCase {
     expect(layer.backgroundColor) == nil
   }
 
+  func test_gradient_hasLayerCorners() throws {
+    // given: a layer with round corners
+    let layer = CALayer()
+    layer.cornerRadius = 20
+    layer.cornerCurve = .continuous
+    layer.maskedCorners = [.layerMinXMinYCorner]
+
+    // when: it gets a gradient background
+    layer.background = .linearGradient(LinearGradientColor([.red, .blue]))
+
+    // then: the gradient has the same corners
+    let gradientLayer = try layer.backgroundGradientLayer.unwrap()
+    expect(gradientLayer.cornerRadius) == 20
+    expect(gradientLayer.cornerCurve) == .continuous
+    expect(gradientLayer.maskedCorners) == [.layerMinXMinYCorner]
+
+    // when: the background animates to another gradient
+    layer.animateBackground(to: .linearGradient(LinearGradientColor([.green, .yellow])), timing: .linear(duration: 0.1))
+
+    // then: the gradient of the animation has the same corners too
+    expect(layer.test.animationGradientLayer?.cornerRadius) == 20
+    expect(layer.test.animationGradientLayer?.maskedCorners) == [.layerMinXMinYCorner]
+  }
+
   func test_boundsChange_nonAdditiveAnimation_beforeBoundsChange() throws {
     let layer = CALayer()
     layer.bounds = CGRect(x: 0, y: 0, width: 100, height: 100)
