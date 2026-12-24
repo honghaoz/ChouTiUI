@@ -121,6 +121,82 @@ class ListViewTests: XCTestCase {
     expect(listView.listButtons.count) == 10
   }
 
+  func test_customRows_heights() {
+    // given: a list with a row whose text wraps, and a row below it
+    func makeRows(_ text: String) -> [ListRow] {
+      [
+        ListRow(id: "text", content: { _ in LabelNode(text).numberOfLines(0).fixedSize(width: false, height: true) }, action: {}),
+        row("a"),
+      ]
+    }
+    let text = String(repeating: "text ", count: 40)
+    let listView = makeListView([])
+    listView.setRows(makeRows(text), animated: false)
+    listView.refresh(animated: false)
+    let height = listView.listButtons[0].bounds.height
+    expect(height) > 48
+    expect(listView.listButtons[1].frame.minY) == height
+
+    // when: the list gets wider
+    listView.frame.size.width = 640
+    listView.layoutIfNeeded()
+
+    // then: the text takes fewer lines, and the row below it follows
+    let wideHeight = listView.listButtons[0].bounds.height
+    expect(wideHeight) < height
+    expect(listView.listButtons[0].bounds.width) == 640
+    expect(listView.listButtons[1].frame.minY) == wideHeight
+
+    // when: a row with the same id has other content
+    listView.setRows(makeRows("text"), animated: false)
+    listView.refresh(animated: false)
+
+    // then: it's measured again
+    expect(listView.listButtons.map(\.frame.minY)) == [0, 48]
+  }
+
+  #if canImport(AppKit)
+  func test_select_remakesOnlyVisibleRows() {
+    // given: a long list of custom rows
+    var madeRows: Set<Int> = []
+    let listView = ListView(rows: (0 ..< 1000).map { index in
+      ListRow(
+        id: "\(index)",
+        content: { _ in
+          madeRows.insert(index)
+          return Spacer(height: 60)
+        },
+        action: {}
+      )
+    })
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    listView.refresh(animated: false)
+    expect(madeRows.count) == 1000
+    madeRows = []
+
+    // when: a row is tapped
+    expect(listView.listButtons[0].accessibilityPerformPress()) == true
+    listView.refresh(animated: false)
+
+    // then: it's selected, and only the visible rows are made again
+    expect(listView.listButtons.map(\.isSelected)) == [true] + Array(repeating: false, count: 7)
+    expect(madeRows) == Set(0 ..< 8)
+
+    // when: it scrolls away, is deselected, and comes back
+    listView.contentOffset.y = 6000
+    listView.layoutIfNeeded()
+    expect(listView.listButtons.contains { $0.isSelected }) == false
+    listView.deselectRow()
+    listView.refresh(animated: false)
+    listView.contentOffset.y = 0
+    listView.layoutIfNeeded()
+
+    // then: it's not selected
+    expect(listView.listButtons.count) == 8
+    expect(listView.listButtons.contains { $0.isSelected }) == false
+  }
+  #endif
+
   func test_look() {
     // given: a list
     let listView = ListView()

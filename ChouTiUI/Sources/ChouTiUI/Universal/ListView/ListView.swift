@@ -61,7 +61,7 @@ public final class ListView: ComposeView {
   /// Changes made one after another show together in the next refresh.
   public var rows: [ListRow] {
     get {
-      storedRows
+      rowsLayout.rows
     }
     set {
       setRows(newValue, animated: true)
@@ -75,8 +75,8 @@ public final class ListView: ComposeView {
     }
   }
 
-  /// The rows that the list shows.
-  private var storedRows: [ListRow] = []
+  /// The rows that the list shows, with their positions.
+  private var rowsLayout = ListRowsLayout(rows: [])
 
   /// The id of the row that stays highlighted after a tap.
   private var selectedRowId: String? {
@@ -126,7 +126,7 @@ public final class ListView: ComposeView {
   ///   - animated: Whether the change is animated.
   public func setRows(_ rows: [ListRow], animated: Bool) {
     ChouTi.assert(Set(rows.map(\.id)).count == rows.count, "the ids of a list's rows must be unique")
-    storedRows = rows
+    rowsLayout = ListRowsLayout(rows: rows)
     if !rows.contains(where: { $0.id == selectedRowId }) {
       selectedRowId = nil
     }
@@ -150,9 +150,11 @@ public final class ListView: ComposeView {
 
   @ComposeContentBuilder
   override public var content: ComposeContent {
+    let selectedRowId = selectedRowId
+    let rowHighlight = rowHighlight
     VStack(spacing: 0) {
-      for row in rows {
-        row.makeNode(isSelected: row.id == selectedRowId, listHighlight: rowHighlight, onTap: { [weak self] in self?.didTap(row) })
+      ListRowsNode(rowsLayout: rowsLayout) { [weak self] row in
+        row.makeNode(isSelected: row.id == selectedRowId, listHighlight: rowHighlight, onTap: { self?.didTap(row) })
           .fixedId("row-\(row.id)") // an id such as "B" is one of ComposeUI's own
       }
       ListEmptyRowsNode()

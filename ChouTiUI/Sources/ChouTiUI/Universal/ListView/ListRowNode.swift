@@ -58,6 +58,21 @@ extension ListRow {
     }
   }
 
+  /// Returns the row's height.
+  ///
+  /// - Parameters:
+  ///   - width: The row's width.
+  ///   - context: The layout context.
+  /// - Returns: The height.
+  func height(width: CGFloat, context: ComposeNodeLayoutContext) -> CGFloat {
+    if let fixedHeight {
+      return fixedHeight
+    }
+    var node = makeContent(shownHighlight: nil)
+    node.layout(containerSize: CGSize(width: width, height: ListStyle.rowHeight), context: context)
+    return node.size.height
+  }
+
   /// Makes the button of a row with an action.
   ///
   /// - Parameters:

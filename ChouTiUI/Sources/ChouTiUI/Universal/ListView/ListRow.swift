@@ -64,6 +64,9 @@ public struct ListRow {
   /// The block that makes the row's content. It's given the highlight that the row shows now, or `nil` for none.
   let content: (_ shownHighlight: ListRowHighlight?) -> ComposeContent
 
+  /// The row's height, or `nil` for the content's.
+  let fixedHeight: CGFloat?
+
   /// Whether the row shows a checkmark.
   let isChecked: Bool
 
@@ -98,6 +101,7 @@ public struct ListRow {
     self.id = id
     self.highlight = highlight
     self.content = { label.makeNode(highlightedColor: $0?.textColor) }
+    self.fixedHeight = ListStyle.rowHeight
     self.isChecked = accessory == .checkmark
     self.accessibilityLabel = [title, subtitle, detail].compactMap { $0 }.joined(separator: ", ")
     self.action = action
@@ -105,7 +109,8 @@ public struct ListRow {
 
   /// Initialize a row with custom content.
   ///
-  /// The content fills the row's width and sets the row's height, which is at least a standard row's.
+  /// The content fills the row's width and sets the row's height, which is at least a standard row's. The height is
+  /// measured without the highlight, once for each new row, so make a new row to change it.
   ///
   /// ```swift
   /// ListRow(id: "volume", accessibilityLabel: "Volume") { isHighlighted in
@@ -130,6 +135,7 @@ public struct ListRow {
     self.id = id
     self.highlight = highlight
     self.content = { content($0 != nil) }
+    self.fixedHeight = nil
     self.isChecked = false
     self.accessibilityLabel = accessibilityLabel
     self.action = action
