@@ -428,6 +428,7 @@ class CALayer_AnimatedFrameTests: XCTestCase {
       $0.fillMode = .forwards
       $0.isRemovedOnCompletion = false
     }
+    add("forever", basic("position.x", 30, 30)) { $0.duration = .infinity }
     add("reverses", basic("position.x", 0, 100)) { $0.autoreverses = true }
     add("reverses, stays", basic("position.x", 0, 100)) { $0.autoreverses = true
       $0.fillMode = .forwards

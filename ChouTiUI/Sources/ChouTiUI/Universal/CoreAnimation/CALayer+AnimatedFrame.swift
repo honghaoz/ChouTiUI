@@ -252,6 +252,9 @@ extension CAAnimation {
     // a finished animation stays right before its end, not at the start of a next cycle
     let activeTime = isFinished ? activeDuration - Constants.endOffset : max(elapsedTime, 0) * TimeInterval(speed)
     let time = activeTime + timeOffset
+    guard duration.isFinite else {
+      return time // an animation that holds a layer in place
+    }
     let cycle = (time / duration).rounded(.down)
     let cycleTime = time - cycle * duration
     let isReversed = autoreverses && abs(cycle.truncatingRemainder(dividingBy: 2)) == 1
