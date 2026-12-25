@@ -78,6 +78,12 @@ class SizedPathMorphTests: XCTestCase {
 
   // MARK: - Helpers
 
+  /// Returns a change from a rectangle that takes 2 seconds.
+  ///
+  /// - Parameters:
+  ///   - toPath: Returns the path to end at, for a size.
+  ///   - beginTime: The time that it begins at.
+  /// - Returns: The change.
   private func makeMorph(to toPath: @escaping (CGSize) -> CGPath, beginTime: TimeInterval = 10) -> SizedPathMorph {
     let animation = CABasicAnimation(keyPath: "progress")
     animation.fromValue = CGFloat(0)
@@ -88,6 +94,10 @@ class SizedPathMorphTests: XCTestCase {
     return SizedPathMorph(fromPath: Self.rect(scale: 1), toPath: toPath, progressAnimation: animation)
   }
 
+  /// Returns rectangles that are larger or smaller than the size.
+  ///
+  /// - Parameter scale: The scale of the size.
+  /// - Returns: A block that returns the path for a size.
   private static func rect(scale: CGFloat) -> (CGSize) -> CGPath {
     { CGPath(rect: CGRect(x: 0, y: 0, width: $0.width * scale, height: $0.height * scale), transform: nil) }
   }

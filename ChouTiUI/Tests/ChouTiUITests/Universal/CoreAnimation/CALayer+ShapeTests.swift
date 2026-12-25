@@ -817,6 +817,10 @@ class CALayer_ShapeTests: XCTestCase {
     try expectPath(shownPath(of: layer), Ellipse().path(in: CGRect(origin: .zero, size: size)))
   }
 
+  /// Returns a layer of 200 by 100 points in a window, whose time is set by the test.
+  ///
+  /// - Parameter window: The window.
+  /// - Returns: The layer.
   private func makeLayer(in window: TestWindow) -> CALayer {
     window.layer.speed = 0
     let layer = CALayer()
@@ -828,6 +832,10 @@ class CALayer_ShapeTests: XCTestCase {
   }
 
   /// Sets the time that the window's layers show, after they are committed.
+  ///
+  /// - Parameters:
+  ///   - time: The time since the layer was made.
+  ///   - window: The window.
   private func setTime(_ time: TimeInterval, of window: TestWindow) {
     CATransaction.flush()
     window.layer.timeOffset = 100 + time
@@ -835,6 +843,11 @@ class CALayer_ShapeTests: XCTestCase {
   }
 
   /// Returns a layer whose z-position on screen tells how far an animation is.
+  ///
+  /// - Parameters:
+  ///   - window: The window.
+  ///   - timing: The timing of the animation, which begins at the next commit.
+  /// - Returns: The layer.
   private func progressLayer(in window: TestWindow, timing: AnimationTiming) -> CALayer {
     let layer = CALayer()
     layer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
@@ -843,10 +856,22 @@ class CALayer_ShapeTests: XCTestCase {
     return layer
   }
 
+  /// Returns the path that a layer's mask shows.
+  ///
+  /// - Parameter layer: The layer with the mask.
+  /// - Returns: The path.
   private func shownPath(of layer: CALayer) throws -> CGPath {
     try (layer.mask?.presentation() as? CAShapeLayer).unwrap().path.unwrap()
   }
 
+  /// Expects a layer to show a shape on its way to another one, at the size on screen.
+  ///
+  /// - Parameters:
+  ///   - layer: The layer.
+  ///   - from: The shape that the animation begins with.
+  ///   - to: The shape that it ends with.
+  ///   - progress: The layer that tells how far it is, see `progressLayer(in:timing:)`.
+  ///   - line: The line to report a failure on.
   private func expectShape(of layer: CALayer, from: any Shape, to: any Shape, progress: CALayer, line: UInt = #line) throws {
     let bounds = try CGRect(origin: .zero, size: layer.presentation().unwrap().bounds.size)
     let progress = try progress.presentation().unwrap().zPosition
@@ -855,6 +880,11 @@ class CALayer_ShapeTests: XCTestCase {
   }
 
   /// Expects two outlines to be within 0.2 points of each other. Core Animation splits an outline into other segments.
+  ///
+  /// - Parameters:
+  ///   - path: The path.
+  ///   - expected: The path to compare it with.
+  ///   - line: The line to report a failure on.
   private func expectPath(_ path: CGPath, _ expected: CGPath, line: UInt = #line) throws {
     let outline = Self.outline(of: path)
     let expectedOutline = Self.outline(of: expected)
@@ -863,6 +893,9 @@ class CALayer_ShapeTests: XCTestCase {
   }
 
   /// Returns points along a path.
+  ///
+  /// - Parameter path: The path.
+  /// - Returns: The points, 20 for each curve.
   private static func outline(of path: CGPath) -> [CGPoint] {
     var outline: [CGPoint] = []
     var start = CGPoint.zero
@@ -891,6 +924,11 @@ class CALayer_ShapeTests: XCTestCase {
   }
 
   /// Returns the longest distance from the points to the lines between other points.
+  ///
+  /// - Parameters:
+  ///   - points: The points.
+  ///   - outline: The other points.
+  /// - Returns: The distance.
   private static func distance(from points: [CGPoint], to outline: [CGPoint]) -> CGFloat {
     points.map { point in
       zip(outline, outline.dropFirst()).map { start, end in

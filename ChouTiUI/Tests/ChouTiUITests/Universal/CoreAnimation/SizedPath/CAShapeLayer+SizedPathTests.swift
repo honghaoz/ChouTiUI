@@ -475,6 +475,10 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
   }
 
   /// Expects the path to follow a resize without a change on its way.
+  ///
+  /// - Parameters:
+  ///   - from: The width that the resize begins at.
+  ///   - to: The width that it ends at.
   private func expectNewPathInResize(from: CGFloat, to: CGFloat) throws {
     let animation = try (layer.animation(forKey: "sizedPath") as? CABasicAnimation).unwrap()
     expect((animation.fromValue as! CGPath).boundingBoxOfPath.width) == from // swiftlint:disable:this force_cast
@@ -532,7 +536,7 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
       layer.bounds.size.width += 10
       let animation = sizeAnimation(from: -10, to: 0)
       animation.isAdditive = true
-      animation.duration = 20
+      animation.duration = 8 // short enough for keyframes
       layer.add(animation, forKey: "size \(index)")
       layer.layoutIfNeeded()
     }
@@ -694,10 +698,20 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
 
   // MARK: - Helpers
 
+  /// Returns a rectangle.
+  ///
+  /// - Parameter size: The size of the rectangle.
+  /// - Returns: The path.
   private static func sizedPath(_ size: CGSize) -> CGPath {
     CGPath(rect: CGRect(origin: .zero, size: size), transform: nil)
   }
 
+  /// Returns an animation of the width that takes 1 second.
+  ///
+  /// - Parameters:
+  ///   - from: The width at the start.
+  ///   - to: The width at the end.
+  /// - Returns: The animation.
   private func sizeAnimation(from: CGFloat, to: CGFloat) -> CABasicAnimation {
     let animation = CABasicAnimation(keyPath: "bounds.size.width")
     animation.fromValue = from
@@ -706,6 +720,9 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     return animation
   }
 
+  /// Returns an animation of the width that can't be evaluated ahead of time, and is paused at a width of 150.
+  ///
+  /// - Returns: The animation.
   private func pausedCurveAnimation() -> CAKeyframeAnimation {
     let animation = CAKeyframeAnimation(keyPath: "bounds.size.width")
     animation.values = [100, 150, 200]
