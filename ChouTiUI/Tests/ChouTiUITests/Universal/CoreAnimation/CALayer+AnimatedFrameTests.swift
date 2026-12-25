@@ -363,16 +363,10 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     let wrongValue = keyframes([0, CGPoint.zero])
     let cumulative = basic("position.x", 0, 100)
     cumulative.isCumulative = true
-    let easedSpring = CASpringAnimation(keyPath: "position.x")
-    easedSpring.fromValue = 0
-    easedSpring.toValue = 100
-    easedSpring.beginTime = Constants.beginTime
-    easedSpring.duration = 1
-    easedSpring.timingFunction = CAMediaTimingFunction(name: .easeIn)
     let backwards = basic("position.x", 0, 100)
     backwards.speed = -1
 
-    for (name, animation) in [("path", path), ("cubic", cubic), ("paced", paced), ("key time", missingKeyTime), ("value", wrongValue), ("cumulative", cumulative), ("eased spring", easedSpring), ("backwards", backwards), ("in a group", group([path]))] as [(String, CAAnimation)] {
+    for (name, animation) in [("path", path), ("cubic", cubic), ("paced", paced), ("key time", missingKeyTime), ("value", wrongValue), ("cumulative", cumulative), ("backwards", backwards), ("in a group", group([path]))] as [(String, CAAnimation)] {
       expect(self.frame([animation], at: 0.5), name) == nil
     }
   }
@@ -404,14 +398,14 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     spring.beginTime = Constants.beginTime
     spring.duration = 1
 
-    // UIKit's springs have a linear timing function
-    let linearSpring = try (spring.copy() as? CASpringAnimation).unwrap()
-    linearSpring.timingFunction = CAMediaTimingFunction(name: .linear)
-
-    var animations: [(name: String, animation: CAAnimation)] = [("linear", basic("position.x", 0, 100)), ("spring", spring), ("linear spring", linearSpring)]
+    var animations: [(name: String, animation: CAAnimation)] = [("linear", basic("position.x", 0, 100)), ("spring", spring)]
     func add(_ name: String, _ animation: CAAnimation, _ configure: (CAAnimation) -> Void) {
       configure(animation)
       animations.append((name, animation))
+    }
+    // UIKit's springs have a linear timing function
+    for name in [.linear, .easeIn, .easeInEaseOut] as [CAMediaTimingFunctionName] {
+      try add("spring, \(name.rawValue)", (spring.copy() as? CAAnimation).unwrap()) { $0.timingFunction = CAMediaTimingFunction(name: name) }
     }
     add("ease", basic("position.x", 0, 100)) { $0.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut) }
     add("speed", basic("position.x", 0, 100)) { $0.speed = 0.5 }

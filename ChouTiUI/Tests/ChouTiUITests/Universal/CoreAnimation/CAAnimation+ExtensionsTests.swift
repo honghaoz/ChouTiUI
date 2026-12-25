@@ -47,6 +47,21 @@ class CAAnimation_ExtensionsTests: XCTestCase {
     try expect(animation.progress(for: 1.0).unwrap()) == 0.99546117
   }
 
+  func test_progress_springAnimation_timingFunction() throws {
+    // given: a spring and the same one with a timing function
+    let spring = CABasicAnimation.makeAnimation(.spring(dampingRatio: 1, response: 1))
+    let easedSpring = CABasicAnimation.makeAnimation(.spring(dampingRatio: 1, response: 1))
+    let timingFunction = CAMediaTimingFunction(name: .easeIn)
+    easedSpring.timingFunction = timingFunction
+
+    // then: it shows the spring at the time that the timing function gives
+    for time in [0, 0.25, 0.5, 0.75, 1] as [Float] {
+      let easedTime = try timingFunction.solveForInput(time).unwrap()
+      try expect(easedSpring.progress(for: time).unwrap()) == spring.progress(for: easedTime).unwrap()
+    }
+    try expect(easedSpring.progress(for: 0.5).unwrap()) < spring.progress(for: 0.5).unwrap()
+  }
+
   func test_progress_linearAnimation() throws {
     let animation = CABasicAnimation.makeAnimation(.linear(duration: 1))
     try expect(animation.progress(for: 0.0).unwrap()) == 0
