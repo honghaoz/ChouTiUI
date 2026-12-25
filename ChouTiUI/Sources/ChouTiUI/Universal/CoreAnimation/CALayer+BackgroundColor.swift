@@ -408,7 +408,17 @@ private extension CAGradientLayer {
       )
     }
 
-    animate(Constants.colorsKeyPath, from: from.colors.map(\.cgColor), to: to.colors.map(\.cgColor), model: model.colors.map(\.cgColor), completion: completion)
+    let mixesPremultiplied = zip(from.colors, to.colors).contains { $0.differsInColorAndOpacity(from: $1) }
+    animate(
+      Constants.colorsKeyPath,
+      from: from.colors.map(\.cgColor),
+      to: to.colors.map(\.cgColor),
+      model: model.colors.map(\.cgColor),
+      completion: mixesPremultiplied ? nil : completion
+    )
+    if mixesPremultiplied {
+      mixColorsPremultiplied(from: from.colors, to: to.colors, completion: completion)
+    }
     if from.locations != to.locations || from.locations != model.locations { // as many locations as colors
       animate(Constants.locationsKeyPath, from: from.locations, to: to.locations, model: model.locations)
     }
@@ -418,6 +428,40 @@ private extension CAGradientLayer {
     if from.endPoint != to.endPoint {
       animate(Constants.endPointKeyPath, from: from.endPoint.cgPoint, to: to.endPoint.cgPoint, model: model.endPoint.cgPoint)
     }
+  }
+
+  /// Replaces the colors animation with keyframes that mix the colors with their opacity, as a layer's `backgroundColor`
+  /// animates. Core Animation mixes the colors of a gradient without it.
+  ///
+  /// - Parameters:
+  ///   - fromColors: The colors that the animation starts with.
+  ///   - toColors: The colors that the animation ends with.
+  ///   - completion: Called when the keyframes end or are replaced.
+  private func mixColorsPremultiplied(from fromColors: [Color], to toColors: [Color], completion: (() -> Void)?) {
+    guard let animation = animation(forKey: Constants.colorsKeyPath) else {
+      return // the timing has no duration
+    }
+    let from = fromColors.map { PremultipliedColor($0) }
+    let to = toColors.map { PremultipliedColor($0) }
+    let count = max(Int((animation.duration * Constants.colorKeyframeRate).rounded(.up)), 1)
+
+    let keyframes = CAKeyframeAnimation(keyPath: Constants.colorsKeyPath)
+    keyframes.values = (0 ... count).map { index in
+      let time = Float(index) / Float(count)
+      let progress = CGFloat(animation.progress(for: time) ?? time)
+      return zip(from, to).map { $0.mixed(with: $1, progress: progress).cgColor }
+    }
+    keyframes.beginTime = animation.beginTime
+    keyframes.duration = animation.duration
+    keyframes.speed = animation.speed
+    keyframes.fillMode = animation.fillMode
+    if let completion {
+      keyframes.delegate = AnimationDelegate(animationDidStop: { _, _ in completion() })
+    }
+    if #available(macOS 12.0, iOS 15.0, tvOS 15.0, *) {
+      keyframes.preferredFrameRateRange = animation.preferredFrameRateRange
+    }
+    add(keyframes, forKey: Constants.colorsKeyPath)
   }
 
   private func removeGradientAnimations() {
@@ -449,4 +493,7 @@ private enum Constants {
   static let locationsKeyPath = "locations"
   static let startPointKeyPath = "startPoint"
   static let endPointKeyPath = "endPoint"
+
+  /// How many keyframes a second of mixed colors has. Core Animation mixes the colors between them.
+  static let colorKeyframeRate: TimeInterval = 60
 }
