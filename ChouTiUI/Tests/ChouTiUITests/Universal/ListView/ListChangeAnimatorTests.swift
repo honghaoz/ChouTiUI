@@ -326,7 +326,7 @@ class ListChangeAnimatorTests: XCTestCase {
 
   private func makeAnimator(currentTime: @escaping () -> TimeInterval = { 100 }) -> ListChangeAnimator {
     let animator = ListChangeAnimator()
-    animator.currentTime = currentTime
+    animator.testCurrentTime = currentTime
     return animator
   }
 

@@ -65,11 +65,16 @@ final class ListChangeAnimator {
     let change: ListRowsChange
     let offsetChange: CGFloat
 
+    /// Whether the change moves rows, other than for a new width.
+    let movesRows: Bool
+
     /// When the rows start to slide, or `nil` if the change doesn't move them with an animation.
     let slideStartTime: TimeInterval?
 
     /// Whether the change ends the slides that were running.
-    let endsSlides: Bool
+    var endsSlides: Bool {
+      movesRows && slideStartTime == nil
+    }
   }
 
   /// A renderable of a removed row, while its transition runs.
@@ -98,8 +103,20 @@ final class ListChangeAnimator {
 
   private var leavingRenderables: [ObjectIdentifier: LeavingRenderable] = [:]
 
-  /// Returns the time of the layers' clock. Tests can set another one.
-  var currentTime: () -> TimeInterval = CACurrentMediaTime
+  #if DEBUG
+  /// Test override for `currentTime`.
+  var testCurrentTime: (() -> TimeInterval)?
+  #endif
+
+  /// The time of the layers' clock.
+  private var currentTime: TimeInterval {
+    #if DEBUG
+    if let testCurrentTime {
+      return testCurrentTime()
+    }
+    #endif
+    return CACurrentMediaTime()
+  }
 
   // MARK: - Render Pass
 
@@ -119,12 +136,12 @@ final class ListChangeAnimator {
   {
     // new rows that only look different, such as with another title, let the slides go on
     let movesRows = !change.hasSameRows && change.movesRows
-    let startTime = movesRows && isAnimated ? currentTime() : nil
+    let startTime = movesRows && isAnimated ? currentTime : nil
     shownChange = ShownChange(
       change: change,
       offsetChange: offsetChange,
-      slideStartTime: startTime,
-      endsSlides: movesRows && !isAnimated
+      movesRows: movesRows,
+      slideStartTime: startTime
     )
     leavingRenderables.values.forEach { $0.move(by: offsetChange) }
 
@@ -151,7 +168,7 @@ final class ListChangeAnimator {
     guard !slides.isEmpty else {
       return
     }
-    let now = currentTime()
+    let now = currentTime
     slides.removeAll { $0.startTime + Constants.slideDuration <= now }
   }
 
@@ -230,7 +247,8 @@ final class ListChangeAnimator {
       return
     }
 
-    let y = shownChange.change.hasSameRows ? context.oldFrame.minY + shownChange.offsetChange : context.newFrame.minY
+    // if the rows stay, content that moves in them keeps its own animation
+    let y = shownChange.movesRows ? context.newFrame.minY : context.oldFrame.minY + shownChange.offsetChange
     var frame = renderable.frame
     if frame.minY != y {
       frame.origin.y = y

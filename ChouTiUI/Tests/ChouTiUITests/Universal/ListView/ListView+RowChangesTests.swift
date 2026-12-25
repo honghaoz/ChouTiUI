@@ -415,6 +415,34 @@ class ListView_RowChangesTests: XCTestCase {
     expect(self.titles(in: listView)) == ids(0 ..< 10) + ids(991 ..< 1000) + ["x"]
   }
 
+  func test_contentMovesInRow_animation() {
+    // given: a row with content that moves with its own animation
+    func makeRow(top: CGFloat) -> ListRow {
+      ListRow(id: "a") { _ in
+        VStack(spacing: 0) {
+          Spacer(height: top)
+          ColorNode(.red).frame(width: .flexible, height: 10).animation(.easeInEaseOut(duration: 1))
+          Spacer(height: 90 - top)
+        }
+      }
+    }
+    let listView = ListView(rows: [makeRow(top: 0)])
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+
+    // when: the content moves, and the row keeps its height
+    listView.setRows([makeRow(top: 80)], animated: true)
+    listView.refresh(animated: true)
+
+    // then: the content moves with its animation
+    let layer = listView.layers(withColor: .red).first
+    expect(layer?.frame.minY) == 80
+    let animations = layer?.basicAnimations(keyPath: "position") ?? []
+    expect(animations.map { ($0.fromValue as? CGPoint)?.y }) == [-80]
+    expect(animations.map(\.duration)) == [1]
+  }
+
   func test_tallRow_animation() {
     // given: a list whose first row is taller than the view
     let parts = (0 ..< 20).map { _ in ColorNode(.red).frame(width: .flexible, height: 48) }
@@ -963,7 +991,7 @@ class ListView_RowChangesTests: XCTestCase {
 
   /// Lets the list see its slides as ended, without waiting for them.
   private func endSlides(in listView: ListView) {
-    listView.changeAnimator.currentTime = { CACurrentMediaTime() + 1 }
+    listView.changeAnimator.testCurrentTime = { CACurrentMediaTime() + 1 }
   }
 
   /// Scrolls a list at its top away from it and back, and returns the rows that it keeps.
