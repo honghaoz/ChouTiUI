@@ -43,13 +43,7 @@ extension CAAnimation {
   /// - Returns: The copies, empty if the animation doesn't animate the bounds.
   func fullSizeCopies(bounds: CGRect, anchorPoint: CGPoint, expansion: CGFloat = 0) -> [CAAnimation] {
     if let group = self as? CAAnimationGroup {
-      let animations = (group.animations ?? []).flatMap { $0.fullSizeCopies(bounds: bounds, anchorPoint: anchorPoint, expansion: expansion) }
-      guard !animations.isEmpty, let copy = group.copy() as? CAAnimationGroup else {
-        return []
-      }
-      copy.delegate = nil
-      copy.animations = animations
-      return [copy]
+      return group.copies { $0.fullSizeCopies(bounds: bounds, anchorPoint: anchorPoint, expansion: expansion) }
     }
 
     guard let animation = self as? CAPropertyAnimation else {
@@ -129,6 +123,46 @@ extension CAAnimation {
   }
 }
 
+extension CAAnimation {
+
+  /// Returns copies of a layer's animation that keep another layer's corners like the layer's while they animate.
+  ///
+  /// The copies have the animation's timing, but not its delegate, which only expects calls for the original animation.
+  ///
+  /// - Returns: The copies, empty if the animation doesn't animate the corners.
+  func cornerCopies() -> [CAAnimation] {
+    if let group = self as? CAAnimationGroup {
+      return group.copies { $0.cornerCopies() }
+    }
+
+    guard let keyPath = (self as? CAPropertyAnimation)?.keyPath,
+          Constants.cornerKeyPaths.contains(keyPath),
+          let copy = self.copy() as? CAAnimation
+    else {
+      return []
+    }
+    copy.delegate = nil
+    return [copy]
+  }
+}
+
+private extension CAAnimationGroup {
+
+  /// Returns a copy of the group with copies of its animations, without the delegate.
+  ///
+  /// - Parameter makeCopies: Returns the copies of an animation in the group.
+  /// - Returns: The copy, empty if there are no copies of its animations.
+  func copies(_ makeCopies: (CAAnimation) -> [CAAnimation]) -> [CAAnimation] {
+    let animations = (animations ?? []).flatMap(makeCopies)
+    guard !animations.isEmpty, let copy = self.copy() as? CAAnimationGroup else {
+      return []
+    }
+    copy.delegate = nil
+    copy.animations = animations
+    return [copy]
+  }
+}
+
 extension CAPropertyAnimation {
 
   /// Returns a copy of the animation for another key path, without the delegate.
@@ -161,4 +195,10 @@ extension CAPropertyAnimation {
     }
     return copy
   }
+}
+
+// MARK: - Constants
+
+private enum Constants {
+  static let cornerKeyPaths = ["cornerRadius", "cornerCurve", "maskedCorners"]
 }

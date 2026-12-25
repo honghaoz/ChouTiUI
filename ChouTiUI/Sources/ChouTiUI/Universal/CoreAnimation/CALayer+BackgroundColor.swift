@@ -102,7 +102,7 @@ public extension CALayer {
         // add gradient
         let gradientLayer = BaseCAGradientLayer()
         gradientLayer.setBackgroundGradientColor(gradient.gradientColor)
-        addFullSizeSublayer(gradientLayer, at: 0)
+        addBackgroundSublayer(gradientLayer, at: 0)
         backgroundGradientLayer = gradientLayer
 
       case .color(let color):
@@ -135,7 +135,7 @@ public extension CALayer {
 
         let gradientLayer = BaseCAGradientLayer()
         gradientLayer.setBackgroundGradientColor(newGradient.gradientColor)
-        addFullSizeSublayer(gradientLayer, at: 0)
+        addBackgroundSublayer(gradientLayer, at: 0)
         backgroundGradientLayer = gradientLayer
 
       case (.gradient, .color(let newColor)):
@@ -436,7 +436,7 @@ public extension CALayer {
     } else {
       index = 0
     }
-    addFullSizeSublayer(gradientLayer, at: index)
+    addBackgroundSublayer(gradientLayer, at: index)
 
     self.animationGradientLayer = gradientLayer
     return gradientLayer

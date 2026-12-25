@@ -324,6 +324,90 @@ class FullSizeLayerTrackerTests: XCTestCase {
     expect(weakLayer) == nil
   }
 
+  // MARK: - Corners
+
+  func test_corners() {
+    // given: a host layer with round corners
+    hostLayer.cornerRadius = 20
+    hostLayer.cornerCurve = .continuous
+    hostLayer.maskedCorners = [.layerMinXMinYCorner]
+
+    // when: a background sublayer is added
+    let backgroundLayer = CALayer()
+    hostLayer.addBackgroundSublayer(backgroundLayer, at: 0)
+
+    // then: it has the same corners
+    expectSameCorners(backgroundLayer)
+
+    // when: the corners change
+    hostLayer.cornerRadius = 30
+    hostLayer.cornerCurve = .circular
+    hostLayer.maskedCorners = [.layerMaxXMaxYCorner]
+
+    // then: it still has the same corners, without an animation
+    expectSameCorners(backgroundLayer)
+    expect(backgroundLayer.animationKeys()) == nil
+
+    // then: other full size sublayers don't
+    expect(sublayer.cornerRadius) == 0
+    expect(sublayer.maskedCorners) == CALayer().maskedCorners
+  }
+
+  func test_corners_hostClips() {
+    // given: a background sublayer in a host layer with round corners
+    let backgroundLayer = CALayer()
+    hostLayer.cornerRadius = 20
+    hostLayer.addBackgroundSublayer(backgroundLayer, at: 0)
+    hostLayer.add(animation("cornerRadius", from: 0, to: 20, duration: Constants.resizeDuration), forKey: "corner")
+    hostLayer.add(animation("bounds.size", from: smallFrame.size, to: largeFrame.size, duration: Constants.resizeDuration), forKey: "size")
+    expect(animatedKeyPaths(of: backgroundLayer)) == ["bounds.size", "cornerRadius", "position"]
+
+    // when: the host layer clips
+    hostLayer.masksToBounds = true
+
+    // then: only the host layer rounds the corners
+    expect(backgroundLayer.cornerRadius) == 0
+    expect(animatedKeyPaths(of: backgroundLayer)) == ["bounds.size", "position"]
+
+    // when: the host layer doesn't clip anymore
+    hostLayer.masksToBounds = false
+
+    // then: the background sublayer has the corners again
+    expect(backgroundLayer.cornerRadius) == 20
+    expect(animatedKeyPaths(of: backgroundLayer)) == ["bounds.size", "cornerRadius", "position"]
+  }
+
+  func test_corners_animated() {
+    // given: a background sublayer and another full size sublayer
+    let backgroundLayer = CALayer()
+    hostLayer.addBackgroundSublayer(backgroundLayer, at: 0)
+    CATransaction.flush()
+
+    // when: the corner radius animates, and is sent somewhere else on the way
+    hostLayer.cornerRadius = 40
+    hostLayer.add(animation("cornerRadius", from: 0, to: 40, duration: Constants.resizeDuration), forKey: "first")
+    wait(timeout: 0.1)
+    hostLayer.cornerRadius = 10
+    let second = animation("cornerRadius", from: 30, to: 0, duration: Constants.resizeDuration)
+    second.isAdditive = true
+    hostLayer.add(second, forKey: "second")
+
+    // then: the background sublayer's corner radius is the same on screen
+    for _ in 0 ..< 10 {
+      wait(timeout: 0.01)
+      expect(backgroundLayer.presentation()?.cornerRadius) == hostLayer.presentation()?.cornerRadius
+    }
+    expect(backgroundLayer.presentation()?.cornerRadius) != 10
+    expect(sublayer.animationKeys()) == nil
+
+    // when: the animations are removed
+    hostLayer.removeAllAnimations()
+
+    // then
+    expect(backgroundLayer.animationKeys()) == nil
+    expect(backgroundLayer.cornerRadius) == 10
+  }
+
   // MARK: - Helpers
 
   private func animation(_ keyPath: String, from: Any, to: Any, duration: TimeInterval = 0.3) -> CABasicAnimation {
@@ -332,6 +416,16 @@ class FullSizeLayerTrackerTests: XCTestCase {
     animation.toValue = to
     animation.duration = duration
     return animation
+  }
+
+  private func animatedKeyPaths(of layer: CALayer) -> [String] {
+    (layer.animationKeys() ?? []).compactMap { (layer.animation(forKey: $0) as? CAPropertyAnimation)?.keyPath }.sorted()
+  }
+
+  private func expectSameCorners(_ layer: CALayer, file: StaticString = #filePath, line: UInt = #line) {
+    XCTAssertEqual(layer.cornerRadius, hostLayer.cornerRadius, file: file, line: line)
+    XCTAssertEqual(layer.cornerCurve, hostLayer.cornerCurve, file: file, line: line)
+    XCTAssertEqual(layer.maskedCorners, hostLayer.maskedCorners, file: file, line: line)
   }
 
   private func startResize() {
