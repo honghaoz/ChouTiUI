@@ -407,6 +407,7 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     for name in [.linear, .easeIn, .easeInEaseOut] as [CAMediaTimingFunctionName] {
       try add("spring, \(name.rawValue)", (spring.copy() as? CAAnimation).unwrap()) { $0.timingFunction = CAMediaTimingFunction(name: name) }
     }
+    try add("spring, timing function past the ends", (spring.copy() as? CAAnimation).unwrap()) { $0.timingFunction = CAMediaTimingFunction(controlPoints: 0.5, -1, 0.5, 2) }
     add("ease", basic("position.x", 0, 100)) { $0.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut) }
     add("speed", basic("position.x", 0, 100)) { $0.speed = 0.5 }
     add("time offset", basic("position.x", 0, 100)) { $0.timeOffset = 0.25 }

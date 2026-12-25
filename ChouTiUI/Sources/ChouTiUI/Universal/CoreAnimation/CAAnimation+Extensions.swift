@@ -40,8 +40,12 @@ public extension CAAnimation {
   func progress(for t: Float) -> Float? {
     let timedProgress = timingFunction?.solveForInput(t)
     if let springAnimation = self as? CASpringAnimation {
-      // the timing function changes the time that the spring shows
-      return springAnimation.solveForInput(timedProgress ?? t)
+      // the timing function changes the time that the spring shows. past the spring's ends, it shows its from and to values
+      let springTime = timedProgress ?? t
+      guard springTime >= 0, springTime <= 1 else {
+        return springTime < 0 ? 0 : 1
+      }
+      return springAnimation.solveForInput(springTime)
     } else {
       return timedProgress
     }
