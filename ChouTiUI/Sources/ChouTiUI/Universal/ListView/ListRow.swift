@@ -61,6 +61,9 @@ public struct ListRow {
   /// The highlight that the row shows, or `nil` for the list's.
   let highlight: ListRowHighlight?
 
+  /// The transition that the row runs as it's added or removed, or `nil` for the list's.
+  private(set) var transition: RenderableTransition?
+
   /// The block that makes the row's content. It's given the highlight that the row shows now, or `nil` for none.
   let content: (_ shownHighlight: ListRowHighlight?) -> ComposeContent
 
@@ -142,5 +145,15 @@ public struct ListRow {
     self.isChecked = false
     self.accessibilityLabel = accessibilityLabel
     self.action = action
+  }
+
+  /// Sets the transition that the row runs as it's added or removed, instead of the list's `rowTransition`.
+  ///
+  /// - Parameter transition: The transition.
+  /// - Returns: The row with the transition.
+  public func transition(_ transition: RenderableTransition) -> ListRow {
+    var row = self
+    row.transition = transition
+    return row
   }
 }

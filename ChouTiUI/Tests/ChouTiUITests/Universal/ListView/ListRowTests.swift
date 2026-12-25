@@ -123,4 +123,26 @@ class ListRowTests: XCTestCase {
     expect(ListRow(id: "a") { _ in Spacer() }.highlight == nil) == true
     expect(ListRow(id: "a", highlight: .off) { _ in Spacer() }.highlight == nil) == false
   }
+
+  func test_transition() {
+    // given: a row with texts and one with custom content
+    let rows = [ListRow(id: "a", title: "Title", highlight: .off) {}, ListRow(id: "a", highlight: .off) { _ in Spacer() } action: {}]
+    for row in rows {
+      // when: it gets a transition, also one that doesn't animate
+      let fadingRow = row.transition(.opacity())
+      let stillRow = fadingRow.transition(.none)
+
+      // then: the new row has it, and is the same otherwise
+      expect(row.transition == nil) == true
+      expect(fadingRow.transition?.insert == nil) == false
+      expect(fadingRow.transition?.remove == nil) == false
+      expect(stillRow.transition == nil) == false
+      expect(stillRow.transition?.insert == nil) == true
+      expect(stillRow.transition?.remove == nil) == true
+      expect(fadingRow.id) == row.id
+      expect(fadingRow.highlight == nil) == false
+      expect(fadingRow.action == nil) == false
+      expect(fadingRow.fixedHeight) == row.fixedHeight
+    }
+  }
 }

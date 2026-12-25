@@ -78,10 +78,40 @@ class ListEmptyRowsNodeTests: XCTestCase {
     }
   }
 
+  func test_separators_sliding() {
+    // given: space for two rows, where four were visible before a change
+    let animator = ListChangeAnimator()
+    let node = makeNode(height: 96, changeAnimator: animator)
+    func makeRows(_ ids: [String]) -> ListRowsChange.Rows {
+      ListRowsChange.Rows(ids: ListRowIds(ids), positions: ListRowPositions(heights: ids.map { _ in 48 }))
+    }
+    animator.show(ListRowsChange(oldRows: makeRows([]), newRows: makeRows(["a", "b"])), oldVisibleRange: 0 ... 192, oldContentHeight: 192, offsetChange: 0, isAnimated: true)
+
+    // then: all four slide out
+    expect(node.renderableItems(in: CGRect(x: 0, y: 0, width: 320, height: 96)).map(\.frame.minY)) == [47, 95, 143, 191]
+  }
+
+  func test_rows() {
+    for (minY, maxY, height, expected) in [
+      (0, 96, 440, 0 ..< 2),
+      (0, 94, 440, 0 ..< 1),
+      (100, 200, 440, 2 ..< 4),
+      (-300, 48, 440, 0 ..< 1),
+      (400, 900, 440, 8 ..< 9),
+      // then: none is above the last row's bottom, below the space, or in a space that is too low
+      (-300, 0, 440, 0 ..< 0),
+      (440, 900, 440, 0 ..< 0),
+      (0, 100, 0, 0 ..< 0),
+      (0, 100, 40, 0 ..< 0),
+    ] as [(CGFloat, CGFloat, CGFloat, Range<Int>)] {
+      expect(ListEmptyRowsNode.rows(fromY: minY, toY: maxY, height: height)) == expected
+    }
+  }
+
   // MARK: - Helpers
 
-  private func makeNode(height: CGFloat) -> ListEmptyRowsNode {
-    var node = ListEmptyRowsNode()
+  private func makeNode(height: CGFloat, changeAnimator: ListChangeAnimator = ListChangeAnimator()) -> ListEmptyRowsNode {
+    var node = ListEmptyRowsNode(rowCount: 0, changeAnimator: changeAnimator)
     _ = node.layout(containerSize: CGSize(width: 320, height: height), context: ComposeNodeLayoutContext(scaleFactor: 2))
     return node
   }

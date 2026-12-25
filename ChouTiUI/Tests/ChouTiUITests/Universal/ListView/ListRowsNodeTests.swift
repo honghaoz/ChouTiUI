@@ -71,6 +71,47 @@ class ListRowsNodeTests: XCTestCase {
     expect(madeRows) == ["100", "101", "102"]
   }
 
+  func test_onLayout() throws {
+    // given: a node that tells its positions
+    var positions: [ListRowPositions] = []
+    var node = makeNode(["a", "b"].map { ListRow(id: $0, title: $0) }, onLayout: { positions.append($0) })
+    expect(positions.map(\.height)) == [96]
+
+    // when: it's laid out again in the same way, and then in another width
+    for width in [320, 200] as [CGFloat] {
+      _ = node.layout(containerSize: CGSize(width: width, height: 480), context: ComposeNodeLayoutContext(scaleFactor: 2))
+    }
+
+    // then: it tells the positions of each layout
+    expect(positions.count) == 3
+    expect(positions[1]) === positions[0]
+    expect(positions[2]) !== positions[0]
+  }
+
+  func test_slidingRows() {
+    // given: a list that shows its rows 4 and 5, which a change moves to its ends
+    let animator = ListChangeAnimator()
+    let ids = (0 ..< 10).map { "\($0)" }
+    let newIds = ["4", "0", "1", "2", "3", "x", "y", "6", "7", "8", "9", "5"]
+    func makeRows(_ ids: [String]) -> ListRowsChange.Rows {
+      ListRowsChange.Rows(ids: ListRowIds(ids), positions: ListRowPositions(heights: ids.map { _ in 48 }))
+    }
+    let node = makeNode(newIds.map { ListRow(id: $0, title: $0) }, changeAnimator: animator)
+    let bounds = CGRect(x: 0, y: 240, width: 320, height: 96)
+
+    // then: only the visible rows are made without a change
+    expect(node.renderableItems(in: bounds).map(\.frame.minY)) == [240, 288]
+
+    // when: the change is animated
+    animator.show(ListRowsChange(oldRows: makeRows(ids), newRows: makeRows(newIds)), oldVisibleRange: 192 ... 288, oldContentHeight: 480, offsetChange: 0, isAnimated: true)
+
+    // then: the rows that slide through the view are there too, in the order of the rows
+    expect(node.renderableItems(in: bounds).map(\.frame)) == [0, 240, 288, 336, 528].map { CGRect(x: 0, y: $0, width: 320, height: 48) }
+
+    // then: also as the list scrolls to its end
+    expect(node.renderableItems(in: CGRect(x: 0, y: 600, width: 320, height: 96)).map(\.frame.minY)) == [0, 528]
+  }
+
   func test_ids() {
     // given: the same rows in another order
     let rows = ["a", "b"].map { ListRow(id: $0, title: $0) }
@@ -132,11 +173,20 @@ class ListRowsNodeTests: XCTestCase {
   // MARK: - Helpers
 
   /// Makes a node that shows a color for each row, and lays it out.
-  private func makeNode(_ rows: [ListRow], onMakeRow: @escaping (String) -> Void = { _ in }) -> ListRowsNode {
-    var node = ListRowsNode(rowsLayout: ListRowsLayout(rows: rows)) { row in
-      onMakeRow(row.id)
-      return ColorNode(.red).fixedId("row-\(row.id)")
-    }
+  private func makeNode(_ rows: [ListRow],
+                        changeAnimator: ListChangeAnimator = ListChangeAnimator(),
+                        onLayout: @escaping (ListRowPositions) -> Void = { _ in },
+                        onMakeRow: @escaping (String) -> Void = { _ in }) -> ListRowsNode
+  {
+    var node = ListRowsNode(
+      rowsLayout: ListRowsLayout(rows: rows),
+      changeAnimator: changeAnimator,
+      onLayout: onLayout,
+      makeRowNode: { row in
+        onMakeRow(row.id)
+        return ColorNode(.red).fixedId("row-\(row.id)")
+      }
+    )
     _ = node.layout(containerSize: CGSize(width: 320, height: 480), context: ComposeNodeLayoutContext(scaleFactor: 2))
     return node
   }

@@ -44,6 +44,9 @@ final class ListDemoPage: ListPage {
       pageRow("Long List") { LongListPage(router: $0) },
       pageRow("Few Rows") { FewRowsPage(router: $0) },
     ]
+    #if os(iOS)
+    listView.rows.append(pageRow("Changing Rows") { ChangingRowsPage(router: $0) })
+    #endif
   }
 }
 

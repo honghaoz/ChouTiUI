@@ -42,11 +42,50 @@ import ComposeUI
 /// The node has a flexible size.
 struct ListEmptyRowsNode: ComposeNode {
 
+  /// The number of the list's rows above.
+  private let rowCount: Int
+
+  private let changeAnimator: ListChangeAnimator
+
+  /// Creates the node.
+  ///
+  /// - Parameters:
+  ///   - rowCount: The number of the list's rows above.
+  ///   - changeAnimator: The animator of the list's changes.
+  init(rowCount: Int, changeAnimator: ListChangeAnimator) {
+    self.rowCount = rowCount
+    self.changeAnimator = changeAnimator
+  }
+
+  /// Returns the empty rows whose separators show in a vertical range.
+  ///
+  /// - Parameters:
+  ///   - minY: The top of the range, from the last row's bottom.
+  ///   - maxY: The bottom of the range.
+  ///   - height: The height of the space below the last row.
+  /// - Returns: The places of the empty rows below the last row.
+  static func rows(fromY minY: CGFloat, toY maxY: CGFloat, height: CGFloat) -> Range<Int> {
+    let minY = max(minY, 0)
+    let maxY = min(maxY, height)
+    guard minY < maxY else {
+      return 0 ..< 0
+    }
+    let firstRow = Int(minY / ListStyle.rowHeight)
+    // a separator that is only partly visible counts too
+    let endRow = Int(((maxY + ListStyle.separatorHeight) / ListStyle.rowHeight).rounded(.up)) - 1
+    return firstRow ..< max(firstRow, endRow)
+  }
+
   // MARK: - ComposeNode
 
   var id: ComposeNodeId = .custom("io.chouti.ui.ListEmptyRowsNode")
 
   private(set) var size: CGSize = .zero
+
+  /// The separators can slide out of the view when the rows leave no space for the node, so it's always rendered.
+  var renderableItemsBounds: CGRect {
+    .infinite
+  }
 
   mutating func layout(containerSize: CGSize, context: ComposeNodeLayoutContext) -> ComposeNodeSizing {
     size = containerSize
@@ -54,15 +93,10 @@ struct ListEmptyRowsNode: ComposeNode {
   }
 
   func render(visibleBounds: CGRect, into items: inout [RenderableItem]) {
-    let visibleFrame = visibleBounds.intersection(CGRect(origin: .zero, size: size))
-    guard !visibleFrame.isEmpty else {
-      return
-    }
-
-    let firstRow = Int(visibleFrame.minY / ListStyle.rowHeight)
-    // a separator that is only partly visible counts too
-    let endRow = Int(((visibleFrame.maxY + ListStyle.separatorHeight) / ListStyle.rowHeight).rounded(.up)) - 1
-    for row in firstRow ..< max(firstRow, endRow) {
+    let isVisible = visibleBounds.intersects(CGRect(origin: .zero, size: size))
+    let visibleRows = isVisible ? Self.rows(fromY: visibleBounds.minY, toY: visibleBounds.maxY, height: size.height) : 0 ..< 0
+    let rows = visibleRows.union(changeAnimator.slidingEmptyRows())
+    for row in rows {
       let separator = LayerItem<CALayer>(
         id: .custom("separator-\(row)"),
         frame: CGRect(
@@ -79,7 +113,8 @@ struct ListEmptyRowsNode: ComposeNode {
         },
         update: { _, _ in }
       )
-      items.append(separator.eraseToRenderableItem())
+      let item = separator.eraseToRenderableItem()
+      items.append(changeAnimator.movesItems ? changeAnimator.animate(item, ofRowAt: rowCount, height: ListStyle.rowHeight) : item)
     }
   }
 }

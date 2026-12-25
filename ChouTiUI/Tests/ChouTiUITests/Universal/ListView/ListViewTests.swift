@@ -195,7 +195,7 @@ class ListViewTests: XCTestCase {
       autoreleasepool { objects.allObjects.count }
     }
     listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
-    listView.refresh(animated: false)
+    autoreleasepool { listView.refresh(animated: false) }
 
     // when: it scrolls to its end three times
     for _ in 0 ..< 3 {
@@ -381,6 +381,26 @@ class ListViewTests: XCTestCase {
     expect(listView.listButtons[1].frame.minY) == height
   }
 
+  func test_sizeThatFits_keepsScrollPosition() {
+    // given: a scrolled list with a row above the visible ones that takes more lines in a narrow list
+    let text = String(repeating: "text ", count: 40)
+    let listView = ListView(rows: [
+      ListRow(id: "text", content: { _ in LabelNode(text).numberOfLines(0).fixedSize(width: false, height: true) }, action: {}),
+    ] + (0 ..< 50).map { row("\($0)") })
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    listView.refresh(animated: false)
+    listView.contentOffset.y = 1000
+    listView.layoutIfNeeded()
+
+    // when: it's measured at another width, and then scrolls
+    _ = listView.sizeThatFits(CGSize(width: 1280, height: 480))
+    listView.contentOffset.y = 1010
+    listView.layoutIfNeeded()
+
+    // then: it scrolls as far as asked
+    expect(listView.contentOffset.y) == 1010
+  }
+
   func test_look() {
     // given: a list
     let listView = ListView()
@@ -388,6 +408,45 @@ class ListViewTests: XCTestCase {
     // then: it's white, and light also in a dark window
     expect(listView.backgroundColor) == .white
     expect((listView as ScrollView).overrideTheme) == .light
+  }
+
+  func test_rowHighlight_darkApp() {
+    // given: a list in a dark app, with a highlight whose color depends on the look
+    #if canImport(AppKit)
+    let color = NSColor.underPageBackgroundColor
+    let previousAppearance = NSAppearance.current
+    NSAppearance.current = NSAppearance(named: .darkAqua)
+    defer { NSAppearance.current = previousAppearance }
+    let darkColor = color.cgColor
+    #endif
+    #if canImport(UIKit)
+    let color = UIColor { $0.userInterfaceStyle == .dark ? .green : .red }
+    let previousTraitCollection = UITraitCollection.current
+    UITraitCollection.current = UITraitCollection(userInterfaceStyle: .dark)
+    defer { UITraitCollection.current = previousTraitCollection }
+    let darkColor = UIColor.green.cgColor
+    #endif
+    let listView = makeListView(["a"])
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.rowHighlight = .color(color)
+    listView.refresh(animated: false)
+    let button = listView.listButtons[0]
+
+    // when: a row shows its highlight outside of a layout, as a press does
+    button.isSelected = true
+    button.refresh(animated: false)
+
+    // then: the highlight has the color's light look, as the list does
+    #if canImport(AppKit)
+    NSAppearance.current = NSAppearance(named: .aqua)
+    let lightColor = color.cgColor
+    #endif
+    #if canImport(UIKit)
+    let lightColor = UIColor.red.cgColor
+    #endif
+    expect(lightColor) != darkColor
+    expect(button.highlightColors) == [lightColor]
   }
 
   #if canImport(AppKit)
