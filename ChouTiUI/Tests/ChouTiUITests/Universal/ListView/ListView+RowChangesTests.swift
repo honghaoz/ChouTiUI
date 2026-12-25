@@ -671,6 +671,32 @@ class ListView_RowChangesTests: XCTestCase {
     expect(self.titles(in: listView)) == ["a", "b"]
   }
 
+  func test_removedRow_comesBack_withOtherTransition() {
+    for transition in [RenderableTransition.scale(from: 0.25), .slide(from: .left)] {
+      // given: a list with the default transition, and a row that is removed with another one
+      let (listView, window) = makeListView(["a", "b"])
+      defer { window.close() }
+      listView.rowTransition = transition
+      change(listView, to: ["b"], animated: true)
+
+      // when: it comes back with the default one before it's gone
+      listView.rowTransition = .opacity()
+      change(listView, to: ["a", "b"], animated: true)
+
+      // then: nothing is left of the other one
+      expect(self.visibleRows(in: listView)) == [VisibleRow(id: "a", y: 0), VisibleRow(id: "b", y: 48)]
+      let layer = listView.listButtons.first { self.title(of: $0) == "a" }?.unsafeLayer
+      expect(layer?.frame) == CGRect(x: 0, y: 0, width: 320, height: 48)
+      expect(layer?.transform.m11) == 1
+      expect(layer?.basicAnimations(keyPath: "transform").isEmpty) == true
+      expect(layer?.slideAnimations.isEmpty) == true
+
+      // then: it fades in
+      expect(self.fadingRows(in: listView)) == ["a"]
+      expect(layer?.opacity) == 1
+    }
+  }
+
   func test_memory() {
     // given: a list of rows that keep an object each
     let objects = NSHashTable<NSObject>.weakObjects()

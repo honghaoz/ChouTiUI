@@ -292,8 +292,14 @@ final class ListChangeAnimator {
       insert: RenderableTransition.InsertTransition(
         takesOverKeyPaths: currentTransition()?.insert?.takesOverKeyPaths ?? [],
         prepareForTakeover: { [weak self] renderable in
-          self?.leavingRenderables[ObjectIdentifier(renderable.layer)] = nil
-          currentTransition()?.insert?.prepareForTakeover(renderable: renderable)
+          let removeTransition = self?.leavingRenderables.removeValue(forKey: ObjectIdentifier(renderable.layer))?.transition
+          let insertTransition = currentTransition()?.insert
+          // the list's transition can have changed since the row was shown, so check the one that ran
+          if let removeTransition, removeTransition.animatedKeyPaths?.isSubset(of: insertTransition?.takesOverKeyPaths ?? []) != true {
+            removeTransition.resetForReuse(renderable: renderable)
+          } else {
+            insertTransition?.prepareForTakeover(renderable: renderable)
+          }
         },
         animate: { [weak self] renderable, context, completion in
           if let self, shownChange?.change.isAdded(id) == true, let transition = currentTransition()?.insert {
