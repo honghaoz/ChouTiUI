@@ -75,11 +75,12 @@ extension CALayer {
     guard duration <= Constants.maximumKeyframesDuration + Constants.frameDuration else {
       return nil
     }
+    let sizes = animatedSizes(animations: sizeAnimations, commitTime: now)
     let samples = sampledPaths(
       from: begin,
       duration: duration,
       state: { time in
-        animatedSize(at: time, animations: sizeAnimations, commitTime: now).map { size in
+        sizes.size(at: time).map { size in
           PathState(size: size, progress: morph?.progress(at: time, commitTime: now) ?? 1)
         }
       },
@@ -113,10 +114,11 @@ extension CALayer {
     }
     let begin = animation.beginTime(ifUncommitted: now)
     let cycleDuration = animation.speed > 0 ? animation.duration / TimeInterval(animation.speed) : 0
+    let animatedSizes = animatedSizes(animations: [animation], commitTime: now)
     for index in 0 ... Constants.rangeSampleCount {
       let time = begin + cycleDuration * TimeInterval(index) / TimeInterval(Constants.rangeSampleCount)
       // the copy would go through the paths of negative sizes, while the layer shows positive ones
-      guard let size = animatedSize(at: time, animations: [animation], commitTime: now, allowsNegativeSize: false) else {
+      guard let size = animatedSizes.size(at: time, allowsNegativeSize: false) else {
         return nil
       }
       sizes.append(size)
