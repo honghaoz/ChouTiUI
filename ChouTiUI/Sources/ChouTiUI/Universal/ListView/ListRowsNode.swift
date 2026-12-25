@@ -40,6 +40,11 @@ struct ListRowsNode: ComposeNode {
 
   private let rowsLayout: ListRowsLayout
 
+  private let changeAnimator: ListChangeAnimator
+
+  /// The block that gets the positions of the rows in each layout.
+  private let onLayout: (_ positions: ListRowPositions) -> Void
+
   /// The block that makes the node of a row, which fills the row.
   private let makeRowNode: (_ row: ListRow) -> any ComposeNode
 
@@ -49,8 +54,14 @@ struct ListRowsNode: ComposeNode {
   /// The nodes of the rows that were visible.
   private let rowNodes = RowNodes()
 
-  init(rowsLayout: ListRowsLayout, makeRowNode: @escaping (_ row: ListRow) -> any ComposeNode) {
+  init(rowsLayout: ListRowsLayout,
+       changeAnimator: ListChangeAnimator,
+       onLayout: @escaping (_ positions: ListRowPositions) -> Void,
+       makeRowNode: @escaping (_ row: ListRow) -> any ComposeNode)
+  {
     self.rowsLayout = rowsLayout
+    self.changeAnimator = changeAnimator
+    self.onLayout = onLayout
     self.makeRowNode = makeRowNode
   }
 
@@ -63,28 +74,63 @@ struct ListRowsNode: ComposeNode {
   mutating func layout(containerSize: CGSize, context: ComposeNodeLayoutContext) -> ComposeNodeSizing {
     let positions = rowsLayout.positions(width: containerSize.width, context: context)
     layout = (positions, context)
+    onLayout(positions)
     size = CGSize(width: containerSize.width, height: positions.height)
     return ComposeNodeSizing(width: .flexible, height: .fixed(size.height), dependence: .width)
   }
 
   func render(visibleBounds: CGRect, into items: inout [RenderableItem]) {
-    guard let (positions, context) = layout, visibleBounds.intersects(CGRect(origin: .zero, size: size)) else {
+    guard let (positions, context) = layout else {
       return
     }
 
-    for index in positions.rows(fromY: visibleBounds.minY, toY: visibleBounds.maxY) {
-      let (minY, maxY) = positions.range(ofRowAt: index)
-      let rowNode = rowNodes.node(at: index, positions: positions) { node in
-        var node = node ?? makeRowNode(rowsLayout.rows[index])
-        node.layout(containerSize: CGSize(width: size.width, height: maxY - minY), context: context)
-        return node
-      }
+    let isVisible = visibleBounds.intersects(CGRect(origin: .zero, size: size))
+    let visibleRows = isVisible ? positions.rows(fromY: visibleBounds.minY, toY: visibleBounds.maxY) : 0 ..< 0
+    let slidingRows = changeAnimator.slidingRows(outside: visibleRows)
 
-      let start = items.count
-      rowNode.render(visibleBounds: visibleBounds.offsetBy(dx: 0, dy: -minY), into: &items)
+    // the items are in the order of their rows
+    for index in slidingRows where index < visibleRows.lowerBound {
+      renderRow(at: index, positions: positions, context: context, visibleBounds: nil, into: &items)
+    }
+    for index in visibleRows {
+      renderRow(at: index, positions: positions, context: context, visibleBounds: visibleBounds, into: &items)
+    }
+    for index in slidingRows where index >= visibleRows.lowerBound {
+      renderRow(at: index, positions: positions, context: context, visibleBounds: nil, into: &items)
+    }
+  }
+
+  /// Renders a row.
+  ///
+  /// - Parameters:
+  ///   - index: The row's index.
+  ///   - positions: The positions of the rows.
+  ///   - context: The context to lay out the row with.
+  ///   - visibleBounds: The visible area, or `nil` to render the whole row, for a row that slides.
+  ///   - items: The items to add the row's to.
+  private func renderRow(at index: Int,
+                         positions: ListRowPositions,
+                         context: ComposeNodeLayoutContext,
+                         visibleBounds: CGRect?,
+                         into items: inout [RenderableItem])
+  {
+    let (minY, maxY) = positions.range(ofRowAt: index)
+    let rowSize = CGSize(width: size.width, height: maxY - minY)
+    let rowNode = rowNodes.node(at: index, positions: positions) { node in
+      var node = node ?? makeRowNode(rowsLayout.rows[index])
+      node.layout(containerSize: rowSize, context: context)
+      return node
+    }
+
+    let start = items.count
+    rowNode.render(visibleBounds: visibleBounds?.offsetBy(dx: 0, dy: -minY) ?? CGRect(origin: .zero, size: rowSize), into: &items)
+    for itemIndex in start ..< items.count {
+      items[itemIndex].id = id.join(with: items[itemIndex].id)
+      items[itemIndex].frame = items[itemIndex].frame.offsetBy(dx: 0, dy: minY)
+    }
+    if changeAnimator.movesItems {
       for itemIndex in start ..< items.count {
-        items[itemIndex].id = id.join(with: items[itemIndex].id)
-        items[itemIndex].frame = items[itemIndex].frame.offsetBy(dx: 0, dy: minY)
+        items[itemIndex] = changeAnimator.animate(items[itemIndex], ofRowAt: index, height: rowSize.height)
       }
     }
   }

@@ -53,6 +53,9 @@ class ListRowPositionsTests: XCTestCase {
     expect(positions.height) == 256
     expect((0 ..< 4).map { positions.range(ofRowAt: $0).minY }) == [0, 48, 148, 196]
     expect((0 ..< 4).map { positions.range(ofRowAt: $0).maxY }) == [48, 148, 196, 256]
+
+    // then: the place below the last row is at its end
+    expect((0 ... 4).map(positions.minY(ofRowAt:))) == [0, 48, 148, 196, 256]
   }
 
   func test_rowsInRange() {

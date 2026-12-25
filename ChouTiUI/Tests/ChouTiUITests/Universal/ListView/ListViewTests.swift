@@ -195,7 +195,7 @@ class ListViewTests: XCTestCase {
       autoreleasepool { objects.allObjects.count }
     }
     listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
-    listView.refresh(animated: false)
+    autoreleasepool { listView.refresh(animated: false) }
 
     // when: it scrolls to its end three times
     for _ in 0 ..< 3 {
@@ -379,6 +379,26 @@ class ListViewTests: XCTestCase {
     // then: the rows stay where they are
     expect(listView.listButtons[0].frame.height) == height
     expect(listView.listButtons[1].frame.minY) == height
+  }
+
+  func test_sizeThatFits_keepsScrollPosition() {
+    // given: a scrolled list with a row above the visible ones that takes more lines in a narrow list
+    let text = String(repeating: "text ", count: 40)
+    let listView = ListView(rows: [
+      ListRow(id: "text", content: { _ in LabelNode(text).numberOfLines(0).fixedSize(width: false, height: true) }, action: {}),
+    ] + (0 ..< 50).map { row("\($0)") })
+    listView.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    listView.refresh(animated: false)
+    listView.contentOffset.y = 1000
+    listView.layoutIfNeeded()
+
+    // when: it's measured at another width, and then scrolls
+    _ = listView.sizeThatFits(CGSize(width: 1280, height: 480))
+    listView.contentOffset.y = 1010
+    listView.layoutIfNeeded()
+
+    // then: it scrolls as far as asked
+    expect(listView.contentOffset.y) == 1010
   }
 
   func test_look() {

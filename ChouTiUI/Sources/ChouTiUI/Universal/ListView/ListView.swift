@@ -54,11 +54,14 @@ import ComposeUI
 ///
 /// A tapped row stays highlighted while the page that it opens is shown. Call `deselectRow()` when the list's page is
 /// about to appear again, such as from its `viewAppearance`, or in the row's action if the row opens no page.
+///
+/// When the rows change, the first visible row that stays in the list keeps its place on the screen, and a list at its
+/// top stays there. The list uses `onWillLayout(_:)` and `onWillRender(_:)` for this, so don't set them.
 public final class ListView: ComposeView {
 
   /// The rows, from top to bottom.
   ///
-  /// Changes made one after another show together in the next refresh.
+  /// Changes made one after another show together in the next refresh, animated. Rows are matched by their ids.
   public var rows: [ListRow] {
     get {
       rowsLayout.rows
@@ -75,8 +78,32 @@ public final class ListView: ComposeView {
     }
   }
 
-  /// The rows that the list shows, with their measurements.
+  /// The transition of the rows that are added to the list or removed from it. The default value is `.opacity()`.
+  ///
+  /// The other rows slide to their new places. Rows that scroll into the view don't run it. A row can have its own
+  /// transition, see `ListRow.transition(_:)`.
+  public var rowTransition: RenderableTransition {
+    get {
+      changeAnimator.rowTransition
+    }
+    set {
+      changeAnimator.rowTransition = newValue
+    }
+  }
+
+  /// The latest rows, with their measurements.
   private var rowsLayout = ListRowsLayout(rows: [])
+
+  /// The rows as the content was laid out last, or `nil` before the first time.
+  private var laidOutRows: ListRowsChange.Rows?
+
+  /// The rows that the list showed in its last render pass, or `nil` before the first one.
+  private var shownRows: ListRowsChange.Rows?
+
+  private let changeAnimator = ListChangeAnimator()
+
+  /// Where the list was scrolled to as the render pass started, since a new content size can move it.
+  private var scrollBeforeLayout: (offset: CGFloat, range: ClosedRange<CGFloat>) = (0, 0 ... 0)
 
   /// The id of the row that stays highlighted after a tap.
   private var selectedRowId: String? {
@@ -109,6 +136,23 @@ public final class ListView: ComposeView {
     isScrollEnabled = true
     alwaysBounceVertical = true
 
+    // rows that scroll in and out don't animate
+    animationBehavior = .dynamic { _, renderType in
+      switch renderType {
+      case .refresh(let isAnimated):
+        return isAnimated
+      case .boundsChange:
+        return false
+      }
+    }
+    onWillLayout { [unowned self] _, _ in // swiftlint:disable:this unowned_variable_capture
+      changeAnimator.endPass()
+      scrollBeforeLayout = (contentOffset.y, contentOffsetRange(contentHeight: contentSize.height))
+    }
+    onWillRender { [unowned self] _, context in // swiftlint:disable:this unowned_variable_capture
+      willRender(context)
+    }
+
     setRows(rows, animated: false)
   }
 
@@ -127,10 +171,11 @@ public final class ListView: ComposeView {
   public func setRows(_ rows: [ListRow], animated: Bool) {
     ChouTi.assert(Set(rows.map(\.id)).count == rows.count, "the ids of a list's rows must be unique")
     rowsLayout = ListRowsLayout(rows: rows)
-    if !rows.contains(where: { $0.id == selectedRowId }) {
-      selectedRowId = nil
+    if let selectedRowId, !rows.contains(where: { $0.id == selectedRowId }) {
+      self.selectedRowId = nil
     }
-    setNeedsRefresh(animated: animated)
+    // outside a window, animations don't run
+    setNeedsRefresh(animated: animated && window != nil)
   }
 
   /// Fades out the highlight of the row that was tapped last.
@@ -140,10 +185,64 @@ public final class ListView: ComposeView {
 
   /// Keeps a tapped row highlighted and calls its action.
   ///
-  /// - Parameter row: The row.
-  private func didTap(_ row: ListRow) {
+  /// - Parameters:
+  ///   - row: The row.
+  ///   - rowsLayout: The rows that the list showed the row with, or `nil` if the list doesn't keep them anymore.
+  private func didTap(_ row: ListRow, in rowsLayout: ListRowsLayout?) {
+    // a row can be tapped while it's leaving the list
+    guard rowsLayout === self.rowsLayout || self.rowsLayout.ids.index(of: row.id) != nil else {
+      return
+    }
     selectedRowId = row.id
     row.action?()
+  }
+
+  // MARK: - Row Changes
+
+  /// Shows the changes of the rows since the last render pass, before the rows are placed.
+  ///
+  /// - Parameter context: The render pass's context.
+  private func willRender(_ context: WillRenderContext) {
+    guard let rows = laidOutRows else {
+      return
+    }
+
+    let positions = rows.positions
+    if let shownRows, shownRows.positions !== positions {
+      let change = ListRowsChange(oldRows: shownRows, newRows: rows)
+      contentOffset.y = ListScrollPosition.contentOffset(
+        from: scrollBeforeLayout.offset,
+        oldRange: scrollBeforeLayout.range,
+        newRange: contentOffsetRange(contentHeight: context.contentSize.height),
+        change: change
+      )
+      changeAnimator.show(
+        change,
+        offsetChange: contentOffset.y - scrollBeforeLayout.offset,
+        isAnimated: context.renderType == .refresh(isAnimated: true)
+      )
+    }
+    shownRows = rows
+
+    let minY = contentOffset.y
+    let maxY = minY + context.renderBounds.height
+    changeAnimator.updateVisibleRows(
+      positions.rows(fromY: minY, toY: maxY),
+      emptyRows: ListEmptyRowsNode.rows(
+        fromY: minY - positions.height,
+        toY: maxY - positions.height,
+        height: context.contentSize.height - positions.height
+      )
+    )
+  }
+
+  /// Returns the content offsets that the list rests between.
+  ///
+  /// - Parameter contentHeight: The height of the content.
+  /// - Returns: The y offsets at the list's top and at its end.
+  private func contentOffsetRange(contentHeight: CGFloat) -> ClosedRange<CGFloat> {
+    let insets = adjustedContentInset
+    return -insets.top ... max(-insets.top, contentHeight + insets.bottom - visibleSize.height)
   }
 
   // MARK: - ComposeView
@@ -154,6 +253,13 @@ public final class ListView: ComposeView {
   override public func refresh(animated: Bool = true) {
     refreshedWidth = bounds.width
     super.refresh(animated: animated)
+  }
+
+  override public func sizeThatFits(_ size: CGSize) -> CGSize {
+    // this lays out other content, not the content that the list shows
+    let laidOutRows = laidOutRows
+    defer { self.laidOutRows = laidOutRows }
+    return super.sizeThatFits(size)
   }
 
   override public func layoutSubviews() {
@@ -174,12 +280,21 @@ public final class ListView: ComposeView {
   override public var content: ComposeContent {
     let selectedRowId = selectedRowId
     let rowHighlight = rowHighlight
+    let changeAnimator = changeAnimator
     VStack(spacing: 0) {
-      ListRowsNode(rowsLayout: rowsLayout) { [weak self] row in
-        row.makeNode(isSelected: row.id == selectedRowId, listHighlight: rowHighlight, onTap: { self?.didTap(row) })
-          .fixedId("row-\(row.id)") // an id such as "B" is one of ComposeUI's own
-      }
-      ListEmptyRowsNode()
+      ListRowsNode(
+        rowsLayout: rowsLayout,
+        changeAnimator: changeAnimator,
+        onLayout: { [weak self, ids = rowsLayout.ids] positions in
+          self?.laidOutRows = ListRowsChange.Rows(ids: ids, positions: positions)
+        },
+        makeRowNode: { [weak self, weak rowsLayout] row in
+          row.makeNode(isSelected: row.id == selectedRowId, listHighlight: rowHighlight, onTap: { self?.didTap(row, in: rowsLayout) })
+            .fixedId("row-\(row.id)") // an id such as "B" is one of ComposeUI's own
+            .transition(changeAnimator.transition(for: row))
+        }
+      )
+      ListEmptyRowsNode(rowCount: rowsLayout.rows.count, changeAnimator: changeAnimator)
     }
   }
 

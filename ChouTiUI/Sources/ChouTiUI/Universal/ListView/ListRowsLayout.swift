@@ -42,11 +42,14 @@ final class ListRowsLayout {
 
   let rows: [ListRow]
 
+  let ids: ListRowIds
+
   /// The latest measurements, the last used one at the end.
   private var measurements: [(environment: Environment, positions: ListRowPositions)] = []
 
   init(rows: [ListRow]) {
     self.rows = rows
+    ids = ListRowIds(rows.map(\.id))
   }
 
   /// Returns the positions of the rows for a width and the context's text settings.
