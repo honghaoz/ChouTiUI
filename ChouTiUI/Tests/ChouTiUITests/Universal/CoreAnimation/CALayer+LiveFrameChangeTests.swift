@@ -311,6 +311,24 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     expect(self.layer.test.isLiveFrameTicking) == false
   }
 
+  func test_onLiveFrameChange_replacedInReport() {
+    // given: a live frame observer that cancels itself, animates the layer, then adds another observer
+    var callCount = 0
+    var token: CancellableToken?
+    token = layer.onLiveFrameChange { [layer] _, _ in
+      token?.cancel()
+      layer?.add(self.positionAnimation(from: 60, to: 150, duration: Constants.manualAnimationDuration), forKey: "position")
+      layer?.onLiveFrameChange { _, _ in callCount += 1 }
+    }
+
+    // when: a frame change without an animation is reported
+    layer.position.x = 150
+
+    // then: the new observer gets the frames of the animation
+    expect(callCount).toEventually(beGreaterThan(1))
+    expect(self.layer.test.isLiveFrameTicking) == true
+  }
+
   func test_onLiveFrameChange_lastFrames() {
     // given: a live frame observer, and one that's added after the frame changed, before the change is reported
     var frames1: [CGRect] = []

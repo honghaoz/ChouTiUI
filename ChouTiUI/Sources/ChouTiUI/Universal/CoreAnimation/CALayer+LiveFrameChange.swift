@@ -173,8 +173,9 @@ public extension CALayer {
     }
 
     if frameAnimations(at: currentTime).isEmpty {
-      callLiveFrameCallbacks(with: self.frame)
+      // a callback can start the ticker again, so stop it first
       stopTicker()
+      callLiveFrameCallbacks(with: self.frame)
     } else {
       restTickCount = 0
       startTicker()
