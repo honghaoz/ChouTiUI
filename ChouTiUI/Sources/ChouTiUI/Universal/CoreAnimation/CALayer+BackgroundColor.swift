@@ -336,6 +336,15 @@ private struct Gradient {
     return gradient
   }
 
+  /// Whether some of the colors are nearly clear and others aren't.
+  ///
+  /// Mixed with its opacity, a nearly clear color becomes the other color at once. Next to a color that isn't clear, that
+  /// shows as a jump, since a gradient's colors blend into each other without their opacity.
+  var isPartlyClear: Bool {
+    let nearlyClearCount = colors.filter { $0.cgColor.alpha < Constants.nearlyClearOpacity }.count
+    return nearlyClearCount > 0 && nearlyClearCount < colors.count
+  }
+
   /// Returns the gradient with more color stops, which looks the same.
   ///
   /// - Parameter count: The number of color stops to have.
@@ -409,6 +418,9 @@ private extension CAGradientLayer {
     }
 
     animate(Constants.colorsKeyPath, from: from.colors.map(\.cgColor), to: to.colors.map(\.cgColor), model: model.colors.map(\.cgColor), completion: completion)
+    if !from.isPartlyClear, !to.isPartlyClear {
+      mixColorsPremultiplied(from: from.colors, to: to.colors, completion: completion)
+    }
     if from.locations != to.locations || from.locations != model.locations { // as many locations as colors
       animate(Constants.locationsKeyPath, from: from.locations, to: to.locations, model: model.locations)
     }
@@ -418,6 +430,48 @@ private extension CAGradientLayer {
     if from.endPoint != to.endPoint {
       animate(Constants.endPointKeyPath, from: from.endPoint.cgPoint, to: to.endPoint.cgPoint, model: model.endPoint.cgPoint)
     }
+  }
+
+  /// Replaces the colors animation with keyframes that mix the colors with their opacity, as a layer's `backgroundColor`
+  /// animates. Core Animation mixes the colors of a gradient without it, which looks the same unless both the color and
+  /// the opacity change.
+  ///
+  /// - Parameters:
+  ///   - fromColors: The colors that the animation starts with.
+  ///   - toColors: The colors that the animation ends with.
+  ///   - completion: Called when the keyframes end or are replaced.
+  private func mixColorsPremultiplied(from fromColors: [Color], to toColors: [Color], completion: (() -> Void)?) {
+    guard let animation = animation(forKey: Constants.colorsKeyPath) else {
+      return // the timing has no duration
+    }
+    let duration = animation.duration / TimeInterval(animation.speed)
+    guard duration <= Constants.maxKeyframesDuration else {
+      return
+    }
+    let from = fromColors.compactMap { $0.rgba() }
+    let to = toColors.compactMap { $0.rgba() }
+    guard from.count == to.count, zip(from, to).contains(where: { $0.differsInColorAndOpacity(from: $1) }) else {
+      return
+    }
+    let count = max(Int((duration * Constants.colorKeyframeRate).rounded()), 1)
+
+    let keyframes = CAKeyframeAnimation(keyPath: Constants.colorsKeyPath)
+    keyframes.values = (0 ... count).map { index in
+      let time = Float(index) / Float(count)
+      let progress = CGFloat(animation.progress(for: time) ?? time)
+      return zip(from, to).map { $0.premultipliedMix(with: $1, progress: progress).extendedSRGBColor }
+    }
+    keyframes.beginTime = animation.beginTime
+    keyframes.duration = animation.duration
+    keyframes.speed = animation.speed
+    keyframes.fillMode = animation.fillMode
+    if let completion {
+      keyframes.delegate = AnimationDelegate(animationDidStop: { _, _ in completion() })
+    }
+    if #available(macOS 12.0, iOS 15.0, tvOS 15.0, *) {
+      keyframes.preferredFrameRateRange = animation.preferredFrameRateRange
+    }
+    addWithOwnTiming(keyframes, forKey: Constants.colorsKeyPath)
   }
 
   private func removeGradientAnimations() {
@@ -449,4 +503,13 @@ private enum Constants {
   static let locationsKeyPath = "locations"
   static let startPointKeyPath = "startPoint"
   static let endPointKeyPath = "endPoint"
+
+  /// How many keyframes a second of mixed colors has. Core Animation mixes the colors between them.
+  static let colorKeyframeRate: TimeInterval = 60
+
+  /// The longest animation that gets keyframes, in seconds. A spring without damping never ends.
+  static let maxKeyframesDuration: TimeInterval = 60
+
+  /// The opacity below which a color is nearly clear.
+  static let nearlyClearOpacity: CGFloat = 0.1
 }

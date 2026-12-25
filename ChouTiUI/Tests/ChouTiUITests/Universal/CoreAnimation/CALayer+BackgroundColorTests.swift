@@ -545,6 +545,155 @@ class CALayer_BackgroundColorTests: XCTestCase {
     withExtendedLifetime(window) {}
   }
 
+  func test_animation_colorAndOpacity() throws {
+    // given: a layer with a gradient background, with its time stopped
+    let from = LinearGradientColor([Color.blue.withAlphaComponent(0.2), .red])
+    let to = LinearGradientColor([Color.red.withAlphaComponent(0.8), .blue])
+    let (window, layer) = makeLayer(background: .linearGradient(from))
+    layer.speed = 0
+
+    // when: animating to a gradient with another opacity
+    layer.animateBackground(to: .linearGradient(to), timing: .linear(duration: 1, delay: 2, speed: 2))
+
+    // then: the colors are mixed with their opacity, with the same timing as a solid color
+    let gradientLayer = try layer.backgroundGradientLayer.unwrap()
+    let keyframes = try (gradientLayer.animation(forKey: "colors") as? CAKeyframeAnimation).unwrap()
+    let values = try (keyframes.values as? [[CGColor]]).unwrap()
+    expect(values.count) == 31 // for half a second on screen
+    let middle = values[15].map { $0.components ?? [] }
+    expect(middle[0][0]).to(beApproximatelyEqual(to: 0.8, within: 1e-6))
+    expect(middle[0][2]).to(beApproximatelyEqual(to: 0.2, within: 1e-6))
+    expect(middle[0][3]).to(beApproximatelyEqual(to: 0.5, within: 1e-6))
+    expect(middle[1][0]).to(beApproximatelyEqual(to: 0.5, within: 1e-6))
+    expect(middle[1][3]) == 1
+
+    let solidLayer = CALayer()
+    layer.addSublayer(solidLayer)
+    solidLayer.animateBackground(from: .color(.red), to: .color(.blue), timing: .linear(duration: 1, delay: 2, speed: 2))
+    let solidAnimation = try solidLayer.animation(forKey: "backgroundColor").unwrap()
+    expect(keyframes.beginTime).to(beApproximatelyEqual(to: solidAnimation.beginTime, within: 1e-3))
+    expect(keyframes.duration) == solidAnimation.duration
+    expect(keyframes.speed) == solidAnimation.speed
+    expect(keyframes.fillMode) == solidAnimation.fillMode
+
+    // then: the gradient has the final colors
+    expect(self.colors(of: gradientLayer)) == to.colors.map(\.cgColor)
+    withExtendedLifetime(window) {}
+  }
+
+  func test_animation_colorOrOpacity() throws {
+    let gradients: [(from: LinearGradientColor, to: LinearGradientColor)] = [
+      (LinearGradientColor([.red, .blue]), LinearGradientColor([.green, .yellow])),
+      (LinearGradientColor([.red, .blue]), LinearGradientColor([Color.red.withAlphaComponent(0.2), Color.blue.withAlphaComponent(0.6)])),
+    ]
+    for (from, to) in gradients {
+      // given: a layer with a gradient background
+      let (window, layer) = makeLayer(background: .linearGradient(from))
+
+      // when: only the colors, or only their opacity, animate
+      layer.animateBackground(to: .linearGradient(to), timing: .linear(duration: 1))
+
+      // then: it needs no keyframes
+      let animation = try colorsAnimation(of: layer.backgroundGradientLayer.unwrap())
+      expect(animation.from) == from.colors.map(\.cgColor)
+      expect(animation.to) == to.colors.map(\.cgColor)
+      withExtendedLifetime(window) {}
+    }
+  }
+
+  func test_inProgressAnimation_colorAndOpacity() throws {
+    // given: a layer in the middle of an animation of the colors and their opacity, with its time stopped
+    let (window, layer) = makeLayer(background: .linearGradient(LinearGradientColor([Color.blue.withAlphaComponent(0.2), .red])))
+    layer.speed = 0
+    layer.animateBackground(to: .linearGradient(LinearGradientColor([Color.red.withAlphaComponent(0.8), .blue])), timing: .linear(duration: 1))
+    let gradientLayer = try layer.backgroundGradientLayer.unwrap()
+    layer.timeOffset = try gradientLayer.animation(forKey: "colors").unwrap().beginTime + 0.5
+    CATransaction.flush()
+
+    // when: animating to a solid color
+    layer.animateBackground(to: .color(Color.green.withAlphaComponent(0.1)), timing: .linear(duration: 0.1))
+
+    // then: it starts from the colors on screen
+    let keyframes = try (gradientLayer.animation(forKey: "colors") as? CAKeyframeAnimation).unwrap()
+    let first = try (keyframes.values?.first as? [CGColor]).unwrap().map { $0.components ?? [] }
+    for (color, expected) in zip(first, [[0.8, 0, 0.2, 0.5], [0.5, 0, 0.5, 1]]) {
+      for (component, expectedComponent) in zip(color, expected) {
+        expect(component).to(beApproximatelyEqual(to: expectedComponent, within: 0.01))
+      }
+    }
+
+    // then: the gradient layer is removed after the animation
+    expect(layer.backgroundGradientLayer) === gradientLayer
+    layer.speed = 1
+    layer.timeOffset = 0
+    expect(layer.backgroundGradientLayer).toEventually(beNil())
+    withExtendedLifetime(window) {}
+  }
+
+  func test_animation_colorAndOpacity_timing() throws {
+    // given: a layer with its time stopped, and two gradients with other colors and opacity
+    let from = LinearGradientColor([Color.blue.withAlphaComponent(0.2), .red])
+    let to = LinearGradientColor([Color.red.withAlphaComponent(0.8), .blue])
+    let (window, layer) = makeLayer(background: .linearGradient(from))
+    layer.speed = 0
+
+    // when: animating in a transaction with a timing function, which replaces the one of the timing
+    CATransaction.begin()
+    CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+    layer.animateBackground(to: .linearGradient(to), timing: .easeIn(duration: 1))
+    CATransaction.commit()
+
+    // then: the colors follow it once
+    var keyframes = try (layer.backgroundGradientLayer?.animation(forKey: "colors") as? CAKeyframeAnimation).unwrap()
+    let middle = try (keyframes.values?[30] as? [CGColor]).unwrap()
+    expect(middle[0].alpha).to(beApproximatelyEqual(to: 0.2 + 0.6 * 0.6846, within: 1e-3)) // ease out is at 0.6846 halfway
+    expect(keyframes.timingFunction) == nil
+
+    // when: a slow animation takes a second
+    layer.animateBackground(from: .linearGradient(from), to: .linearGradient(to), timing: .linear(duration: 0.01, speed: 0.01))
+
+    // then: it has keyframes for a second
+    keyframes = try (layer.backgroundGradientLayer?.animation(forKey: "colors") as? CAKeyframeAnimation).unwrap()
+    expect(keyframes.values?.count) == 61
+
+    // when: animating with a spring that never ends
+    layer.animateBackground(from: .linearGradient(from), to: .linearGradient(to), timing: .spring(dampingRatio: 0, response: 0.5))
+
+    // then: it has no keyframes
+    expect(try self.colorsAnimation(of: layer.backgroundGradientLayer.unwrap()).to) == to.colors.map(\.cgColor)
+    withExtendedLifetime(window) {}
+  }
+
+  func test_animation_colorAndOpacity_clearStops() throws {
+    // given: a layer with its time stopped
+    let color = LinearGradientColor([.blue, .green])
+    let (window, layer) = makeLayer(background: .linearGradient(color))
+    layer.speed = 0
+
+    for alpha in [0, 0.05] {
+      // when: animating from or to a stop that is nearly clear next to one that isn't
+      let fading = LinearGradientColor([.red, Color.red.withAlphaComponent(alpha)])
+      layer.animateBackground(from: .linearGradient(fading), to: .linearGradient(color), timing: .linear(duration: 1))
+      let fromFading = try colorsAnimation(of: layer.backgroundGradientLayer.unwrap())
+      layer.animateBackground(from: .linearGradient(color), to: .linearGradient(fading), timing: .linear(duration: 1))
+      let toFading = try colorsAnimation(of: layer.backgroundGradientLayer.unwrap())
+
+      // then: it has no keyframes, which would jump to the other color
+      expect(fromFading.from) == fading.colors.map(\.cgColor)
+      expect(toFading.to) == fading.colors.map(\.cgColor)
+    }
+
+    // when: animating from a gradient that is clear everywhere
+    layer.animateBackground(from: .linearGradient(LinearGradientColor([.clear, .clear])), to: .linearGradient(color), timing: .linear(duration: 1))
+
+    // then: the other colors fade in
+    let keyframes = try (layer.backgroundGradientLayer?.animation(forKey: "colors") as? CAKeyframeAnimation).unwrap()
+    let middle = try (keyframes.values?[30] as? [CGColor]).unwrap()
+    expect(middle[0].components?[2] ?? 0).to(beApproximatelyEqual(to: 1, within: 1e-6))
+    expect(middle[0].alpha).to(beApproximatelyEqual(to: 0.5, within: 1e-6))
+    withExtendedLifetime(window) {}
+  }
+
   func test_animation_delay() throws {
     // given: a layer with a gradient background
     let (window, layer) = makeLayer(background: .linearGradient(LinearGradientColor([.red, .red])))
