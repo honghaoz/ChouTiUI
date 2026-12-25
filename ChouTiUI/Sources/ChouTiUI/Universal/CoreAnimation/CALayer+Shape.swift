@@ -146,7 +146,7 @@ public extension CALayer {
 
   /// Animate the shape of the layer.
   ///
-  /// The layer's shape will be updated to the new shape.
+  /// The layer's shape will be updated to the new shape. When the layer's size animates too, the shape follows it.
   ///
   /// - Note: If the layer's mask was changed externally after the shape was set, the animation is skipped and the
   ///   new shape is applied directly, reinstalling the shape-managed mask layer.
@@ -156,20 +156,12 @@ public extension CALayer {
   ///   - toShape: The to shape.
   ///   - timing: The timing of the animation.
   func animateShape(from fromShape: (any Shape)? = nil, to toShape: any Shape, timing: AnimationTiming) {
-    let currentShape: any Shape
-    switch (shape, fromShape) {
-    case (nil, nil):
+    guard shape != nil || fromShape != nil else {
       ChouTi.assertFailure("layer has no shape and no from shape")
       return
-    case (.some(let shape), nil):
-      // use current shape
-      currentShape = shape
-    case (nil, .some(let fromShape)):
-      // no shape, set from shape
+    }
+    if shape == nil {
       shape = fromShape
-      currentShape = fromShape
-    case (.some, .some(let fromShape)):
-      currentShape = fromShape
     }
 
     guard let maskLayer = mask as? CAShapeLayer, maskLayer === shapeMaskLayer else {
@@ -179,20 +171,7 @@ public extension CALayer {
       return
     }
 
-    maskLayer.animate(
-      keyPath: "path",
-      timing: timing,
-      from: { maskLayer in
-        if fromShape == nil {
-          // no from shape, use the current in-flight shape
-          return maskLayer.presentation()?.path ?? currentShape.path(in: maskLayer.bounds)
-        } else {
-          return currentShape.path(in: maskLayer.bounds)
-        }
-      },
-      to: { maskLayer in toShape.path(in: maskLayer.bounds) }
-    )
-
+    maskLayer.animateSizedPath(from: fromShape.map { Self.sizedPath(of: $0) }, to: Self.sizedPath(of: toShape), timing: timing)
     shape = toShape
   }
 }

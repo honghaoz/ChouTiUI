@@ -36,9 +36,6 @@ struct PathPoints {
   private var segments: [CGPathElementType] = []
   private var points: [CGPoint] = []
 
-  /// Initialize the segments and the points of a path.
-  ///
-  /// - Parameter path: The path.
   init(_ path: CGPath) {
     path.applyWithBlock { element in
       let element = element.pointee
@@ -59,10 +56,43 @@ struct PathPoints {
     }
   }
 
-  /// Returns whether another path has the same segments, so that Core Animation can go from one to the other point by point.
+  /// Returns the path on the way to another path, point by point.
   ///
-  /// - Parameter other: The other path.
-  /// - Returns: `true` if both have the same kinds of segments in the same order.
+  /// - Parameters:
+  ///   - other: The path at the end.
+  ///   - progress: How far the path is on its way, from 0 to 1.
+  /// - Returns: The path, or `nil` if the other path has different segments.
+  func path(to other: PathPoints, progress: CGFloat) -> CGPath? {
+    guard hasSameSegments(as: other) else {
+      return nil
+    }
+    var points = zip(points, other.points).map { start, end in
+      CGPoint(x: start.x + (end.x - start.x) * progress, y: start.y + (end.y - start.y) * progress)
+    }[...]
+    let path = CGMutablePath()
+    for segment in segments {
+      switch segment {
+      case .moveToPoint:
+        path.move(to: points.removeFirst())
+      case .addLineToPoint:
+        path.addLine(to: points.removeFirst())
+      case .addQuadCurveToPoint:
+        let control = points.removeFirst()
+        path.addQuadCurve(to: points.removeFirst(), control: control)
+      case .addCurveToPoint:
+        let control1 = points.removeFirst()
+        let control2 = points.removeFirst()
+        path.addCurve(to: points.removeFirst(), control1: control1, control2: control2)
+      case .closeSubpath:
+        path.closeSubpath()
+      @unknown default:
+        break
+      }
+    }
+    return path
+  }
+
+  /// Whether another path has the same segments, so that Core Animation can go from one to the other point by point.
   func hasSameSegments(as other: PathPoints) -> Bool {
     segments == other.segments
   }
@@ -77,12 +107,6 @@ struct PathPoints {
   ///   - sizedPath: Returns the path for a size.
   /// - Returns: Whether the points move in proportion to the size between the two sizes.
   static func areProportional(from minSize: CGSize, to maxSize: CGSize, sizedPath: (CGSize) -> CGPath) -> Bool {
-    /// Returns the path's points for a size.
-    ///
-    /// - Parameters:
-    ///   - x: How far the width is from the smallest to the largest, from 0 to 1.
-    ///   - y: How far the height is from the smallest to the largest, from 0 to 1.
-    /// - Returns: The points.
     func points(_ x: CGFloat, _ y: CGFloat) -> PathPoints {
       PathPoints(sizedPath(CGSize(
         width: minSize.width + (maxSize.width - minSize.width) * x,

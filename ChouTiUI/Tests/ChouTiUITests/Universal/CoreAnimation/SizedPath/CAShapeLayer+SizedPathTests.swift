@@ -224,56 +224,6 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     try expectPathOnScreen()
   }
 
-  func test_resize_pathAnimated() throws {
-    // given: a layer whose path animates
-    let pathAnimation = CABasicAnimation(keyPath: "path")
-    pathAnimation.fromValue = Self.sizedPath(CGSize(width: 10, height: 10))
-    pathAnimation.toValue = Self.sizedPath(CGSize(width: 20, height: 20))
-    pathAnimation.duration = 1
-    layer.add(pathAnimation, forKey: "path")
-
-    // when: the size animates too, in the same commit
-    layer.add(sizeAnimation(from: 100, to: 200), forKey: "size")
-    wait(timeout: 0.05)
-
-    // then: the animation for the size begins first, so that the other one shows over it
-    var beginTimes = try ["sizedPath", "path"].map { try layer.animation(forKey: $0).unwrap().beginTime }
-    expect(beginTimes[0]) < beginTimes[1]
-
-    // when: another resize begins later
-    layer.add(sizeAnimation(from: 150, to: 200), forKey: "size")
-    wait(timeout: 0.05)
-
-    // then: it's the same
-    beginTimes = try ["sizedPath", "path"].map { try layer.animation(forKey: $0).unwrap().beginTime }
-    expect(beginTimes[0]) < beginTimes[1]
-
-    // when: the path's animation is removed
-    layer.removeAnimation(forKey: "path")
-
-    // then: the path follows the size
-    try expectPathOnScreen()
-  }
-
-  func test_resize_pathAnimatedInGroup() throws {
-    // given: a layer whose path animates in a group
-    let pathAnimation = CABasicAnimation(keyPath: "path")
-    pathAnimation.fromValue = Self.sizedPath(CGSize(width: 10, height: 10))
-    pathAnimation.toValue = Self.sizedPath(CGSize(width: 20, height: 20))
-    let group = CAAnimationGroup()
-    group.animations = [pathAnimation]
-    group.duration = 1
-    layer.add(group, forKey: "group")
-
-    // when: the size animates too
-    layer.add(sizeAnimation(from: 100, to: 200), forKey: "size")
-    wait(timeout: 0.05)
-
-    // then: the group shows over the animation for the size
-    let beginTimes = try ["sizedPath", "group"].map { try layer.animation(forKey: $0).unwrap().beginTime }
-    expect(beginTimes[0]) < beginTimes[1]
-  }
-
   func test_resize_pausedAndScrubbedBack() throws {
     // given: overlapping resizes
     layer.add(sizeAnimation(from: 20, to: 200), forKey: "first")
@@ -368,15 +318,75 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     layer.onLayoutSublayers { _ in layoutCount += 1 }
 
     // when: its size and its path animate
-    let pathAnimation = CABasicAnimation(keyPath: "path")
-    pathAnimation.fromValue = Self.sizedPath(CGSize(width: 10, height: 10))
-    pathAnimation.duration = 1
-    layer.add(pathAnimation, forKey: "path")
+    layer.animateSizedPath(to: { CGPath(rect: CGRect(x: 0, y: 0, width: $0.width / 2, height: $0.height), transform: nil) }, timing: .linear(duration: 1))
     layer.add(sizeAnimation(from: 100, to: 200), forKey: "size")
     wait(timeout: 0.2)
 
     // then: it isn't laid out over and over
     expect(layoutCount) < 4
+  }
+
+  // MARK: - Animate
+
+  func test_animateSizedPath_noSizedPath() throws {
+    // given: a layer without a sized path
+    let layer = CAShapeLayer()
+    layer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
+    layer.bounds.size = CGSize(width: 100, height: 50)
+
+    // when: it animates to one
+    layer.animateSizedPath(to: Self.sizedPath, timing: .linear(duration: 1))
+
+    // then: it has the path
+    expect(layer.path?.pathElements()) == Self.sizedPath(layer.bounds.size).pathElements()
+    expect(layer.sizedPath) != nil
+  }
+
+  func test_animateSizedPath_beginsWithResize() throws {
+    // when: the path changes, and a resize without a begin time is added, such as one from UIKit
+    layer.animateSizedPath(to: { CGPath(rect: CGRect(x: 0, y: 0, width: $0.width / 2, height: $0.height), transform: nil) }, timing: .linear(duration: 1))
+    layer.add(sizeAnimation(from: 100, to: 200), forKey: "size")
+    layer.layoutIfNeeded()
+
+    // then: both wait for the commit
+    let keys = ["size", "sizedPathProgress", "sizedPath"]
+    expect(try? keys.map { try self.layer.animation(forKey: $0).unwrap().beginTime }) == [0, 0, 0]
+
+    // when: they are committed
+    wait(timeout: 0.05)
+
+    // then: they begin together
+    let beginTimes = try keys.map { try layer.animation(forKey: $0).unwrap().beginTime }
+    expect(beginTimes[0]) > 0
+    expect(Set(beginTimes).count) == 1
+
+    // when: another change begins after a delay
+    layer.animateSizedPath(to: Self.sizedPath, timing: .linear(duration: 1, delay: 5))
+    layer.add(sizeAnimation(from: 100, to: 200), forKey: "size")
+    layer.layoutIfNeeded()
+
+    // then: it keeps its begin time
+    try expect(layer.animation(forKey: "sizedPathProgress").unwrap().beginTime) > beginTimes[0] + 4
+  }
+
+  func test_animateSizedPath_liveFrames() throws {
+    // given: a resize that can't be evaluated ahead of time
+    let animation = CAKeyframeAnimation(keyPath: "bounds.size.width")
+    animation.values = [100, 150, 200]
+    animation.calculationMode = .paced
+    animation.duration = 20
+    layer.add(animation, forKey: "size")
+
+    // when: the path changes to one that is half as wide
+    layer.animateSizedPath(to: { CGPath(rect: CGRect(x: 0, y: 0, width: $0.width / 2, height: $0.height), transform: nil) }, timing: .linear(duration: 0.2))
+
+    // then: the path follows on each frame, until it's half as wide as the layer
+    func fraction() -> CGFloat {
+      (layer.path?.boundingBoxOfPath.width ?? 0) / (layer.presentation()?.bounds.width ?? 1)
+    }
+    expect(fraction() < 0.9 && fraction() > 0.6).toEventually(beTrue())
+    expect(fraction()).toEventually(beApproximatelyEqual(to: 0.5, within: 0.02))
+    expect(self.layer.animation(forKey: "sizedPath")) == nil
   }
 
   // MARK: - Live Frames

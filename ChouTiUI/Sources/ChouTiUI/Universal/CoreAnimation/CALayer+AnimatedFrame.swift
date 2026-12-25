@@ -244,7 +244,7 @@ extension CAAnimation {
   ///
   /// - Parameter elapsedTime: The time since the animation began.
   /// - Returns: The time, or `nil` when the animation doesn't change its layer, before it begins or after it ends.
-  private func shownTime(elapsedTime: TimeInterval) -> TimeInterval? {
+  fileprivate func shownTime(elapsedTime: TimeInterval) -> TimeInterval? {
     guard elapsedTime >= 0 || fillMode == .backwards || fillMode == .both else {
       return nil
     }
@@ -327,6 +327,23 @@ extension CAAnimation {
     geometry.width = abs(geometry.width)
     geometry.height = abs(geometry.height)
     return true
+  }
+}
+
+extension CABasicAnimation {
+
+  /// Returns how far the animation is from its from value to its to value.
+  ///
+  /// - Parameters:
+  ///   - time: The time, in the layer's time space.
+  ///   - commitTime: The time of the commit if it isn't committed yet.
+  /// - Returns: The progress, or `nil` when the animation doesn't change its layer, such as after it ends.
+  func progress(at time: TimeInterval, commitTime: TimeInterval) -> CGFloat? {
+    let elapsedTime = elapsedTime(at: time, ifUncommitted: commitTime)
+    guard duration > 0, !(isRemovedOnCompletion && isFinished(elapsedTime: elapsedTime)), let time = shownTime(elapsedTime: elapsedTime) else {
+      return nil
+    }
+    return CGFloat(progress(for: Float(time / duration)) ?? Float(time / duration))
   }
 }
 

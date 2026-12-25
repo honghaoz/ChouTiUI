@@ -34,10 +34,11 @@ import UIKit
 import QuartzCore
 
 import ChouTi
+@_spi(Private) import ComposeUI
 
 import ChouTiTest
 
-import ChouTiUI
+@testable import ChouTiUI
 
 class CALayer_ShapeTests: XCTestCase {
 
@@ -588,8 +589,9 @@ class CALayer_ShapeTests: XCTestCase {
     layer.shape = Rectangle()
 
     layer.animateShape(to: Circle(), timing: .easeInEaseOut(duration: 0.25))
+    layer.mask?.layoutIfNeeded()
 
-    let maskPathAnimation = try (layer.mask?.animation(forKey: "path") as? CABasicAnimation).unwrap()
+    let maskPathAnimation = try (layer.mask?.animation(forKey: "sizedPath") as? CABasicAnimation).unwrap()
     expect(maskPathAnimation.keyPath) == "path"
     expect((maskPathAnimation.fromValue as! CGPath).pathElements()) == Rectangle().path(in: layer.bounds).pathElements() // swiftlint:disable:this force_cast
     expect((maskPathAnimation.toValue as! CGPath).pathElements()) == Circle().path(in: layer.bounds).pathElements() // swiftlint:disable:this force_cast
@@ -605,8 +607,9 @@ class CALayer_ShapeTests: XCTestCase {
     layer.bounds = CGRect(x: 0, y: 0, width: 100, height: 100)
 
     layer.animateShape(from: Capsule(), to: Circle(), timing: .easeInEaseOut(duration: 0.25))
+    layer.mask?.layoutIfNeeded()
 
-    let maskPathAnimation = try (layer.mask?.animation(forKey: "path") as? CABasicAnimation).unwrap()
+    let maskPathAnimation = try (layer.mask?.animation(forKey: "sizedPath") as? CABasicAnimation).unwrap()
     expect(maskPathAnimation.keyPath) == "path"
     expect((maskPathAnimation.fromValue as! CGPath).pathElements()) == Capsule().path(in: layer.bounds).pathElements() // swiftlint:disable:this force_cast
     expect((maskPathAnimation.toValue as! CGPath).pathElements()) == Circle().path(in: layer.bounds).pathElements() // swiftlint:disable:this force_cast
@@ -623,8 +626,9 @@ class CALayer_ShapeTests: XCTestCase {
     layer.shape = Rectangle()
 
     layer.animateShape(from: Capsule(), to: Circle(), timing: .easeInEaseOut(duration: 0.25))
+    layer.mask?.layoutIfNeeded()
 
-    let maskPathAnimation = try (layer.mask?.animation(forKey: "path") as? CABasicAnimation).unwrap()
+    let maskPathAnimation = try (layer.mask?.animation(forKey: "sizedPath") as? CABasicAnimation).unwrap()
     expect(maskPathAnimation.keyPath) == "path"
     expect((maskPathAnimation.fromValue as! CGPath).pathElements()) == Capsule().path(in: layer.bounds).pathElements() // swiftlint:disable:this force_cast
     expect((maskPathAnimation.toValue as! CGPath).pathElements()) == Circle().path(in: layer.bounds).pathElements() // swiftlint:disable:this force_cast
@@ -634,6 +638,221 @@ class CALayer_ShapeTests: XCTestCase {
 
     expect(layer.shape?.isEqual(to: Circle())) == true
   }
+
+  // MARK: - Shape Animation in a Resize
+
+  func test_shapeAnimation_resize() throws {
+    // given: a layer whose time is set by the test
+    let window = TestWindow()
+    let layer = makeLayer(in: window)
+    layer.shape = Rectangle(cornerRadius: 8)
+
+    // when: it resizes, and its shape animates for longer and with another timing
+    layer.animateFrame(to: CGRect(x: 0, y: 0, width: 300, height: 160), timing: .easeInEaseOut(duration: 0.6))
+    layer.animateShape(to: Rectangle(cornerRadius: 40), timing: .spring(dampingRatio: 0.5, response: 0.5))
+    let progress = progressLayer(in: window, timing: .spring(dampingRatio: 0.5, response: 0.5))
+
+    // then: at any time, it has the shape on the way at the size on screen
+    for time in [0.0, 0.05, 0.13, 0.31, 0.44, 0.59, 0.8, 1.1] {
+      setTime(time, of: window)
+      try expectShape(of: layer, from: Rectangle(cornerRadius: 8), to: Rectangle(cornerRadius: 40), progress: progress)
+    }
+
+    // when: the time goes back
+    setTime(0.2, of: window)
+
+    // then: it's the same
+    try expectShape(of: layer, from: Rectangle(cornerRadius: 8), to: Rectangle(cornerRadius: 40), progress: progress)
+  }
+
+  func test_shapeAnimation_midResize() throws {
+    // given: a layer in the middle of a resize, which goes on for longer than the shape's animation
+    let window = TestWindow()
+    let layer = makeLayer(in: window)
+    layer.shape = Ellipse()
+    layer.animateFrame(to: CGRect(x: 0, y: 0, width: 300, height: 160), timing: .linear(duration: 1))
+    setTime(0.3, of: window)
+
+    // when: its shape animates after a delay
+    layer.animateShape(to: Circle(), timing: .easeInEaseOut(duration: 0.3, delay: 0.1))
+    let progress = progressLayer(in: window, timing: .easeInEaseOut(duration: 0.3, delay: 0.1))
+
+    // then: the shape follows the size before, during and after its own animation
+    for time in [0.3, 0.35, 0.45, 0.6, 0.69, 0.75, 0.9] {
+      setTime(time, of: window)
+      try expectShape(of: layer, from: Ellipse(), to: Circle(), progress: progress)
+    }
+  }
+
+  func test_shapeAnimation_interruptedInResize() throws {
+    // given: a layer that resizes while its shape is on its way
+    let window = TestWindow()
+    let layer = makeLayer(in: window)
+    layer.shape = Rectangle(cornerRadius: 0.5)
+    layer.animateFrame(to: CGRect(x: 0, y: 0, width: 300, height: 160), timing: .linear(duration: 1))
+    layer.animateShape(to: Rectangle(cornerRadius: 40), timing: .linear(duration: 1))
+    setTime(0.5, of: window)
+    let pathBefore = try shownPath(of: layer)
+
+    // when: its shape animates back
+    layer.animateShape(to: Rectangle(cornerRadius: 0.5), timing: .linear(duration: 0.4))
+    setTime(0.5, of: window)
+
+    // then: it goes on from the shape on screen
+    try expectPath(shownPath(of: layer), pathBefore)
+
+    // then: it's half way back at the size on screen
+    setTime(0.7, of: window)
+    let bounds = try CGRect(origin: .zero, size: layer.presentation().unwrap().bounds.size)
+    let from = Rectangle(cornerRadius: 0.5).path(in: bounds)
+    let to = Rectangle(cornerRadius: 40).path(in: bounds)
+    try expectPath(shownPath(of: layer), PathPoints(from).path(to: PathPoints(to), progress: 0.25).unwrap())
+  }
+
+  func test_shapeAnimation_resizeWithoutAnimation() throws {
+    // given: a layer whose shape animates
+    let window = TestWindow()
+    let layer = makeLayer(in: window)
+    layer.shape = Ellipse()
+    layer.animateShape(to: Circle(), timing: .linear(duration: 1))
+    let progress = progressLayer(in: window, timing: .linear(duration: 1))
+    setTime(0.4, of: window)
+
+    // when: its size changes without an animation
+    layer.bounds.size = CGSize(width: 300, height: 160)
+    setTime(0.4, of: window)
+
+    // then: the shape on the way is at the new size
+    try expectShape(of: layer, from: Ellipse(), to: Circle(), progress: progress)
+  }
+
+  func test_shapeAnimation_resize_differentSegments() throws {
+    // given: a layer whose shape animates to a shape that has other segments
+    let window = TestWindow()
+    let layer = makeLayer(in: window)
+    layer.shape = Capsule()
+    layer.animateShape(to: Circle(), timing: .linear(duration: 0.4))
+
+    // when: it resizes for longer
+    layer.animateFrame(to: CGRect(x: 0, y: 0, width: 300, height: 160), timing: .linear(duration: 1))
+    setTime(0.2, of: window)
+
+    // then: Core Animation changes the shape
+    let animation = try (layer.mask?.animation(forKey: "sizedPath") as? CABasicAnimation).unwrap()
+    expect(animation.duration) == 0.4
+
+    // when: it animates back
+    layer.animateShape(to: Capsule(), timing: .linear(duration: 0.4))
+    setTime(0.2, of: window)
+
+    // then: it goes on from the path on screen
+    let animationBack = try (layer.mask?.animation(forKey: "sizedPath") as? CABasicAnimation).unwrap()
+    expect((animationBack.fromValue as! CGPath).pathElements()) != Circle().path(in: layer.bounds).pathElements() // swiftlint:disable:this force_cast
+  }
+
+  func test_shapeAnimation_noDuration() throws {
+    // given: a layer whose shape animates in a resize
+    let window = TestWindow()
+    let layer = makeLayer(in: window)
+    layer.shape = Rectangle(cornerRadius: 8)
+    layer.animateFrame(to: CGRect(x: 0, y: 0, width: 300, height: 160), timing: .linear(duration: 1))
+    layer.animateShape(to: Rectangle(cornerRadius: 40), timing: .linear(duration: 1))
+    setTime(0.5, of: window)
+
+    // when: it gets another shape in no time
+    layer.animateShape(to: Ellipse(), timing: .linear(duration: 0))
+    setTime(0.5, of: window)
+
+    // then: it has the shape at the size on screen
+    let size = try layer.presentation().unwrap().bounds.size
+    try expectPath(shownPath(of: layer), Ellipse().path(in: CGRect(origin: .zero, size: size)))
+  }
+
+  private func makeLayer(in window: TestWindow) -> CALayer {
+    window.layer.speed = 0
+    let layer = CALayer()
+    layer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
+    layer.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+    window.layer.addSublayer(layer)
+    setTime(0, of: window)
+    return layer
+  }
+
+  /// Sets the time that the window's layers show, after they are committed.
+  private func setTime(_ time: TimeInterval, of window: TestWindow) {
+    CATransaction.flush()
+    window.layer.timeOffset = 100 + time
+    CATransaction.flush()
+  }
+
+  /// Returns a layer whose z-position on screen tells how far an animation is.
+  private func progressLayer(in window: TestWindow, timing: AnimationTiming) -> CALayer {
+    let layer = CALayer()
+    layer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
+    window.layer.addSublayer(layer)
+    layer.animate(keyPath: "zPosition", timing: timing, from: { _ in CGFloat(0) }, to: { _ in CGFloat(1) }, model: nil)
+    return layer
+  }
+
+  private func shownPath(of layer: CALayer) throws -> CGPath {
+    try (layer.mask?.presentation() as? CAShapeLayer).unwrap().path.unwrap()
+  }
+
+  private func expectShape(of layer: CALayer, from: any Shape, to: any Shape, progress: CALayer, line: UInt = #line) throws {
+    let bounds = try CGRect(origin: .zero, size: layer.presentation().unwrap().bounds.size)
+    let progress = try progress.presentation().unwrap().zPosition
+    let expected = try PathPoints(from.path(in: bounds)).path(to: PathPoints(to.path(in: bounds)), progress: progress).unwrap()
+    try expectPath(shownPath(of: layer), expected, line: line)
+  }
+
+  /// Expects two outlines to be within 0.2 points of each other. Core Animation splits an outline into other segments.
+  private func expectPath(_ path: CGPath, _ expected: CGPath, line: UInt = #line) throws {
+    let outline = Self.outline(of: path)
+    let expectedOutline = Self.outline(of: expected)
+    let distance = max(Self.distance(from: outline, to: expectedOutline), Self.distance(from: expectedOutline, to: outline))
+    XCTAssertLessThan(distance, 0.2, line: line)
+  }
+
+  /// Returns points along a path.
+  private static func outline(of path: CGPath) -> [CGPoint] {
+    var outline: [CGPoint] = []
+    var start = CGPoint.zero
+    path.applyWithBlock { element in
+      let points = element.pointee.points
+      switch element.pointee.type {
+      case .moveToPoint:
+        start = points[0]
+        outline.append(start)
+      case .addLineToPoint:
+        outline.append(points[0])
+      case .addCurveToPoint:
+        let current = outline.last ?? .zero
+        for step in 1 ... 20 {
+          let t = CGFloat(step) / 20
+          let weights = [(1 - t) * (1 - t) * (1 - t), 3 * (1 - t) * (1 - t) * t, 3 * (1 - t) * t * t, t * t * t]
+          outline.append(zip(weights, [current, points[0], points[1], points[2]]).reduce(.zero) { CGPoint(x: $0.x + $1.0 * $1.1.x, y: $0.y + $1.0 * $1.1.y) })
+        }
+      case .closeSubpath:
+        outline.append(start)
+      default:
+        break
+      }
+    }
+    return outline
+  }
+
+  /// Returns the longest distance from the points to the lines between other points.
+  private static func distance(from points: [CGPoint], to outline: [CGPoint]) -> CGFloat {
+    points.map { point in
+      zip(outline, outline.dropFirst()).map { start, end in
+        let length = (end.x - start.x) * (end.x - start.x) + (end.y - start.y) * (end.y - start.y)
+        let t = length > 0 ? min(max(((point.x - start.x) * (end.x - start.x) + (point.y - start.y) * (end.y - start.y)) / length, 0), 1) : 0
+        return hypot(point.x - start.x - t * (end.x - start.x), point.y - start.y - t * (end.y - start.y))
+      }.min() ?? .infinity
+    }.max() ?? .infinity
+  }
+
+  // MARK: - Shape Set in a Resize
 
   func test_shape_setMidResize() throws {
     // given: a layer in the middle of a resize

@@ -46,6 +46,28 @@ class PathPointsTests: XCTestCase {
     expect(points.hasSameSegments(as: PathPoints(CGPath(ellipseIn: rect, transform: nil)))) == false
   }
 
+  func test_pathToOther() throws {
+    // given: a path with every kind of segment
+    func path(_ scale: CGFloat) -> CGPath {
+      let path = CGMutablePath()
+      path.move(to: CGPoint(x: 1 * scale, y: 0))
+      path.addLine(to: CGPoint(x: 10 * scale, y: 0))
+      path.addQuadCurve(to: CGPoint(x: 20 * scale, y: 10), control: CGPoint(x: 20 * scale, y: 0))
+      path.addCurve(to: CGPoint(x: 0, y: 30), control1: CGPoint(x: 20 * scale, y: 20), control2: CGPoint(x: 10 * scale, y: 30))
+      path.closeSubpath()
+      return path
+    }
+
+    // then: the path on the way has each point on the way, also past the end
+    for progress in [0, 0.25, 1, 1.5] as [CGFloat] {
+      let pathOnTheWay = try PathPoints(path(1)).path(to: PathPoints(path(3)), progress: progress).unwrap()
+      expect(pathOnTheWay.pathElements()) == path(1 + 2 * progress).pathElements()
+    }
+
+    // then: there is none to other segments
+    expect(PathPoints(path(1)).path(to: PathPoints(CGPath(rect: CGRect(x: 0, y: 0, width: 10, height: 10), transform: nil)), progress: 0.5)) == nil
+  }
+
   func test_quadCurve() {
     // given: a path with a quad curve
     func path(controlX: CGFloat) -> (CGSize) -> CGPath {
