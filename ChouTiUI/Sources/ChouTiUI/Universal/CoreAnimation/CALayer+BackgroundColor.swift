@@ -336,6 +336,15 @@ private struct Gradient {
     return gradient
   }
 
+  /// Whether some of the colors are nearly clear and others aren't.
+  ///
+  /// Mixed with its opacity, a nearly clear color becomes the other color at once. Next to a color that isn't clear, that
+  /// shows as a jump, since a gradient's colors blend into each other without their opacity.
+  var isPartlyClear: Bool {
+    let nearlyClearCount = colors.filter { $0.cgColor.alpha < Constants.nearlyClearOpacity }.count
+    return nearlyClearCount > 0 && nearlyClearCount < colors.count
+  }
+
   /// Returns the gradient with more color stops, which looks the same.
   ///
   /// - Parameter count: The number of color stops to have.
@@ -408,15 +417,8 @@ private extension CAGradientLayer {
       )
     }
 
-    let mixesPremultiplied = zip(from.colors, to.colors).contains { $0.differsInColorAndOpacity(from: $1) }
-    animate(
-      Constants.colorsKeyPath,
-      from: from.colors.map(\.cgColor),
-      to: to.colors.map(\.cgColor),
-      model: model.colors.map(\.cgColor),
-      completion: mixesPremultiplied ? nil : completion
-    )
-    if mixesPremultiplied {
+    animate(Constants.colorsKeyPath, from: from.colors.map(\.cgColor), to: to.colors.map(\.cgColor), model: model.colors.map(\.cgColor), completion: completion)
+    if zip(from.colors, to.colors).contains(where: { $0.differsInColorAndOpacity(from: $1) }), !from.isPartlyClear, !to.isPartlyClear {
       mixColorsPremultiplied(from: from.colors, to: to.colors, completion: completion)
     }
     if from.locations != to.locations || from.locations != model.locations { // as many locations as colors
@@ -441,9 +443,13 @@ private extension CAGradientLayer {
     guard let animation = animation(forKey: Constants.colorsKeyPath) else {
       return // the timing has no duration
     }
+    let duration = animation.duration / TimeInterval(animation.speed)
+    guard duration <= Constants.maxKeyframesDuration else {
+      return
+    }
     let from = fromColors.map { PremultipliedColor($0) }
     let to = toColors.map { PremultipliedColor($0) }
-    let count = max(Int((animation.duration * Constants.colorKeyframeRate).rounded(.up)), 1)
+    let count = max(Int((duration * Constants.colorKeyframeRate).rounded()), 1)
 
     let keyframes = CAKeyframeAnimation(keyPath: Constants.colorsKeyPath)
     keyframes.values = (0 ... count).map { index in
@@ -461,7 +467,7 @@ private extension CAGradientLayer {
     if #available(macOS 12.0, iOS 15.0, tvOS 15.0, *) {
       keyframes.preferredFrameRateRange = animation.preferredFrameRateRange
     }
-    add(keyframes, forKey: Constants.colorsKeyPath)
+    addWithOwnTiming(keyframes, forKey: Constants.colorsKeyPath)
   }
 
   private func removeGradientAnimations() {
@@ -496,4 +502,10 @@ private enum Constants {
 
   /// How many keyframes a second of mixed colors has. Core Animation mixes the colors between them.
   static let colorKeyframeRate: TimeInterval = 60
+
+  /// The longest animation that gets keyframes, in seconds. A spring without damping never ends.
+  static let maxKeyframesDuration: TimeInterval = 60
+
+  /// The opacity below which a color is nearly clear.
+  static let nearlyClearOpacity: CGFloat = 0.1
 }

@@ -559,8 +559,8 @@ class CALayer_BackgroundColorTests: XCTestCase {
     let gradientLayer = try layer.backgroundGradientLayer.unwrap()
     let keyframes = try (gradientLayer.animation(forKey: "colors") as? CAKeyframeAnimation).unwrap()
     let values = try (keyframes.values as? [[CGColor]]).unwrap()
-    expect(values.count) == 61
-    let middle = values[30].map { $0.components ?? [] }
+    expect(values.count) == 31 // for half a second on screen
+    let middle = values[15].map { $0.components ?? [] }
     expect(middle[0][0]).to(beApproximatelyEqual(to: 0.8, within: 1e-6))
     expect(middle[0][2]).to(beApproximatelyEqual(to: 0.2, within: 1e-6))
     expect(middle[0][3]).to(beApproximatelyEqual(to: 0.5, within: 1e-6))
@@ -627,6 +627,56 @@ class CALayer_BackgroundColorTests: XCTestCase {
     layer.speed = 1
     layer.timeOffset = 0
     expect(layer.backgroundGradientLayer).toEventually(beNil())
+    withExtendedLifetime(window) {}
+  }
+
+  func test_animation_colorAndOpacity_timing() throws {
+    let from = LinearGradientColor([Color.blue.withAlphaComponent(0.2), .red])
+    let to = LinearGradientColor([Color.red.withAlphaComponent(0.8), .blue])
+
+    // the colors follow the timing function once. the transaction's own one replaces the timing's, as for any animation
+    let (window, layer) = makeLayer(background: .linearGradient(from))
+    layer.speed = 0
+    CATransaction.begin()
+    CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+    layer.animateBackground(to: .linearGradient(to), timing: .easeIn(duration: 1))
+    CATransaction.commit()
+    var keyframes = try (layer.backgroundGradientLayer?.animation(forKey: "colors") as? CAKeyframeAnimation).unwrap()
+    let middle = try (keyframes.values?[30] as? [CGColor]).unwrap()
+    expect(middle[0].alpha).to(beApproximatelyEqual(to: 0.2 + 0.6 * 0.6846, within: 1e-3)) // ease out is at 0.6846 halfway
+    expect(keyframes.timingFunction) == nil
+
+    // as many keyframes for the time on screen
+    layer.animateBackground(from: .linearGradient(from), to: .linearGradient(to), timing: .linear(duration: 0.01, speed: 0.01))
+    keyframes = try (layer.backgroundGradientLayer?.animation(forKey: "colors") as? CAKeyframeAnimation).unwrap()
+    expect(keyframes.values?.count) == 61
+
+    // a spring that never ends has no keyframes
+    layer.animateBackground(from: .linearGradient(from), to: .linearGradient(to), timing: .spring(dampingRatio: 0, response: 0.5))
+    expect(try self.colorsAnimation(of: layer.backgroundGradientLayer.unwrap()).to) == to.colors.map(\.cgColor)
+    withExtendedLifetime(window) {}
+  }
+
+  func test_animation_colorAndOpacity_clearStops() throws {
+    let color = LinearGradientColor([.blue, .green])
+    let (window, layer) = makeLayer(background: .linearGradient(color))
+    layer.speed = 0
+
+    // a stop that is nearly clear next to one that isn't would get the other color at once, so it needs no keyframes
+    for alpha in [0, 0.05] {
+      let fading = LinearGradientColor([.red, Color.red.withAlphaComponent(alpha)])
+      layer.animateBackground(from: .linearGradient(fading), to: .linearGradient(color), timing: .linear(duration: 1))
+      expect(try self.colorsAnimation(of: layer.backgroundGradientLayer.unwrap()).from) == fading.colors.map(\.cgColor)
+      layer.animateBackground(from: .linearGradient(color), to: .linearGradient(fading), timing: .linear(duration: 1))
+      expect(try self.colorsAnimation(of: layer.backgroundGradientLayer.unwrap()).to) == fading.colors.map(\.cgColor)
+    }
+
+    // a gradient that is clear everywhere fades in with the other colors
+    layer.animateBackground(from: .linearGradient(LinearGradientColor([.clear, .clear])), to: .linearGradient(color), timing: .linear(duration: 1))
+    let keyframes = try (layer.backgroundGradientLayer?.animation(forKey: "colors") as? CAKeyframeAnimation).unwrap()
+    let middle = try (keyframes.values?[30] as? [CGColor]).unwrap()
+    expect(middle[0].components?[2] ?? 0).to(beApproximatelyEqual(to: 1, within: 1e-6))
+    expect(middle[0].alpha).to(beApproximatelyEqual(to: 0.5, within: 1e-6))
     withExtendedLifetime(window) {}
   }
 
