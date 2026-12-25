@@ -171,7 +171,7 @@ class ViewController: UIViewController {
     layer2.backgroundColor = Color.yellow.cgColor
     view.layer.insertSublayer(layer2, at: 0)
 
-    // layer.addFullSizeSublayer(layer2)
+    // layer.addFullSizeTrackingLayer(layer2)
 
     onMainAsync(delay: 1) {
 //      layer.animateFrame(to: CGRect(x: 100, y: 150, width: 250, height: 150), timing: .spring(response: 3))
