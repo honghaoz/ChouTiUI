@@ -508,7 +508,7 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     layer.add(animation, forKey: "size")
 
     // then: the live frames stop
-    expect(self.layer.test.liveFrameChangeBlocksCount).toEventually(beEqual(to: 0))
+    expect(self.layer.test.isObservingLiveFrame).toEventually(beFalse())
     expect(self.layer.path?.boundingBoxOfPath.width) == 200
     animation.duration = 20
     layer.add(animation, forKey: "size")
@@ -552,7 +552,7 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     layer.removeAllAnimations()
 
     // then: the live frames stop
-    expect(self.layer.test.liveFrameChangeBlocksCount).toEventually(beEqual(to: 0))
+    expect(self.layer.test.isObservingLiveFrame).toEventually(beFalse())
     expect(self.layer.path) == Self.sizedPath(CGSize(width: 320, height: 100))
   }
 
