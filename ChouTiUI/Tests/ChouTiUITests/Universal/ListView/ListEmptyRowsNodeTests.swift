@@ -85,8 +85,7 @@ class ListEmptyRowsNodeTests: XCTestCase {
     func makeRows(_ ids: [String]) -> ListRowsChange.Rows {
       ListRowsChange.Rows(ids: ListRowIds(ids), positions: ListRowPositions(heights: ids.map { _ in 48 }))
     }
-    animator.show(ListRowsChange(oldRows: makeRows([]), newRows: makeRows(["a", "b"])), oldContentHeight: 192, offsetChange: 0, isAnimated: true)
-    animator.updateVisibleRange(fromY: 0, toY: 192)
+    animator.show(ListRowsChange(oldRows: makeRows([]), newRows: makeRows(["a", "b"])), oldVisibleRange: 0 ... 192, oldContentHeight: 192, offsetChange: 0, isAnimated: true)
 
     // then: all four slide out
     expect(node.renderableItems(in: CGRect(x: 0, y: 0, width: 320, height: 96)).map(\.frame.minY)) == [47, 95, 143, 191]

@@ -100,7 +100,7 @@ public final class ListView: ComposeView {
   /// The rows that the list showed in its last render pass, or `nil` before the first one.
   private var shownRows: ListRowsChange.Rows?
 
-  private let changeAnimator = ListChangeAnimator()
+  let changeAnimator = ListChangeAnimator()
 
   /// Where the list was scrolled to as the render pass started, since a new content size can move it.
   private var scrollBeforeLayout: (offset: CGFloat, range: ClosedRange<CGFloat>, contentHeight: CGFloat) = (0, 0 ... 0, 0)
@@ -207,6 +207,7 @@ public final class ListView: ComposeView {
       return
     }
 
+    changeAnimator.removeEndedSlides()
     if let shownRows, shownRows.positions !== rows.positions {
       let change = ListRowsChange(oldRows: shownRows, newRows: rows)
       contentOffset.y = ListScrollPosition.contentOffset(
@@ -217,22 +218,24 @@ public final class ListView: ComposeView {
       )
       changeAnimator.show(
         change,
+        oldVisibleRange: scrollBeforeLayout.offset ... scrollBeforeLayout.offset + context.renderBounds.height,
         oldContentHeight: scrollBeforeLayout.contentHeight,
         offsetChange: contentOffset.y - scrollBeforeLayout.offset,
-        isAnimated: context.renderType == .refresh(isAnimated: true) && !isAnimationDisabled
+        isAnimated: context.renderType == .refresh(isAnimated: true) && allowsAnimations(in: context.renderType)
       )
     }
     shownRows = rows
-
-    changeAnimator.updateVisibleRange(fromY: contentOffset.y, toY: contentOffset.y + context.renderBounds.height)
   }
 
-  /// Whether `animationBehavior` turns all animations off.
-  private var isAnimationDisabled: Bool {
-    if case .disabled = animationBehavior {
+  /// Returns whether `animationBehavior` allows animations in a render pass.
+  private func allowsAnimations(in renderType: RenderType) -> Bool {
+    switch animationBehavior {
+    case .default:
       return true
-    } else {
+    case .disabled:
       return false
+    case .dynamic(let shouldAnimate):
+      return shouldAnimate(self, renderType)
     }
   }
 

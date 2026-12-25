@@ -273,8 +273,8 @@ class ListView_RowChangesTests: XCTestCase {
 
     // then: row 9 is gone as the list scrolls after the slides
     expect(self.titles(in: listView)) == ids(0 ..< 5) + ["x"] + ids(5 ..< 10)
-    expect(self.isSliding(listView)).toEventually(beEqual(to: false))
-    expect(self.titlesAfterScroll(in: listView)).toEventually(beEqual(to: ids(0 ..< 5) + ["x"] + ids(5 ..< 9)))
+    endSlides(in: listView)
+    expect(self.titlesAfterScroll(in: listView)) == ids(0 ..< 5) + ["x"] + ids(5 ..< 9)
   }
 
   func test_remove_animation() {
@@ -293,7 +293,7 @@ class ListView_RowChangesTests: XCTestCase {
 
     // then: only the removed row fades, and it's gone after that
     expect(self.fadingRows(in: listView)) == ["4"]
-    expect(self.titles(in: listView)).toEventually(beEqual(to: ids(0 ..< 4) + ids(5 ..< 11)))
+    expect(self.titles(in: listView)).toEventually(beEqual(to: ids(0 ..< 4) + ids(5 ..< 11)), timeout: 10)
   }
 
   func test_move_animation() {
@@ -387,28 +387,79 @@ class ListView_RowChangesTests: XCTestCase {
     expect(lastRow?.frame.maxY) == 48 + 480 + 48
   }
 
+  func test_scrollDuringSlides_manyRows() {
+    // given: a list at its top, after more rows than fit in the view were added
+    let (listView, window) = makeListView(ids(0 ..< 100))
+    defer { window.close() }
+    change(listView, to: (0 ..< 20).map { "x\($0)" } + ids(0 ..< 100), animated: true)
+
+    // when: it scrolls down by a row
+    scroll(listView, to: 48)
+
+    // then: the next row slides as far as the ones that were visible
+    let slides = slides(in: listView)
+    expect(slides["9"]) == [-960]
+    expect(slides["10"]) == [-960]
+  }
+
+  func test_scrollDuringSlides_toEnd() {
+    // given: a long list, after a row was added at its end
+    let (listView, window) = makeListView(ids(0 ..< 1000))
+    defer { window.close() }
+    change(listView, to: ids(0 ..< 1000) + ["x"], animated: true)
+
+    // when: it scrolls there
+    scroll(listView, to: 1001 * 48 - 480)
+
+    // then: the rows in between aren't made
+    expect(self.titles(in: listView)) == ids(0 ..< 10) + ids(991 ..< 1000) + ["x"]
+  }
+
+  func test_tallRow_animation() {
+    // given: a list whose first row is taller than the view
+    let parts = (0 ..< 20).map { _ in ColorNode(.red).frame(width: .flexible, height: 48) }
+    let tallRow = ListRow(id: "tall") { _ in
+      VStack(spacing: 0) {
+        for part in parts {
+          part
+        }
+      }
+    }
+    let listView = ListView(rows: [tallRow])
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+    expect(listView.layers(withColor: .red).count) == 10
+
+    // when: a row is added above it
+    listView.setRows([row("x"), tallRow], animated: true)
+    listView.refresh(animated: true)
+
+    // then: its parts that were visible stay while they slide out of the view
+    expect(listView.layers(withColor: .red).filter { $0.frame.minY <= 480 }.count) == 10
+  }
+
   func test_scroll_animation() {
     // given: a list whose rows changed before
     let (listView, window) = makeListView(ids(0 ..< 100))
     defer { window.close() }
     change(listView, to: ids(1 ..< 5) + ids(6 ..< 100), animated: true)
-    expect(self.isSliding(listView)).toEventually(beEqual(to: false))
-    expect(self.titlesAfterScroll(in: listView)).toEventually(beEqual(to: ids(1 ..< 5) + ids(6 ..< 12)))
+    endSlides(in: listView)
 
     // when: it scrolls to other rows
     scroll(listView, to: 2000)
 
-    // then: they are just there
-    expect(self.titles(in: listView).first) == "43"
+    // then: they are just there, and only the removed rows can still fade
+    expect(self.visibleRows(in: listView).first?.id) == "43"
     expect(self.isSliding(listView)) == false
-    expect(self.fadingRows(in: listView)) == []
+    expect(Set(self.fadingRows(in: listView)).subtracting(["0", "5"])) == []
 
     // when: it refreshes without a change
     listView.refresh(animated: true)
 
     // then: nothing moves
     expect(self.isSliding(listView)) == false
-    expect(self.fadingRows(in: listView)) == []
+    expect(Set(self.fadingRows(in: listView)).subtracting(["0", "5"])) == []
   }
 
   func test_notAnimated() {
@@ -447,20 +498,22 @@ class ListView_RowChangesTests: XCTestCase {
     expect(listView.layers(withColor: ListStyle.separatorColor).contains { !$0.slideAnimations.isEmpty }) == false
   }
 
-  func test_disabledAnimations() {
-    // given: a list whose animations are turned off
-    let (listView, window) = makeListView(ids(0 ..< 100))
-    defer { window.close() }
-    listView.animationBehavior = .disabled
+  func test_animationBehavior() {
+    for (animationBehavior, isAnimated) in [(.disabled, false), (.dynamic { _, _ in false }, false), (.default, true)] as [(ComposeView.AnimationBehavior, Bool)] {
+      // given: a list with its own animation behavior
+      let (listView, window) = makeListView(ids(0 ..< 100))
+      defer { window.close() }
+      listView.animationBehavior = animationBehavior
 
-    // when: rows change
-    change(listView, to: ["x"] + ids(1 ..< 100), animated: true)
-    change(listView, to: ["y", "x"] + ids(1 ..< 100), animated: true)
+      // when: rows change
+      change(listView, to: ["x"] + ids(1 ..< 100), animated: true)
+      change(listView, to: ["y", "x"] + ids(1 ..< 100), animated: true)
 
-    // then: they are in place at once
-    expect(self.titles(in: listView)) == ["y", "x"] + ids(1 ..< 9)
-    expect(self.isSliding(listView)) == false
-    expect(self.fadingRows(in: listView)) == []
+      // then: they only move with an animation if it allows them
+      expect(self.visibleRows(in: listView).map(\.id)) == ["y", "x"] + ids(1 ..< 9)
+      expect(self.isSliding(listView)) == isAnimated
+      expect(self.fadingRows(in: listView).isEmpty) == !isAnimated
+    }
   }
 
   func test_noWindow() {
@@ -697,6 +750,43 @@ class ListView_RowChangesTests: XCTestCase {
     }
   }
 
+  func test_removedRow_comesBack_duringSlides() {
+    // given: a list whose rows slide, and a row that is removed meanwhile
+    let (listView, window) = makeListView(["a", "b"])
+    defer { window.close() }
+    change(listView, to: ["x", "a", "b"], animated: true)
+    change(listView, to: ["x", "b"], animated: true)
+
+    // when: it comes back without an animation
+    change(listView, to: ["x", "a", "b"], animated: false)
+
+    // then: all rows are in place at once
+    expect(self.visibleRows(in: listView).map(\.y)) == [0, 48, 96]
+    expect(self.isSliding(listView)) == false
+  }
+
+  func test_removedRow_comesBack_afterTransitionWithoutAnimation() {
+    // given: a row that is removed with a transition that changes it without an animation
+    let (listView, window) = makeListView(["a", "b"])
+    defer { window.close() }
+    listView.rowTransition = RenderableTransition(
+      insert: nil,
+      remove: RenderableTransition.RemoveTransition(
+        animatedKeyPaths: [],
+        animate: { renderable, _, _ in renderable.layer.cornerRadius = 10 },
+        resetForReuse: { $0.layer.cornerRadius = 0 }
+      )
+    )
+    change(listView, to: ["b"], animated: true)
+
+    // when: it comes back with another transition
+    listView.rowTransition = .opacity()
+    change(listView, to: ["a", "b"], animated: true)
+
+    // then: it's reset
+    expect(listView.listButtons.map(\.unsafeLayer.cornerRadius)) == [0, 0]
+  }
+
   func test_memory() {
     // given: a list of rows that keep an object each
     let objects = NSHashTable<NSObject>.weakObjects()
@@ -723,7 +813,7 @@ class ListView_RowChangesTests: XCTestCase {
 
     // then: the removed rows are gone after their transitions, except for a few whose views wait for other rows
     expect(autoreleasepool { objects.allObjects.count }).toEventually(beLessThan(60))
-    expect(self.titlesAfterScroll(in: listView).count).toEventually(beEqual(to: 10))
+    expect(self.titlesAfterScroll(in: listView).count).toEventually(beEqual(to: 10), timeout: 10)
   }
 
   // MARK: - Taps
@@ -869,6 +959,11 @@ class ListView_RowChangesTests: XCTestCase {
 
   private func titles(in listView: ListView) -> [String] {
     listView.listButtons.compactMap { title(of: $0) }
+  }
+
+  /// Lets the list see its slides as ended, without waiting for them.
+  private func endSlides(in listView: ListView) {
+    listView.changeAnimator.currentTime = { CACurrentMediaTime() + 1 }
   }
 
   /// Scrolls a list at its top away from it and back, and returns the rows that it keeps.

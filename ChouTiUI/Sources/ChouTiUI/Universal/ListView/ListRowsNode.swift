@@ -86,16 +86,18 @@ struct ListRowsNode: ComposeNode {
 
     let isVisible = visibleBounds.intersects(CGRect(origin: .zero, size: size))
     let visibleRows = isVisible ? positions.rows(fromY: visibleBounds.minY, toY: visibleBounds.maxY) : 0 ..< 0
-    let slidingRows = changeAnimator.slidingRows()
 
-    // the items are in the order of their rows
-    for index in slidingRows where index < visibleRows.lowerBound {
-      renderRow(at: index, positions: positions, context: context, visibleBounds: nil, into: &items)
+    guard changeAnimator.isSliding else {
+      for index in visibleRows {
+        renderRow(at: index, positions: positions, context: context, visibleBounds: visibleBounds, into: &items)
+      }
+      return
     }
-    for index in visibleRows {
-      renderRow(at: index, positions: positions, context: context, visibleBounds: visibleBounds, into: &items)
-    }
-    for index in slidingRows where index >= visibleRows.upperBound {
+
+    // each part of a row can pass through the view while the rows slide, so the rows are rendered whole. the items are in
+    // the order of their rows
+    let slidingRows = changeAnimator.slidingRows(fromY: visibleBounds.minY, toY: visibleBounds.maxY)
+    for index in slidingRows.union(visibleRows).sorted() {
       renderRow(at: index, positions: positions, context: context, visibleBounds: nil, into: &items)
     }
   }
@@ -106,7 +108,7 @@ struct ListRowsNode: ComposeNode {
   ///   - index: The row's index.
   ///   - positions: The positions of the rows.
   ///   - context: The context to lay out the row with.
-  ///   - visibleBounds: The visible area, or `nil` to render the whole row, for a row that slides.
+  ///   - visibleBounds: The visible area, or `nil` to render the whole row.
   ///   - items: The items to add the row's to.
   private func renderRow(at index: Int,
                          positions: ListRowPositions,

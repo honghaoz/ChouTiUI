@@ -103,11 +103,10 @@ class ListRowsNodeTests: XCTestCase {
     expect(node.renderableItems(in: bounds).map(\.frame.minY)) == [240, 288]
 
     // when: the change is animated
-    animator.show(ListRowsChange(oldRows: makeRows(ids), newRows: makeRows(newIds)), oldContentHeight: 480, offsetChange: 0, isAnimated: true)
-    animator.updateVisibleRange(fromY: 192, toY: 288)
+    animator.show(ListRowsChange(oldRows: makeRows(ids), newRows: makeRows(newIds)), oldVisibleRange: 192 ... 288, oldContentHeight: 480, offsetChange: 0, isAnimated: true)
 
-    // then: the rows that slide away are there too, in the order of the rows
-    expect(node.renderableItems(in: bounds).map(\.frame)) == [0, 240, 288, 528].map { CGRect(x: 0, y: $0, width: 320, height: 48) }
+    // then: the rows that slide through the view are there too, in the order of the rows
+    expect(node.renderableItems(in: bounds).map(\.frame)) == [0, 240, 288, 336, 528].map { CGRect(x: 0, y: $0, width: 320, height: 48) }
 
     // then: also as the list scrolls to its end
     expect(node.renderableItems(in: CGRect(x: 0, y: 600, width: 320, height: 96)).map(\.frame.minY)) == [0, 528]
