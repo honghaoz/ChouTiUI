@@ -218,7 +218,8 @@ public extension CALayer {
     }
 
     // the presentation layer has the frame on screen, which is late when the change shows
-    notifyFrameChangeBlocks(with: animatedFrame(at: time, animations: frameAnimations) ?? presentation()?.frame ?? self.frame)
+    let frame = animatedFrame(at: time, animations: frameAnimations, commitTime: currentTime)
+    notifyFrameChangeBlocks(with: frame ?? presentation()?.frame ?? self.frame)
 
     guard frameAnimations.allSatisfy({ $0.isAtRest(at: time) }) else {
       restTickCount = 0

@@ -55,11 +55,14 @@ class CAAnimation_ExtensionsTests: XCTestCase {
     easedSpring.timingFunction = timingFunction
 
     // then: it shows the spring at the time that the timing function gives
-    for time in [0, 0.25, 0.5, 0.75, 1] as [Float] {
+    for time in [0, 0.25, 0.5, 0.75] as [Float] {
       let easedTime = try timingFunction.solveForInput(time).unwrap()
       try expect(easedSpring.progress(for: time).unwrap()) == spring.progress(for: easedTime).unwrap()
     }
     try expect(easedSpring.progress(for: 0.5).unwrap()) < spring.progress(for: 0.5).unwrap()
+
+    // then: it ends at its end value, like in Core Animation
+    expect(easedSpring.progress(for: 1)) == 1
   }
 
   func test_progress_linearAnimation() throws {

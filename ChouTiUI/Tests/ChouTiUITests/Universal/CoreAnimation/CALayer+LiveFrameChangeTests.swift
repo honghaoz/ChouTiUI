@@ -386,6 +386,27 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
   }
 
+  func test_onLiveFrameChange_uncommittedAnimation() {
+    // given: a live frame observer
+    var capturedFrames: [CGRect] = []
+    layer.onLiveFrameChange { _, frame in
+      capturedFrames.append(frame)
+    }
+
+    // when: a tick runs after an animation is added, position.x: 60 -> 150, and before it's committed
+    layer.position.x = 150
+    let animation = CABasicAnimation(keyPath: "position.x")
+    animation.timingFunction = CAMediaTimingFunction(name: .linear)
+    animation.duration = 100
+    animation.fromValue = 60
+    animation.toValue = 150
+    layer.add(animation, forKey: "position.x")
+    layer.test.tickLiveFrame(at: layer.convertTime(CACurrentMediaTime(), from: nil) + 50)
+
+    // then: the frame is the one after the commit, which is about now
+    expect(capturedFrames.last?.minX).to(beApproximatelyEqual(to: 55, within: 0.5))
+  }
+
   func test_onLiveFrameChange_explicitAnimation_positionXChanged_additive() throws {
     // given: a live frame observer
     var capturedFrames: [CGRect] = []

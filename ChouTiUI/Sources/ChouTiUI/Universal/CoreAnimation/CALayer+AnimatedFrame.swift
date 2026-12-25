@@ -86,12 +86,13 @@ extension CALayer {
   /// - Parameters:
   ///   - time: The time, in the layer's time space.
   ///   - animations: The layer's animations that change its frame, see `frameAnimations(at:)`.
+  ///   - commitTime: The time of the commit for the animations that aren't committed yet. If `nil`, it's `time`.
   /// - Returns: The frame, or `nil` if it can't be evaluated, such as for keyframes along a path or a transformed layer.
-  func animatedFrame(at time: TimeInterval, animations: [CAAnimation]) -> CGRect? {
+  func animatedFrame(at time: TimeInterval, animations: [CAAnimation], commitTime: TimeInterval? = nil) -> CGRect? {
     guard !isTransformed else {
       return nil
     }
-    guard let geometry = animatedGeometry(FrameGeometry.frameKeyPaths, at: time, animations: animations, commitTime: time) else {
+    guard let geometry = animatedGeometry(FrameGeometry.frameKeyPaths, at: time, animations: animations, commitTime: commitTime ?? time) else {
       return nil
     }
     return CGRect(
@@ -102,7 +103,7 @@ extension CALayer {
     )
   }
 
-  /// Returns the size that animations give the layer at a time, see `animatedFrame(at:animations:)`.
+  /// Returns the size that animations give the layer at a time, see `animatedFrame(at:animations:commitTime:)`.
   ///
   /// - Parameters:
   ///   - time: The time, in the layer's time space.
