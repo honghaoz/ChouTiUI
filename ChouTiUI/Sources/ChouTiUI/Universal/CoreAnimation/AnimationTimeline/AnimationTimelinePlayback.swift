@@ -139,7 +139,7 @@ public final class AnimationTimelinePlayback {
     var beginTime = beginTime
     while beginTime <= elapsedTime + Constants.loopLookahead {
       add(pass, at: beginTime)
-      beginTime += pass.duration
+      beginTime += max(pass.duration, Constants.shortestPassDuration)
     }
     addEvent(at: beginTime - Constants.loopLookahead) {
       // the app can come back from the background long after the next pass was due
@@ -178,5 +178,8 @@ public final class AnimationTimelinePlayback {
 
     /// How long before a pass begins its animations are added.
     static let loopLookahead: TimeInterval = 1
+
+    /// The least time between the passes of a loop, so that adding them takes less time than playing them.
+    static let shortestPassDuration: TimeInterval = 1 / 120
   }
 }

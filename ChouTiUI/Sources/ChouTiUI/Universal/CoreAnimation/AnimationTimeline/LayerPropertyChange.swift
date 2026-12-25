@@ -45,7 +45,10 @@ enum LayerPropertyChange {
 
   /// A change of any other property. It replaces the property's other animations, since Core Animation can't add values
   /// such as colors, and clamps opacities after each animation it adds.
-  case value(keyPath: String, from: Any?, to: Any)
+  ///
+  /// The last angle is where the change back from a rotation starts. The layer doesn't tell, since a transform's matrix
+  /// doesn't keep full turns.
+  case value(keyPath: String, from: Any?, to: Any, lastAngle: Double? = nil)
 }
 
 /// A layer property whose animations can add up.
@@ -63,16 +66,6 @@ enum LayerGeometryProperty: String {
       return CGVector(layer.position)
     case .size:
       return CGVector(layer.bounds.size)
-    }
-  }
-
-  /// The key paths whose animations change the property.
-  var animatedKeyPaths: Set<String> {
-    switch self {
-    case .position:
-      return ["position", "position.x", "position.y"]
-    case .size:
-      return ["bounds", "bounds.size", "bounds.size.width", "bounds.size.height"]
     }
   }
 

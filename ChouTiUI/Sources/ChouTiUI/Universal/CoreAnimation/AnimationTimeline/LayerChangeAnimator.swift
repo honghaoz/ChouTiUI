@@ -54,8 +54,37 @@ final class LayerChangeAnimator {
     /// When the last animation ends.
     var endTime: TimeInterval = 0
 
-    /// When animations that aren't additive replace the model value. The ranges don't overlap.
+    /// When animations that aren't additive replace the model value. The ranges are in order and don't overlap.
     var replacedRanges: [Range<TimeInterval>] = []
+
+    /// The times before a time when the model value shows.
+    ///
+    /// - Parameter time: The time.
+    /// - Returns: The ranges between the replaced ones.
+    func modelValueRanges(before time: TimeInterval) -> [Range<TimeInterval>] {
+      var ranges: [Range<TimeInterval>] = []
+      var startTime: TimeInterval = 0
+      for range in replacedRanges where range.lowerBound < time {
+        if startTime < range.lowerBound {
+          ranges.append(startTime ..< range.lowerBound)
+        }
+        startTime = range.upperBound
+      }
+      if startTime < time {
+        ranges.append(startTime ..< time)
+      }
+      return ranges
+    }
+  }
+
+  /// When the changes of any other property run.
+  private struct ValueTimes {
+
+    /// When the last change begins.
+    var beginTime: TimeInterval = 0
+
+    /// When the last animation ends.
+    var endTime: TimeInterval = 0
   }
 
   /// The state of an animated layer.
@@ -72,11 +101,11 @@ final class LayerChangeAnimator {
     /// The key paths whose other animations the playback has removed.
     var takenOverKeyPaths: Set<String> = []
 
-    /// The time until which the playback's animations cover each property that they replace.
-    var coveredTimes: [String: TimeInterval] = [:]
-
     /// The times of the playback's animations of the position and the size.
     var geometryTimes: [LayerGeometryProperty: GeometryTimes] = [:]
+
+    /// The times of the other animated properties, by key path.
+    var valueTimes: [String: ValueTimes] = [:]
   }
 
   /// The media time of the start of the playback.
@@ -115,8 +144,8 @@ final class LayerChangeAnimator {
     switch change {
     case .geometry(let property, let from, let to, let isAdditive):
       return animate(property, from: from, to: to, isAdditive: isAdditive, on: layer, timing: timing, at: beginTime)
-    case .value(let keyPath, let from, let to):
-      return animate(keyPath: keyPath, from: from, to: to, on: layer, timing: timing, at: beginTime)
+    case .value(let keyPath, let from, let to, let lastAngle):
+      return animate(keyPath: keyPath, from: from, to: to, lastAngle: lastAngle, on: layer, timing: timing, at: beginTime)
     }
   }
 
@@ -133,7 +162,8 @@ final class LayerChangeAnimator {
       let keys = (layer.animationKeys() ?? []).filter { $0.hasPrefix(keyPrefix) }
       let keysByKeyPath = Dictionary(grouping: keys) { (layer.animation(forKey: $0) as? CAPropertyAnimation)?.keyPath ?? "" }
 
-      for (keyPath, keys) in keysByKeyPath {
+      // the whole comes before its parts, whose animations show on top of it
+      for (keyPath, keys) in keysByKeyPath.sorted(by: { $0.key < $1.key }) {
         remove(keys, of: keyPath, from: layer, at: layerTime)
       }
     }
@@ -158,7 +188,7 @@ final class LayerChangeAnimator {
     let id = ObjectIdentifier(layer)
     let keyPath = property.rawValue
     if !isAdditive {
-      takeOver(keyPath, animatedBy: property.animatedKeyPaths, of: layer)
+      takeOver(keyPath, of: layer)
     }
 
     let current = property.value(of: layer)
@@ -176,16 +206,18 @@ final class LayerChangeAnimator {
     let endTime = beginTime + duration
     var times = layerStates[id]?.geometryTimes[property] ?? GeometryTimes()
 
-    // the new model value doesn't show while it's replaced, so its change is added there
-    for range in times.replacedRanges {
-      hold(property, adding: end - current, during: range, on: layer)
-    }
-
+    // the layer keeps its look until the change begins. A hold can't span a replaced range: an animation that begins later
+    // and isn't additive hides it, so each range has its own.
     if isAdditive {
       // without a duration, the layer jumps to the end
       let animationStart = duration > 0 ? start : end
-      // the layer keeps its current value until it jumps to where the animation starts
-      hold(property, adding: current - animationStart, during: 0 ..< beginTime, on: layer)
+      for range in times.modelValueRanges(before: beginTime) + times.replacedRanges.map({ $0.clamped(to: 0 ..< beginTime) }) {
+        hold(property, adding: current - animationStart, during: range, on: layer)
+      }
+      // the new model value doesn't show while it's replaced, so its change is added there
+      for range in times.replacedRanges {
+        hold(property, adding: end - current, during: range, on: layer)
+      }
       if animationStart != end {
         add(keyPath, from: property.boxed(animationStart - end), to: property.boxed(.zero), timing: timing, at: beginTime, on: layer) {
           $0.isAdditive = true
@@ -194,7 +226,9 @@ final class LayerChangeAnimator {
       }
       times.endTime = max(times.endTime, endTime)
     } else {
-      hold(property, adding: current - end, during: 0 ..< beginTime, on: layer)
+      for range in times.modelValueRanges(before: beginTime) {
+        hold(property, adding: current - end, during: range, on: layer)
+      }
       if endTime < times.endTime {
         // the earlier animations would show again when this one ends
         add(keyPath, from: property.boxed(end), to: property.boxed(end), timing: .hold(times.endTime - beginTime), at: beginTime, on: layer)
@@ -207,7 +241,7 @@ final class LayerChangeAnimator {
     }
 
     // a timeline that repeats forever would keep adding ranges
-    let elapsedTime = layer.convertTime(CACurrentMediaTime(), from: nil) - (layerStates[id]?.startTime ?? 0)
+    let elapsedTime = layer.currentTime - (layerStates[id]?.startTime ?? 0)
     times.replacedRanges.removeAll { $0.isEmpty || $0.upperBound < elapsedTime }
     layerStates[id]?.geometryTimes[property] = times
 
@@ -231,30 +265,40 @@ final class LayerChangeAnimator {
   ///
   /// The model value is already the final one, so the playback's animations cover the property without a gap from the
   /// start of the playback until its last change ends. Where no change runs, an animation holds the value.
+  ///
+  /// A change back from a rotation has the last angle, which is used if the layer still has that rotation.
   private func animate(keyPath: String,
                        from: Any?,
                        to: Any,
+                       lastAngle: Double?,
                        on layer: CALayer,
                        timing: AnimationTiming.Timing,
                        at beginTime: TimeInterval) -> LayerPropertyChange?
   {
     let id = ObjectIdentifier(layer)
-    let coveredTime = layerStates[id]?.coveredTimes[keyPath] ?? 0
-    takeOver(keyPath, animatedBy: [keyPath], of: layer)
+    takeOver(keyPath, of: layer)
+    let valueTimes = (layerStates[id]?.valueTimes ?? [:]).filter { $0.key.changesSameProperty(as: keyPath) }
+    let coveredTime = valueTimes.values.map(\.endTime).max() ?? 0
 
-    let current = layer.value(forKeyPath: keyPath) ?? CALayer.transparentColor(like: to)
+    var current = layer.currentValue(forKeyPath: keyPath) ?? CALayer.transparentColor(like: to)
+    if let lastAngle, let angle = (current as? NSNumber)?.doubleValue, abs((lastAngle - angle).remainder(dividingBy: 2 * .pi)) < 1e-6 {
+      current = lastAngle
+    }
     let start: Any?
     if let from {
       start = from
     } else if beginTime < coveredTime {
       // an earlier change is still running then
-      start = layer.shownValue(forKeyPath: keyPath, at: layerTime(beginTime, of: layer)) ?? current
+      start = shownValue(of: keyPath, on: layer, at: layerTime(beginTime, of: layer)) ?? current
     } else {
       start = current
     }
 
-    if beginTime > coveredTime {
-      add(keyPath, from: current, to: current, timing: .hold(beginTime - coveredTime), at: coveredTime, on: layer)
+    // the changes of the property's parts show on top of the hold, so it begins with the last change of the whole, below it
+    let hasParts = valueTimes.keys.contains { $0.isPart(of: keyPath) }
+    let holdTime = hasParts ? (valueTimes[keyPath]?.beginTime ?? 0) - Constants.momentBefore : coveredTime
+    if beginTime > holdTime {
+      add(keyPath, from: current, to: current, timing: .hold(beginTime - holdTime), at: holdTime, on: layer)
     }
     let duration = timing.animationDuration
     let endTime = beginTime + duration
@@ -267,31 +311,81 @@ final class LayerChangeAnimator {
     }
 
     layer.setModelValue(to, forKeyPath: keyPath)
-    layerStates[id]?.coveredTimes[keyPath] = max(coveredTime, endTime)
+    layerStates[id]?.valueTimes[keyPath] = ValueTimes(beginTime: beginTime, endTime: max(coveredTime, endTime))
 
-    return start.map { .value(keyPath: keyPath, from: nil, to: $0) }
+    let angle = keyPath.hasPrefix("transform.rotation") ? (to as? NSNumber)?.doubleValue : nil
+    return start.map { .value(keyPath: keyPath, from: nil, to: $0, lastAngle: angle) }
   }
 
   /// Removes the animations of a property that aren't the playback's, the first time that it's called for the property.
   ///
   /// - Parameters:
   ///   - keyPath: The key path of the property.
-  ///   - animatedKeyPaths: The key paths whose animations change the property.
   ///   - layer: The layer.
-  private func takeOver(_ keyPath: String, animatedBy animatedKeyPaths: Set<String>, of layer: CALayer) {
-    guard layerStates[ObjectIdentifier(layer)]?.takenOverKeyPaths.insert(keyPath).inserted == true else {
+  private func takeOver(_ keyPath: String, of layer: CALayer) {
+    let id = ObjectIdentifier(layer)
+    guard let startTime = layerStates[id]?.startTime, layerStates[id]?.takenOverKeyPaths.insert(keyPath).inserted == true else {
       return
     }
 
-    let keys = (layer.animationKeys() ?? []).filter { key in
-      guard !key.hasPrefix(keyPrefix), let animatedKeyPath = (layer.animation(forKey: key) as? CAPropertyAnimation)?.keyPath else {
-        return false
+    let layerTime = layer.currentTime
+    var keys: [String] = []
+    for key in layer.animationKeys() ?? [] where !key.hasPrefix(keyPrefix) {
+      guard let animation = layer.animation(forKey: key) as? CAPropertyAnimation,
+            let animatedKeyPath = animation.keyPath,
+            animatedKeyPath.changesSameProperty(as: keyPath)
+      else {
+        continue
       }
-      return animatedKeyPaths.contains(animatedKeyPath)
+      if keyPath.isPart(of: animatedKeyPath), LayerGeometryProperty(rawValue: keyPath) == nil {
+        // it changes other parts too, so it stays, and this part's animations cover it until it ends
+        let endTime = animation.lastChangeTime(ifUncommitted: layerTime) - startTime
+        if endTime.isFinite {
+          layerStates[id]?.valueTimes[animatedKeyPath] = ValueTimes(endTime: endTime)
+        }
+      } else {
+        keys.append(key)
+      }
     }
     if !keys.isEmpty {
-      remove(keys, of: keyPath, from: layer, at: layer.convertTime(CACurrentMediaTime(), from: nil))
+      remove(keys, of: keyPath, from: layer, at: layerTime)
     }
+  }
+
+  /// The value that a property shows at a time.
+  ///
+  /// - Parameters:
+  ///   - keyPath: The key path of the property.
+  ///   - layer: The layer.
+  ///   - layerTime: The time in the layer's time space.
+  /// - Returns: The value.
+  private func shownValue(of keyPath: String, on layer: CALayer, at layerTime: TimeInterval) -> Any? {
+    let root = keyPath.root
+    let animations = (layer.animationKeys() ?? [])
+      .compactMap { layer.animation(forKey: $0) as? CAPropertyAnimation }
+      .filter { $0.keyPath?.changesSameProperty(as: keyPath) == true }
+    if keyPath == root, animations.allSatisfy({ $0.keyPath == root }) {
+      return layer.shownValue(forKeyPath: keyPath, at: layerTime)
+    }
+
+    // the animations of the whole and of its parts change a copy one by one, in the order that Core Animation applies them
+    let copy = CALayer()
+    copy.setValue(layer.value(forKeyPath: root), forKeyPath: root)
+    for animation in animations.sorted(by: { $0.beginTime < $1.beginTime }) {
+      guard let animatedKeyPath = animation.keyPath else {
+        continue
+      }
+      // an animation that doesn't show at the time leaves the current value
+      copy.setValue(copy.currentValue(forKeyPath: animatedKeyPath), forKeyPath: animatedKeyPath)
+      copy.add(animation, forKey: "animation")
+      guard let value = copy.shownValue(forKeyPath: animatedKeyPath, at: layerTime) else {
+        // an animation that can't be computed, such as one that repeats
+        return layer.presentation()?.currentValue(forKeyPath: keyPath)
+      }
+      copy.removeAllAnimations()
+      copy.setValue(value, forKeyPath: animatedKeyPath)
+    }
+    return copy.currentValue(forKeyPath: keyPath)
   }
 
   /// Removes animations of a property, and leaves the property as it looks now.
@@ -302,7 +396,8 @@ final class LayerChangeAnimator {
   ///   - layer: The layer.
   ///   - layerTime: The current time of the layer.
   private func remove(_ keys: [String], of keyPath: String, from layer: CALayer, at layerTime: TimeInterval) {
-    let shownValue = layer.shownValue(forKeyPath: keyPath, at: layerTime)
+    let layerTime = Self.nonzero(layerTime)
+    let shownValue = shownValue(of: keyPath, on: layer, at: layerTime)
     keys.forEach(layer.removeAnimation(forKey:))
 
     if let property = LayerGeometryProperty(rawValue: keyPath) {
@@ -333,14 +428,43 @@ final class LayerChangeAnimator {
     update(animation)
 
     animationCount += 1
-    layer.add(animation, forKey: "\(keyPrefix)\(animationCount)")
+    layer.addWithOwnTiming(animation, forKey: "\(keyPrefix)\(animationCount)")
   }
 
   /// Converts a time of the playback to the layer's time space.
   private func layerTime(_ time: TimeInterval, of layer: CALayer) -> TimeInterval {
-    let layerTime = (layerStates[ObjectIdentifier(layer)]?.startTime ?? 0) + time
-    // Core Animation takes a begin time of zero as unset
-    return layerTime == 0 ? .leastNormalMagnitude : layerTime
+    Self.nonzero((layerStates[ObjectIdentifier(layer)]?.startTime ?? 0) + time)
+  }
+
+  /// Moves a time of zero, which Core Animation takes as an unset begin time, by the least amount.
+  private static func nonzero(_ layerTime: TimeInterval) -> TimeInterval {
+    layerTime == 0 ? .leastNormalMagnitude : layerTime
+  }
+
+  // MARK: - Constants
+
+  private enum Constants {
+
+    /// How long before a change an animation begins, to be below it.
+    static let momentBefore: TimeInterval = 1e-6
+  }
+}
+
+private extension String {
+
+  /// The first part of a key path, such as `transform` of `transform.scale`.
+  var root: String {
+    String(prefix { $0 != "." })
+  }
+
+  /// Whether a key path is a part of another one, such as `transform.scale` of `transform`.
+  func isPart(of keyPath: String) -> Bool {
+    hasPrefix(keyPath + ".")
+  }
+
+  /// Whether a change of a key path changes another one.
+  func changesSameProperty(as keyPath: String) -> Bool {
+    self == keyPath || isPart(of: keyPath) || keyPath.isPart(of: self)
   }
 }
 
@@ -353,6 +477,14 @@ private extension AnimationTiming.Timing {
 }
 
 private extension CALayer {
+
+  /// Reads a model value.
+  ///
+  /// The scale of a transform is the one along the x axis. Core Animation gives the average of the three axes, which
+  /// isn't what a layer that is only scaled in 2D shows.
+  func currentValue(forKeyPath keyPath: String) -> Any? {
+    value(forKeyPath: keyPath == "transform.scale" ? "transform.scale.x" : keyPath)
+  }
 
   /// Sets a model value without an implicit animation. For a view's layer, it updates the view too.
   func setModelValue(_ value: Any, forKeyPath keyPath: String) {

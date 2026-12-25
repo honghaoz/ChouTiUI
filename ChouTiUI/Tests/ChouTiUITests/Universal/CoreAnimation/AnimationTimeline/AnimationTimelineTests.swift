@@ -83,6 +83,11 @@ class AnimationTimelineTests: XCTestCase {
     }
   }
 
+  /// Reads a number at a key path.
+  private func value(_ keyPath: String) -> (CALayer) -> CGFloat {
+    { $0.value(forKeyPath: keyPath) as? CGFloat ?? .nan }
+  }
+
   /// Adds a position animation that isn't a timeline's and is at its middle.
   private func addPositionAnimation(from: CGPoint, to: CGPoint, isAdditive: Bool) {
     let animation = CABasicAnimation(keyPath: "position")
@@ -199,6 +204,32 @@ class AnimationTimelineTests: XCTestCase {
     // then:
     expect(self.layer.position.x) == 200
     try expectShown({ $0.position.x }, [0: 50, 1: 75, 1.999: 99.98, 2.001: 100.1, 2.5: 150, 3: 200, 3.5: 200, 5: 200])
+  }
+
+  func test_move_notAdditive_sequence() throws {
+    // when:
+    layer.play {
+      for _ in 0 ..< 4 {
+        $0.move(by: CGVector(dx: 10, dy: 0), isAdditive: false).timing(.linear(duration: 1))
+      }
+    }
+
+    // then: each move needs one animation
+    expect(self.layer.position.x) == 90
+    expect(self.layer.animationKeys()?.count) == 4
+    try expectShown({ $0.position.x }, [0: 50, 0.5: 55, 1.5: 65, 2.5: 75, 3.5: 85, 5: 90])
+  }
+
+  func test_position_explicitFrom_afterNotAdditiveMove() throws {
+    // when:
+    layer.play(
+      .delay(1),
+      .move(by: CGVector(dx: 10, dy: 0), isAdditive: false).timing(.linear(duration: 1)),
+      .move(from: CGPoint(x: 200, y: 50), to: CGPoint(x: 300, y: 50)).timing(.linear(duration: 1))
+    )
+
+    // then: the earlier parts don't move
+    try expectShown({ $0.position.x }, [0: 50, 0.5: 50, 1.5: 55, 1.999: 59.99, 2.001: 200.1, 2.5: 250, 4: 300])
   }
 
   func test_position_notAdditive_withoutDuration_jumpsWhenItBegins() throws {
@@ -403,6 +434,118 @@ class AnimationTimelineTests: XCTestCase {
     expect(beginTime < 1e-6) == true
   }
 
+  // MARK: - Transform
+
+  func test_scale_thenTransform() throws {
+    // when:
+    layer.play(.sequence(.scale(to: 2), .transform(to: Constants.movedTransform)).timing(.linear(duration: 1)))
+
+    // then:
+    try expectShown(\.transform.m11, [0: 1, 0.5: 1.5, 1: 2, 1.5: 2.5, 2: 3])
+    try expectShown(\.transform.m41, [0: 0, 1: 0, 1.5: 50, 2: 100])
+  }
+
+  func test_transform_thenScale() throws {
+    // when:
+    layer.play(.sequence(.transform(to: Constants.movedTransform), .scale(to: 1)).timing(.linear(duration: 1)).autoreversed())
+
+    // then:
+    try expectShown(\.transform.m11, [0: 1, 0.5: 2, 1: 3, 1.5: 2, 2: 1, 2.5: 2, 3: 3, 3.5: 2, 4: 1])
+    try expectShown(\.transform.m41, [0: 0, 0.5: 50, 1: 100, 3: 100, 3.5: 50, 4: 0])
+  }
+
+  func test_scale_duringTransform() throws {
+    // when:
+    layer.parallel(
+      .transform(to: Constants.movedTransform).timing(.linear(duration: 4)),
+      .scale(to: 1).timing(.linear(duration: 1)).delay(2)
+    )
+    .play()
+
+    // then: the scale starts from the transform's, and stays while the rest of the transform changes
+    try expectShown(\.transform.m11, [0: 1, 2: 2, 2.5: 1.5, 3: 1, 3.5: 1, 5: 1])
+    try expectShown(\.transform.m41, [0: 0, 2: 50, 3: 75, 4: 100, 5: 100])
+  }
+
+  func test_rotate_duringTransform() throws {
+    // when:
+    layer.parallel(
+      .transform(to: Constants.movedTransform).timing(.linear(duration: 4)),
+      .rotate(to: 1).timing(.linear(duration: 1)).delay(2)
+    )
+    .play()
+
+    // then:
+    try expectShown(value("transform.rotation.z"), [0: 0, 2: 0, 2.5: 0.5, 3: 1, 3.5: 1, 5: 1])
+    try expectShown(\.transform.m41, [0: 0, 2: 50, 3: 75, 4: 100, 5: 100])
+  }
+
+  func test_transform_duringScale() throws {
+    // when:
+    layer.parallel(
+      .scale(to: 3).timing(.linear(duration: 4)),
+      .transform(to: CATransform3DMakeTranslation(100, 0, 0)).timing(.linear(duration: 1)).delay(2)
+    )
+    .play()
+
+    // then: the transform starts from the scale, and replaces it
+    try expectShown(\.transform.m11, [0: 1, 1: 1.5, 2: 2, 2.5: 1.5, 3: 1, 3.5: 1, 5: 1])
+    try expectShown(\.transform.m41, [0: 0, 2: 0, 2.5: 50, 3: 100, 5: 100])
+  }
+
+  func test_scale_duringTransformOfAnotherPlayback() throws {
+    // given:
+    layer.play(.transform(to: Constants.movedTransform).timing(.linear(duration: 4)))
+    _ = try shown(\.transform, at: 2)
+
+    // when:
+    layer.play(.scale(to: 1).timing(.linear(duration: 1)))
+
+    // then:
+    try expectShown(\.transform.m11, [2: 2, 2.5: 1.5, 3: 1, 3.5: 1, 5: 1])
+    try expectShown(\.transform.m41, [2: 50, 3: 75, 4: 100, 5: 100])
+  }
+
+  func test_scale_startsFromTheScaleOf2DTransform() throws {
+    for (scale, angle) in [(0.5, 0), (3, 0), (0.5, 1)] as [(CGFloat, CGFloat)] {
+      // given: a transform that doesn't scale the z axis
+      layer.removeAllAnimations()
+      layer.timeOffset = Constants.startTime
+      layer.transform = CATransform3DMakeAffineTransform(CGAffineTransform(rotationAngle: angle).scaledBy(x: scale, y: scale))
+
+      // when:
+      layer.play(.scale(to: 1).timing(.linear(duration: 1)).delay(1).autoreversed())
+
+      // then:
+      let middle = (scale + 1) / 2
+      try expectShown(value("transform.scale.x"), [0: scale, 1: scale, 1.5: middle, 2: 1, 2.5: middle, 3: scale])
+      try expectShown(value("transform.rotation.z"), [0: angle, 1.5: angle, 3: angle])
+    }
+  }
+
+  func test_scale_after2DTransform() throws {
+    // when:
+    layer.play(.sequence(.transform(to: CATransform3DMakeScale(0.5, 0.5, 1)), .scale(to: 1)).timing(.linear(duration: 1)))
+
+    // then:
+    try expectShown(value("transform.scale.x"), [0: 1, 0.5: 0.75, 1: 0.5, 1.5: 0.75, 2: 1])
+  }
+
+  func test_scale_duringScaleFrom2DTransform() throws {
+    // given:
+    layer.transform = CATransform3DMakeScale(0.5, 0.5, 1)
+
+    // when:
+    layer.parallel(
+      .scale(to: 1).timing(.linear(duration: 2)),
+      .scale(to: 0.25).timing(.linear(duration: 1)).delay(1)
+    )
+    .play()
+
+    // then:
+    try expectShown(value("transform.scale.x"), [0: 0.5, 1: 0.75, 1.5: 0.5, 2: 0.25, 3: 0.25])
+  }
+
   func test_scaleAndRotation_keepEachOther() throws {
     // when:
     AnimationTimeline.parallel(
@@ -412,9 +555,6 @@ class AnimationTimelineTests: XCTestCase {
     .play()
 
     // then:
-    func value(_ keyPath: String) -> (CALayer) -> CGFloat {
-      { $0.value(forKeyPath: keyPath) as? CGFloat ?? .nan }
-    }
     try expectShown(value("transform.scale"), [0: 1, 0.5: 1.5, 1: 2])
     try expectShown(value("transform.rotation.z"), [0: 0, 0.5: .pi / 4, 1: .pi / 2])
   }
@@ -435,8 +575,8 @@ class AnimationTimelineTests: XCTestCase {
     .play()
 
     // then:
-    try expectShown({ $0.value(forKeyPath: "transform.rotation.z") as? CGFloat ?? .nan }, [0: 0.5, 0.5: 0.75, 1.5: 1, 2: 1])
-    try expectShown({ $0.value(forKeyPath: "transform.scale") as? CGFloat ?? .nan }, [0: 1, 0.5: 0.5, 1: 0, 1.5: 0.5, 2: 1])
+    try expectShown(value("transform.rotation.z"), [0: 0.5, 0.5: 0.75, 1.5: 1, 2: 1])
+    try expectShown(value("transform.scale"), [0: 1, 0.5: 0.5, 1: 0, 1.5: 0.5, 2: 1])
   }
 
   // MARK: - Repeat
@@ -478,6 +618,25 @@ class AnimationTimelineTests: XCTestCase {
     expect(self.layer.opacity) == 1
     try expectShown({ $0.position.x }, [0: 50, 1: 150, 2: 250, 2.5: 200, 3: 150, 4: 50])
     try expectShown({ CGFloat($0.opacity) }, [0: 1, 1: 0, 2: 0.5, 2.5: 0.25, 3: 0, 3.5: 0.5, 4: 1])
+  }
+
+  func test_autoreversed_rotation_turnsBack() throws {
+    // when: the layer's transform doesn't tell the angle
+    layer.sequence(.rotate(from: 0, to: 2 * .pi).timing(.linear(duration: 4))).autoreversed().play()
+
+    // then: it turns back the same way
+    try expectShown({ $0.transform.m12 }, [1: 1, 3: -1, 5: -1, 7: 1, 9: 0])
+  }
+
+  func test_play_inTransactionWithTiming_keepsItsTiming() throws {
+    // when:
+    CATransaction.begin()
+    CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeIn))
+    layer.play(.opacity(to: 0).timing(.linear(duration: 1)))
+    CATransaction.commit()
+
+    // then:
+    try expectShown({ CGFloat($0.opacity) }, [0.25: 0.75, 0.5: 0.5, 0.75: 0.25])
   }
 
   func test_autoreversed_explicitFrom_returnsToTheFromValue() throws {
@@ -650,6 +809,18 @@ class AnimationTimelineTests: XCTestCase {
     expect(self.layer.transform.m12).to(beApproximatelyEqual(to: 0, within: 1e-9))
   }
 
+  func test_stop_atLayerTimeOfZero_keepsTheStart() {
+    // given:
+    layer.timeOffset = 0
+    let playback = layer.play(.opacity(to: 0).timing(.linear(duration: 1)))
+
+    // when:
+    playback.stop()
+
+    // then:
+    expect(self.layer.opacity) == 1
+  }
+
   func test_stop_scaleToZero_keepsTheRotation() throws {
     // given:
     let playback = layer.parallel(
@@ -665,6 +836,43 @@ class AnimationTimelineTests: XCTestCase {
     // then:
     expect(self.layer.transform.m11).to(beApproximatelyEqual(to: 0.5 * cos(0.5), within: 0.001))
     expect(self.layer.transform.m12).to(beApproximatelyEqual(to: 0.5 * sin(0.5), within: 0.001))
+  }
+
+  func test_stop_scaleDuringTransform_keepsWhatTheLayerShows() throws {
+    // given:
+    let playback = layer.parallel(
+      .transform(to: Constants.movedTransform).timing(.linear(duration: 4)),
+      .scale(to: 1).timing(.linear(duration: 1)).delay(2)
+    )
+    .play()
+
+    // when:
+    _ = try shown(\.transform, at: 2.5)
+    playback.stop()
+
+    // then:
+    expect(self.layer.animationKeys()) == nil
+    expect(self.layer.transform.m11).to(beApproximatelyEqual(to: 1.5, within: 0.001))
+    expect(self.layer.transform.m41).to(beApproximatelyEqual(to: 62.5, within: 0.01))
+  }
+
+  func test_stop_transformBeforeScale_keepsWhatTheLayerShows() throws {
+    // given: the stop comes before Core Animation shows anything, or while the scale waits for the transform
+    for (time, scale) in [(0, 1), (0.5, 0.75)] as [(TimeInterval, CGFloat)] {
+      layer.timeOffset = Constants.startTime
+      layer.transform = CATransform3DIdentity
+      let playback = layer.play(.sequence(.transform(to: CATransform3DMakeScale(0.5, 0.5, 1)), .scale(to: 1)).timing(.linear(duration: 1)))
+      if time > 0 {
+        _ = try shown(\.transform, at: time)
+      }
+
+      // when:
+      playback.stop()
+
+      // then:
+      expect(self.layer.animationKeys()) == nil
+      expect(self.layer.transform.m11).to(beApproximatelyEqual(to: scale, within: 0.001))
+    }
   }
 
   func test_stop_withALayerThatIsGone() throws {
@@ -740,5 +948,8 @@ class AnimationTimelineTests: XCTestCase {
 
     /// The layer's time when a test starts.
     static let startTime: TimeInterval = 1000
+
+    /// A transform that moves by 100 and scales by 3.
+    static let movedTransform = CATransform3DScale(CATransform3DMakeTranslation(100, 0, 0), 3, 3, 3)
   }
 }

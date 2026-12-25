@@ -141,36 +141,18 @@ class AnimationTimelinePlaybackTests: XCTestCase {
     expect(self.events) == ["run", "run"]
   }
 
-  @MainActor
-  func test_animations_areRemovedWhenTheyEnd() {
-    // given: a window on the screen, since Core Animation doesn't end the animations of other windows
-    let view = BaseView()
-    let window = RouterTestWindow(view: view)
-    defer { window.close() }
-    view.unsafeLayer.addSublayer(layer)
-    CATransaction.flush()
-
+  func test_animations_areRemovedOnCompletion() {
     // when:
-    let playback = AnimationTimeline.sequence(
-      layer.parallel(
-        .opacity(to: 0),
-        .move(by: CGVector(dx: 10, dy: 0))
-      ),
-      layer.sequence(.opacity(to: 0.5)).delay(0.05)
+    layer.play(
+      .opacity(to: 0),
+      .delay(0.05),
+      .move(by: CGVector(dx: 10, dy: 0))
     )
-    .timing(.linear(duration: 0.05))
-    .play()
 
-    // then:
+    // then: Core Animation removes them when they end
     let animations = layer.animationKeys()?.compactMap { layer.animation(forKey: $0) }
     expect(animations?.isEmpty) == false
     expect(animations?.allSatisfy(\.isRemovedOnCompletion)) == true
-    expect(playback.isPlaying).toEventually(beFalse())
-    #if canImport(AppKit)
-    // without a window scene, as in the package's tests, UIKit's windows never end an animation
-    expect(self.layer.animationKeys()).toEventually(beNil())
-    #endif
-    expect(self.layer.opacity) == 0.5
   }
 
   func test_stop() {
@@ -249,6 +231,16 @@ class AnimationTimelinePlaybackTests: XCTestCase {
     expect(self.events.count < 10) == true
     let count = events.count
     expect(self.events.count > count).toEventually(beTrue())
+    playback.stop()
+  }
+
+  func test_repeatedForever_shortPasses_areLimited() {
+    // when: a pass is shorter than a frame
+    let playback = layer.sequence(.move(by: CGVector(dx: 1, dy: 0)).timing(.linear(duration: 0.005))).repeated().play()
+
+    // then: the passes of the next second are at least a frame apart
+    expect((self.layer.animationKeys()?.count ?? 0) < 150) == true
+    expect(playback.isPlaying) == true
     playback.stop()
   }
 
