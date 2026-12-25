@@ -247,7 +247,7 @@ public extension NSWindow {
 
 public extension NSWindow {
 
-  /// Adds a callback for when the window moved to another screen.
+  /// Adds a callback for when the window's screen may have changed.
   ///
   /// - Parameter block: The callback.
   /// - Returns: A token to cancel the callback. The callback stays added if the token isn't kept.
