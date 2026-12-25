@@ -263,26 +263,105 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     expect(capturedFrames2.count) == 2
   }
 
-  func test_onLiveFrameChange_cancel_cleansUpBookkeeping() throws {
-    // given: two live frame observers
+  func test_onLiveFrameChange_cancel_stopsObservingAndTicking() {
+    // given: two live frame observers, on a layer whose frame animates
+    layer.add(positionAnimation(from: 60, to: 150, duration: Constants.manualAnimationDuration), forKey: "position")
     let token1 = layer.onLiveFrameChange { _, _ in }
     let token2 = layer.onLiveFrameChange { _, _ in }
-    expect(layer.test.liveFrameChangeBlocksCount) == 2
-    expect(layer.test.liveFrameLastNotifiedFramesCount) == 2
+    expect(self.layer.test.isObservingLiveFrame) == true
+    expect(self.layer.test.isLiveFrameTicking) == true
 
     // when: cancelling the first observer
     token1.cancel()
 
-    // then: the first observer's bookkeeping is removed
-    expect(layer.test.liveFrameChangeBlocksCount) == 1
-    expect(layer.test.liveFrameLastNotifiedFramesCount) == 1
+    // then: the layer is still observed for the second one
+    expect(self.layer.test.isObservingLiveFrame) == true
+    expect(self.layer.test.isLiveFrameTicking) == true
 
     // when: cancelling the second observer
     token2.cancel()
 
-    // then: all bookkeeping is removed
-    expect(layer.test.liveFrameChangeBlocksCount) == 0
-    expect(layer.test.liveFrameLastNotifiedFramesCount) == 0
+    // then: nothing is left running
+    expect(self.layer.test.isObservingLiveFrame) == false
+    expect(self.layer.test.isLiveFrameTicking) == false
+
+    // when: adding an observer again
+    layer.onLiveFrameChange { _, _ in }
+
+    // then: it works again
+    expect(self.layer.test.isObservingLiveFrame) == true
+    expect(self.layer.test.isLiveFrameTicking) == true
+  }
+
+  func test_onLiveFrameChange_cancelsItselfOnTick() {
+    // given: a live frame observer that cancels itself, on a layer whose frame animates
+    var callCount = 0
+    var token: CancellableToken?
+    token = layer.onLiveFrameChange { _, _ in
+      callCount += 1
+      token?.cancel()
+    }
+    layer.add(positionAnimation(from: 60, to: 150, duration: Constants.manualAnimationDuration), forKey: "position")
+
+    // when: the layer ticks
+    expect(callCount).toEventually(beEqual(to: 1))
+
+    // then: nothing is left running
+    expect(self.layer.test.isObservingLiveFrame) == false
+    expect(self.layer.test.isLiveFrameTicking) == false
+  }
+
+  func test_onLiveFrameChange_replacedInReport() {
+    // given: a live frame observer that cancels itself, animates the layer, then adds another observer
+    var callCount = 0
+    var token: CancellableToken?
+    token = layer.onLiveFrameChange { [layer] _, _ in
+      token?.cancel()
+      layer?.add(self.positionAnimation(from: 60, to: 150, duration: Constants.manualAnimationDuration), forKey: "position")
+      layer?.onLiveFrameChange { _, _ in callCount += 1 }
+    }
+
+    // when: a frame change without an animation is reported
+    layer.position.x = 150
+
+    // then: the new observer gets the frames of the animation
+    expect(callCount).toEventually(beGreaterThan(1))
+    expect(self.layer.test.isLiveFrameTicking) == true
+  }
+
+  func test_onLiveFrameChange_lastFrames() {
+    // given: a live frame observer, and one that's added after the frame changed, before the change is reported
+    var frames1: [CGRect] = []
+    var frames2: [CGRect] = []
+    layer.onLiveFrameChange { _, frame in frames1.append(frame) }
+    layer.position.x = 150
+    layer.onLiveFrameChange { _, frame in frames2.append(frame) }
+
+    // when: the change is reported
+    wait(timeout: 1e-6) // wait until next runloop
+
+    // then: only the first observer is called, the second one was added with this frame
+    expect(frames1) == [CGRect(x: 100, y: 20, width: 100, height: 200)]
+    expect(frames2) == []
+
+    // when: the frame changes again
+    layer.position.x = 160
+    wait(timeout: 1e-6)
+
+    // then: both are called
+    expect(frames1.count) == 2
+    expect(frames2) == [CGRect(x: 110, y: 20, width: 100, height: 200)]
+  }
+
+  func test_onLiveFrameChange_callbacks() {
+    testCallbacks(
+      makeObject: { CALayer() },
+      addCallback: { layer, callback in layer.onLiveFrameChange { _, _ in callback() } },
+      trigger: { layer in
+        layer.position.x += 1
+        wait(timeout: 1e-6) // wait until next runloop
+      }
+    )
   }
 
   // MARK: - Explicit Animation

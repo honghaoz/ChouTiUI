@@ -38,10 +38,9 @@ private extension CALayer {
     static let animationsToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let positionToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let boundsToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
-    static let frameChangeBlocks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+    static let liveFrameCallbacks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let ticker = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let restTickCount = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
-    static let lastNotifiedFrames = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   }
 
   /// The token for the animations change listener.
@@ -62,14 +61,17 @@ private extension CALayer {
     set { setAssociatedObject(newValue, for: AssociateKey.boundsToken) }
   }
 
-  /// The token for the frame change blocks.
-  private var frameChangeBlocks: OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect) -> Void>> {
-    get {
-      getAssociatedObject(for: AssociateKey.frameChangeBlocks) as? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect) -> Void>> ?? OrderedDictionary<ObjectIdentifier, ValueCancellableToken<(CALayer, CGRect) -> Void>>()
+  private var liveFrameCallbacks: CallbackList<(CALayer, CGRect) -> Void> {
+    if let callbacks = getAssociatedObject(for: AssociateKey.liveFrameCallbacks) as? CallbackList<(CALayer, CGRect) -> Void> {
+      return callbacks
     }
-    set {
-      setAssociatedObject(newValue, for: AssociateKey.frameChangeBlocks)
-    }
+
+    let callbacks = CallbackList<(CALayer, CGRect) -> Void>(didRemoveLast: { [weak self] in
+      self?.tearDownFrameObservation()
+      self?.stopTicker()
+    })
+    setAssociatedObject(callbacks, for: AssociateKey.liveFrameCallbacks)
+    return callbacks
   }
 
   /// The ticker that runs while the frame animates.
@@ -82,12 +84,6 @@ private extension CALayer {
   private var restTickCount: Int {
     get { getAssociatedObject(for: AssociateKey.restTickCount) as? Int ?? 0 }
     set { setAssociatedObject(newValue, for: AssociateKey.restTickCount) }
-  }
-
-  /// The last notified frames for each block.
-  private var lastNotifiedFrames: [ObjectIdentifier: CGRect] {
-    get { getAssociatedObject(for: AssociateKey.lastNotifiedFrames) as? [ObjectIdentifier: CGRect] ?? [:] }
-    set { setAssociatedObject(newValue, for: AssociateKey.lastNotifiedFrames) }
   }
 }
 
@@ -121,27 +117,20 @@ public extension CALayer {
   /// - Parameter block: The block to be called with the layer and its new frame.
   /// - Returns: A cancellable token that can be used to remove the block.
   private func _onLiveFrameChange(_ block: @escaping (CALayer, CGRect) -> Void) -> CancellableToken {
-    let token = ValueCancellableToken(value: block) { [weak self] token in
-      guard let self else {
+    let isAnimating = !frameAnimations(at: currentTime).isEmpty
+
+    // callbacks are added at different times, so each keeps its own last frame
+    var lastFrame = isAnimating ? nil : frame
+    let token = liveFrameCallbacks.add { layer, frame in
+      guard frame != lastFrame else {
         return
       }
-      token.remove(from: &self.frameChangeBlocks)
-      self.lastNotifiedFrames.removeValue(forKey: ObjectIdentifier(token))
-
-      // stop frame observation if there's no callbacks
-      if frameChangeBlocks.isEmpty {
-        self.tearDownFrameObservation()
-        self.stopTicker()
-      }
+      lastFrame = frame
+      block(layer, frame)
     }
-    token.store(in: &frameChangeBlocks)
 
     setUpFrameObservation()
-
-    if frameAnimations(at: currentTime).isEmpty {
-      lastNotifiedFrames[ObjectIdentifier(token)] = frame // set initial last notified frame
-    } else {
-      // the frame already animates
+    if isAnimating {
       startTicker()
     }
 
@@ -179,13 +168,14 @@ public extension CALayer {
 
   /// Reports the frame on every tick while it animates, or once when it doesn't.
   private func updateTicker() {
-    guard !frameChangeBlocks.isEmpty else {
+    guard !liveFrameCallbacks.isEmpty else {
       return
     }
 
     if frameAnimations(at: currentTime).isEmpty {
-      notifyFrameChangeBlocks(with: self.frame)
+      // a callback can start the ticker again, so stop it first
       stopTicker()
+      callLiveFrameCallbacks(with: self.frame)
     } else {
       restTickCount = 0
       startTicker()
@@ -220,7 +210,7 @@ public extension CALayer {
 
     // the presentation layer has the frame on screen, which is late when the change shows
     let frame = animatedFrame(at: time, animations: frameAnimations, commitTime: now)
-    notifyFrameChangeBlocks(with: frame ?? presentation()?.frame ?? self.frame)
+    callLiveFrameCallbacks(with: frame ?? presentation()?.frame ?? self.frame)
 
     guard frameAnimations.allSatisfy({ $0.isAtRest(at: time) }) else {
       restTickCount = 0
@@ -234,18 +224,11 @@ public extension CALayer {
     }
   }
 
-  /// Calls the blocks that haven't been called with the frame yet.
+  /// Calls the callbacks that don't have the frame as their last one.
   ///
   /// - Parameter frame: The frame to report.
-  private func notifyFrameChangeBlocks(with frame: CGRect) {
-    for token in frameChangeBlocks.values {
-      let tokenIdentifier = ObjectIdentifier(token)
-      if let lastNotifiedFrame = lastNotifiedFrames[tokenIdentifier], lastNotifiedFrame == frame {
-        continue
-      }
-      lastNotifiedFrames[tokenIdentifier] = frame
-      token.value(self, frame)
-    }
+  private func callLiveFrameCallbacks(with frame: CGRect) {
+    liveFrameCallbacks.forEach { $0(self, frame) }
   }
 }
 
@@ -263,12 +246,9 @@ private enum Constants {
 
 extension CALayer.Test {
 
-  var liveFrameChangeBlocksCount: Int {
-    host.frameChangeBlocks.count
-  }
-
-  var liveFrameLastNotifiedFramesCount: Int {
-    host.lastNotifiedFrames.count
+  /// Whether the layer is observed for live frames.
+  var isObservingLiveFrame: Bool {
+    host.animationsToken != nil
   }
 
   /// Reports the frame that's shown at a time, as on a tick.
