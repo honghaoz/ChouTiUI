@@ -732,22 +732,54 @@ class CALayer_ShapeTests: XCTestCase {
     let layer = makeLayer(in: window)
     layer.shape = Capsule()
     layer.animateShape(to: Circle(), timing: .linear(duration: 0.4))
+    layer.mask?.layoutIfNeeded()
+    expect(layer.mask?.animation(forKey: "sizedPath") is CABasicAnimation) == true
 
     // when: it resizes for longer
     layer.animateFrame(to: CGRect(x: 0, y: 0, width: 300, height: 160), timing: .linear(duration: 1))
-    setTime(0.2, of: window)
 
-    // then: Core Animation changes the shape
-    let animation = try (layer.mask?.animation(forKey: "sizedPath") as? CABasicAnimation).unwrap()
-    expect(animation.duration) == 0.4
+    // then: it has the new shape at the size on screen, also after the shape's animation would have ended
+    for time in [0, 0.2, 0.39, 0.5, 0.9] {
+      setTime(time, of: window)
+      let bounds = try CGRect(origin: .zero, size: layer.presentation().unwrap().bounds.size)
+      try expectPath(shownPath(of: layer), Circle().path(in: bounds))
+    }
+  }
+
+  func test_shapeAnimation_resize_differentSegmentsForSomeSizes() throws {
+    // given: a layer with a capsule, which has the segments of a circle only when it's square
+    let window = TestWindow()
+    let layer = makeLayer(in: window)
+    layer.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+    layer.shape = Capsule()
+
+    // when: it resizes to a square, and its shape animates to a circle
+    layer.animateFrame(to: CGRect(x: 0, y: 0, width: 100, height: 100), timing: .linear(duration: 1))
+    layer.animateShape(to: Circle(), timing: .linear(duration: 1))
+
+    // then: it has the new shape at the size on screen
+    for time in [0, 0.5, 0.9] {
+      setTime(time, of: window)
+      let bounds = try CGRect(origin: .zero, size: layer.presentation().unwrap().bounds.size)
+      try expectPath(shownPath(of: layer), Circle().path(in: bounds))
+    }
+  }
+
+  func test_shapeAnimation_interrupted_differentSegments() throws {
+    // given: a layer whose shape is on its way to one that has other segments
+    let window = TestWindow()
+    let layer = makeLayer(in: window)
+    layer.shape = Capsule()
+    layer.animateShape(to: Circle(), timing: .linear(duration: 1))
+    setTime(0.5, of: window)
+    let pathBefore = try shownPath(of: layer)
 
     // when: it animates back
-    layer.animateShape(to: Capsule(), timing: .linear(duration: 0.4))
-    setTime(0.2, of: window)
+    layer.animateShape(to: Capsule(), timing: .linear(duration: 1))
+    setTime(0.5, of: window)
 
-    // then: it goes on from the path on screen
-    let animationBack = try (layer.mask?.animation(forKey: "sizedPath") as? CABasicAnimation).unwrap()
-    expect((animationBack.fromValue as! CGPath).pathElements()) != Circle().path(in: layer.bounds).pathElements() // swiftlint:disable:this force_cast
+    // then: it goes on from the shape on screen
+    try expectPath(shownPath(of: layer), pathBefore)
   }
 
   func test_shapeAnimation_noDuration() throws {

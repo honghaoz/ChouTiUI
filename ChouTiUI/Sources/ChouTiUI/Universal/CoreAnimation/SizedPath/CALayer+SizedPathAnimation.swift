@@ -45,10 +45,17 @@ extension CALayer {
   ///   - now: The current time, in the layer's time space.
   ///   - morph: The change to the path from another one, if it's on its way.
   ///   - sizedPath: Returns the path for a size.
-  /// - Returns: The animation, or `nil` when the size isn't known ahead of time or animates for too long.
+  /// - Returns: The animation, or `nil` when the size isn't known ahead of time, animates for too long, or has too many
+  ///   animations at once, or when the two paths of the morph have different segments for one of the sizes.
   func sizedPathAnimation(of sizeAnimations: [CAAnimation], at now: TimeInterval, morph: SizedPathMorph? = nil, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
     if morph == nil, sizeAnimations.count == 1, let animation = sizedPathCopy(of: sizeAnimations[0], at: now, sizedPath: sizedPath) {
       return animation
+    }
+
+    // every new animation makes all keyframes again, which is slow when a gesture starts one on each of its events. the main
+    // thread runs on every frame then, so live frames can keep up
+    guard sizeAnimations.count <= Constants.maximumAnimationCount else {
+      return nil
     }
 
     let animations = sizeAnimations + (morph.map { [$0.progressAnimation] } ?? [])
@@ -77,32 +84,39 @@ extension CALayer {
         }
       },
       path: { state in
-        morph?.path(for: state.size, progress: state.progress) ?? sizedPath(state.size)
+        morph.map { $0.path(for: state.size, progress: state.progress) } ?? sizedPath(state.size)
       }
     )
-    guard let samples else {
-      return nil
-    }
-    return keyframes(of: samples, duration: duration, replacing: animations, at: now)
+    return samples.map { keyframes(of: $0, duration: duration, replacing: animations, at: now) }
   }
 
   // MARK: - Copy
 
+  /// Returns a copy of a size animation that animates the path instead, from path to path.
+  ///
+  /// - Parameters:
+  ///   - animation: The layer's only animation of the size.
+  ///   - now: The current time, in the layer's time space. An uncommitted animation counts as beginning now.
+  ///   - sizedPath: Returns the path for a size.
+  /// - Returns: The copy, or `nil` if the animation can't be copied, its sizes aren't known ahead of time, or the points
+  ///   of the path don't move in proportion to the size, such as when it goes below zero.
   private func sizedPathCopy(of animation: CAAnimation, at now: TimeInterval, sizedPath: (CGSize) -> CGPath) -> CAAnimation? {
     // the sizes that the animation has values for, and the ones that it reaches, such as when a spring goes past its end
     var sizes = [bounds.size]
     let copy = animation.sizedPathCopy(size: bounds.size) { size in
       sizes.append(size)
-      return sizedPath(size)
+      // the layer shows a positive size, and a path can't be made for a negative one
+      return size.isNegative ? CGMutablePath() : sizedPath(size)
     }
-    guard let copy else {
+    guard let copy, !sizes.contains(where: \.isNegative) else {
       return nil
     }
     let begin = animation.beginTime(ifUncommitted: now)
     let cycleDuration = animation.speed > 0 ? animation.duration / TimeInterval(animation.speed) : 0
     for index in 0 ... Constants.rangeSampleCount {
       let time = begin + cycleDuration * TimeInterval(index) / TimeInterval(Constants.rangeSampleCount)
-      guard let size = animatedSize(at: time, animations: [animation], commitTime: now) else {
+      // the copy would go through the paths of negative sizes, while the layer shows positive ones
+      guard let size = animatedSize(at: time, animations: [animation], commitTime: now, allowsNegativeSize: false) else {
         return nil
       }
       sizes.append(size)
@@ -121,7 +135,8 @@ extension CALayer {
   ///   - samples: The paths.
   ///   - duration: The time from the first path to the last.
   ///   - animations: The animations that the keyframes are for.
-  ///   - now: The current time, in the layer's time space.
+  ///   - now: The current time, in the layer's time space. The keyframes wait for the commit too when they begin now and
+  ///     none of the animations is committed.
   /// - Returns: The keyframes.
   private func keyframes(of samples: [PathSample], duration: TimeInterval, replacing animations: [CAAnimation], at now: TimeInterval) -> CAAnimation {
     let begin = samples[0].time
@@ -192,12 +207,15 @@ extension CALayer {
     /// - Parameters:
     ///   - time: The time.
     ///   - state: The state at the time.
-    ///   - path: Returns the path for a state.
-    init(time: TimeInterval, state: PathState, path: (PathState) -> CGPath) {
+    ///   - path: Returns the path for a state. If there is none, there is no sample.
+    init?(time: TimeInterval, state: PathState, path: (PathState) -> CGPath?) {
+      guard let path = path(state) else {
+        return nil
+      }
       self.time = time
       self.state = state
-      self.path = path(state)
-      self.points = PathPoints(self.path)
+      self.path = path
+      self.points = PathPoints(path)
     }
   }
 
@@ -209,11 +227,16 @@ extension CALayer {
   ///   - duration: The time from the first path to the last.
   ///   - state: Returns what the path depends on at a time.
   ///   - path: Returns the path for a state.
-  /// - Returns: The paths, or `nil` if one of the states isn't known.
-  private func sampledPaths(from begin: TimeInterval, duration: TimeInterval, state: (TimeInterval) -> PathState?, path: (PathState) -> CGPath) -> [PathSample]? {
+  /// - Returns: The paths, or `nil` if one of the states or the paths isn't known.
+  private func sampledPaths(from begin: TimeInterval, duration: TimeInterval, state: (TimeInterval) -> PathState?, path: (PathState) -> CGPath?) -> [PathSample]? {
     var samples: [PathSample] = []
 
     /// Adds the paths after a sample up to another one.
+    ///
+    /// - Parameters:
+    ///   - start: The last sample that was added.
+    ///   - end: The sample to add, after the ones needed in between.
+    /// - Returns: `false` if one of the paths in between isn't known.
     func addSamples(from start: PathSample, to end: PathSample) -> Bool {
       if end.time - start.time > Constants.jumpDuration {
         let middleTime = (start.time + end.time) / 2
@@ -221,7 +244,9 @@ extension CALayer {
           return false
         }
         if middleState.distance(toMiddleOf: start.state, and: end.state) > Constants.sizeTolerance || !end.points.hasSameSegments(as: start.points) {
-          let middle = PathSample(time: middleTime, state: middleState, path: path)
+          guard let middle = PathSample(time: middleTime, state: middleState, path: path) else {
+            return false
+          }
           return addSamples(from: start, to: middle) && addSamples(from: middle, to: end)
         }
       }
@@ -232,10 +257,9 @@ extension CALayer {
     let frameCount = Int((duration / Constants.frameDuration).rounded(.up))
     for index in 0 ... frameCount {
       let time = begin + duration * TimeInterval(index) / TimeInterval(frameCount)
-      guard let state = state(time) else {
+      guard let state = state(time), let sample = PathSample(time: time, state: state, path: path) else {
         return nil
       }
-      let sample = PathSample(time: time, state: state, path: path)
       guard let last = samples.last else {
         samples.append(sample)
         continue
@@ -265,6 +289,17 @@ extension CALayer {
 
     /// The longest animation to make keyframes for.
     static let maximumKeyframesDuration: TimeInterval = 10
+
+    /// The most animations of the size to make keyframes for.
+    static let maximumAnimationCount = 8
+  }
+}
+
+private extension CGSize {
+
+  /// Whether the width or the height is below zero.
+  var isNegative: Bool {
+    width < 0 || height < 0
   }
 }
 

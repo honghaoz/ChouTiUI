@@ -147,6 +147,8 @@ public extension CALayer {
   /// Animate the shape of the layer.
   ///
   /// The layer's shape will be updated to the new shape. When the layer's size animates too, the shape follows it.
+  /// Core Animation can't show both for two shapes whose paths have different segments. The layer has the new shape right
+  /// away then, at the size on screen.
   ///
   /// - Note: If the layer's mask was changed externally after the shape was set, the animation is skipped and the
   ///   new shape is applied directly, reinstalling the shape-managed mask layer.
