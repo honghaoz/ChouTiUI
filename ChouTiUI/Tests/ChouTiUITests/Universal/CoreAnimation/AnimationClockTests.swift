@@ -104,8 +104,10 @@ class AnimationClockTests: XCTestCase {
 
     // when: the animation changes
     animation.beginTime = 100
+    animation.timingFunction = CAMediaTimingFunction(name: .easeIn)
 
     // then: the clock doesn't
     expect(clock.beginTime) == 10
+    expect(clock.progress(elapsedTime: 1)) == 0.5
   }
 }

@@ -123,7 +123,7 @@ private struct GeometryAnimation {
   ///
   /// - Parameters:
   ///   - animation: The animation.
-  ///   - keyPaths: The key paths to evaluate, if it's a group.
+  ///   - keyPaths: The key paths to evaluate.
   init(_ animation: CAAnimation, keyPaths: Set<String>) {
     clock = AnimationClock(animation)
     effect = Self.effect(of: animation, keyPaths: keyPaths)
@@ -133,7 +133,11 @@ private struct GeometryAnimation {
     if let group = animation as? CAAnimationGroup {
       return .group((group.animations ?? []).filter { $0.animates(keyPaths) }.map { GeometryAnimation($0, keyPaths: keyPaths) })
     }
-    guard let animation = animation as? CAPropertyAnimation, let parts = animation.keyPath.flatMap({ FrameGeometry.keyPaths[$0] }) else {
+    guard let animation = animation as? CAPropertyAnimation,
+          let keyPath = animation.keyPath,
+          keyPaths.contains(keyPath),
+          let parts = FrameGeometry.keyPaths[keyPath]
+    else {
       return .none
     }
     guard !animation.isCumulative else {

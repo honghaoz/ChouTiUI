@@ -78,8 +78,8 @@ class AnimatedGeometryTests: XCTestCase {
     expect(geometry.size(at: 10.25, allowsNegativeSize: false)) == CGSize(width: 50, height: 100)
   }
 
-  func test_group_otherKeyPaths() {
-    // given: a group with a resize and a move along a path, which can't be evaluated
+  func test_otherKeyPaths() {
+    // given: a resize and a move along a path, which can't be evaluated, in a group and by themselves
     let move = CAKeyframeAnimation(keyPath: "position")
     move.path = CGPath(rect: CGRect(x: 0, y: 0, width: 10, height: 10), transform: nil)
     move.duration = 1
@@ -90,9 +90,15 @@ class AnimatedGeometryTests: XCTestCase {
     group.beginTime = 10
     group.duration = 1
 
+    let ungroupedResize = basic("bounds.size.width", from: CGFloat(100), to: CGFloat(200))
+    let ungroupedMove = move.copy() as! CAKeyframeAnimation // swiftlint:disable:this force_cast
+    ungroupedMove.beginTime = 10
+
     // then: only the size is known
-    expect(AnimatedGeometry(layer: self.layer, animations: [group], keyPaths: FrameGeometry.sizeKeyPaths, commitTime: 0).size(at: 10.5)) == CGSize(width: 150, height: 100)
-    expect(AnimatedGeometry(layer: self.layer, animations: [group], keyPaths: FrameGeometry.frameKeyPaths, commitTime: 0).frame(at: 10.5)) == nil
+    for animations in [[group], [ungroupedMove, ungroupedResize]] {
+      expect(AnimatedGeometry(layer: self.layer, animations: animations, keyPaths: FrameGeometry.sizeKeyPaths, commitTime: 0).size(at: 10.5)) == CGSize(width: 150, height: 100)
+      expect(AnimatedGeometry(layer: self.layer, animations: animations, keyPaths: FrameGeometry.frameKeyPaths, commitTime: 0).frame(at: 10.5)) == nil
+    }
   }
 
   func test_valuesOfAnotherKind() {

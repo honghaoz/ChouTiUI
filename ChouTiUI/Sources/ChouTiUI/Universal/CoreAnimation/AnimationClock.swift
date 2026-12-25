@@ -39,7 +39,7 @@ struct AnimationClock {
   let isUncommitted: Bool
   let isRemovedOnCompletion: Bool
 
-  private let animation: CAAnimation
+  private let progress: AnimationProgress
   private let duration: TimeInterval
   private let speed: TimeInterval
   private let timeOffset: TimeInterval
@@ -53,7 +53,7 @@ struct AnimationClock {
   ///
   /// - Parameter animation: The animation. It shouldn't change while the clock is used.
   init(_ animation: CAAnimation) {
-    self.animation = animation
+    progress = AnimationProgress(animation)
     beginTime = animation.beginTime
     isUncommitted = animation.isUncommitted
     isRemovedOnCompletion = animation.isRemovedOnCompletion
@@ -82,7 +82,7 @@ struct AnimationClock {
   ///   - commitTime: The time of the commit if it isn't committed yet.
   /// - Returns: The time, negative before the animation begins.
   func elapsedTime(at time: TimeInterval, ifUncommitted commitTime: TimeInterval) -> TimeInterval {
-    time - (isUncommitted ? commitTime + beginTime : beginTime)
+    time - beginTime(ifUncommitted: commitTime)
   }
 
   /// Returns the time after which the animation shows the same, see `CAAnimation.lastChangeTime(ifUncommitted:)`.
@@ -90,7 +90,7 @@ struct AnimationClock {
   /// - Parameter commitTime: The time of the commit if it isn't committed yet.
   /// - Returns: The time, in the layer's time space.
   func lastChangeTime(ifUncommitted commitTime: TimeInterval) -> TimeInterval {
-    let begin = isUncommitted ? commitTime + beginTime : beginTime
+    let begin = beginTime(ifUncommitted: commitTime)
     return speed > 0 ? begin + activeDuration / speed : begin
   }
 
@@ -126,7 +126,7 @@ struct AnimationClock {
   func progress(elapsedTime: TimeInterval) -> CGFloat? {
     shownTime(elapsedTime: elapsedTime).map { time in
       // there is no progress without a timing function, which is linear
-      CGFloat(animation.progress(for: Float(time / duration)) ?? Float(time / duration))
+      CGFloat(progress.value(for: Float(time / duration)) ?? Float(time / duration))
     }
   }
 
@@ -137,8 +137,12 @@ struct AnimationClock {
   func groupTime(elapsedTime: TimeInterval) -> TimeInterval? {
     shownTime(elapsedTime: elapsedTime).map { time in
       // the animations that end with the group still show at its end
-      min(animation.progress(for: Float(time / duration)).map { TimeInterval($0) * duration } ?? time, duration - 2 * Constants.timeTolerance)
+      min(progress.value(for: Float(time / duration)).map { TimeInterval($0) * duration } ?? time, duration - 2 * Constants.timeTolerance)
     }
+  }
+
+  private func beginTime(ifUncommitted commitTime: TimeInterval) -> TimeInterval {
+    isUncommitted ? commitTime + beginTime : beginTime
   }
 
   /// The time in the animation's duration that it shows, with its repeats.
