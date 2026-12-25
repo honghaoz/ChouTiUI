@@ -33,8 +33,8 @@ import QuartzCore
 /// A change of a sized path to another one over time, such as when a shape animates.
 struct SizedPathMorph {
 
-  /// Returns the path that it starts from, for a size.
-  let fromPath: (CGSize) -> CGPath
+  /// Returns the path that it starts from, for a size, or `nil` when the path isn't known for that size.
+  let fromPath: (CGSize) -> CGPath?
 
   /// Returns the path that it ends at, for a size.
   let toPath: (CGSize) -> CGPath
@@ -57,18 +57,19 @@ struct SizedPathMorph {
   /// - Parameters:
   ///   - size: The size.
   ///   - progress: How far the path is on its way, see `progress(at:commitTime:)`.
-  /// - Returns: The path, or `nil` when the two paths have different segments, so there is no path between them.
+  /// - Returns: The path, or `nil` when there is no path to start from, or when the two paths have different segments, so
+  ///   there is no path between them.
   func path(for size: CGSize, progress: CGFloat) -> CGPath? {
-    PathPoints(fromPath(size)).path(to: PathPoints(toPath(size)), progress: progress)
+    fromPath(size).flatMap { PathPoints($0).path(to: PathPoints(toPath(size)), progress: progress) }
   }
 
-  /// Returns an animation of `path` for a size that doesn't animate.
+  /// Returns an animation of `path` for a size that doesn't animate. It stays at the end when there is no path to start from.
   ///
   /// - Parameter size: The size.
   /// - Returns: The animation.
   func pathAnimation(for size: CGSize) -> CAAnimation {
     progressAnimation.copy(keyPath: "path") { (value: CGFloat, _) in
-      value == 0 ? fromPath(size) : toPath(size)
+      (value == 0 ? fromPath(size) : nil) ?? toPath(size)
     }
   }
 }

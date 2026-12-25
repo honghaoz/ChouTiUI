@@ -48,7 +48,7 @@ final class SizedPathTracker {
   }
 
   /// Returns the path that the layer's path changes from, for a size, while its progress animates.
-  private var fromPath: ((CGSize) -> CGPath)?
+  private var fromPath: ((CGSize) -> CGPath?)?
 
   /// The number of changes that were on their way when the next one began, all of which are part of `fromPath`.
   private var interruptedCount = 0
@@ -100,6 +100,7 @@ final class SizedPathTracker {
     animationsToken?.cancel()
     liveFrameToken?.cancel()
     removeAnimation()
+    layer?.removeAnimation(forKey: Constants.progressKey)
   }
 
   // MARK: - Morph
@@ -145,23 +146,30 @@ final class SizedPathTracker {
     layer?.removeAnimation(forKey: Constants.progressKey)
   }
 
-  /// Returns the path that the layer shows now, for any size, for the next change to start from.
-  private func shownPath() -> (CGSize) -> CGPath {
+  /// Returns the path that the layer shows now, for the next change to start from.
+  ///
+  /// - Returns: The path for a size, or `nil` for the sizes that it isn't known for.
+  private func shownPath() -> (CGSize) -> CGPath? {
     guard let layer, let morph else {
       interruptedCount = 0
       return sizedPath
     }
     let now = layer.currentTime
     let progress = morph.progress(at: now, commitTime: now)
-    let path = morph.path(for: layer.sizeOnScreen, progress: progress)
-    // the path of every interrupted change is made again for each keyframe, so stop at some point
-    guard let path, interruptedCount < Constants.maximumInterruptedCount else {
+    guard progress != 1 else {
       interruptedCount = 0
-      let path = path ?? layer.presentation()?.path
-      return { size in path ?? morph.toPath(size) }
+      return sizedPath
     }
-    interruptedCount += 1
-    return { size in morph.path(for: size, progress: progress) ?? path }
+    let sizeOnScreen = layer.sizeOnScreen
+    let path = morph.path(for: sizeOnScreen, progress: progress)
+    // the path of every interrupted change is made again for each keyframe, so stop at some point
+    if path != nil, interruptedCount < Constants.maximumInterruptedCount {
+      interruptedCount += 1
+      return { morph.path(for: $0, progress: progress) }
+    }
+    interruptedCount = 0
+    let fixedPath = path ?? layer.presentation()?.path
+    return { $0 == sizeOnScreen ? fixedPath : nil }
   }
 
   // MARK: - Path
@@ -200,6 +208,11 @@ final class SizedPathTracker {
 
     isUpdatingAnimation = true
     defer { isUpdatingAnimation = false }
+
+    let morph = morph
+    if morph == nil {
+      fromPath = nil
+    }
 
     let now = layer.currentTime
     let sizeAnimations = layer.sizeAnimations(at: now)

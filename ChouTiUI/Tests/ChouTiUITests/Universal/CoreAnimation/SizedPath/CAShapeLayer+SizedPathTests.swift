@@ -375,10 +375,10 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     let animation = CAKeyframeAnimation(keyPath: "bounds.size.width")
     animation.values = [100, 150, 200]
     animation.calculationMode = .paced
-    animation.duration = 0.3
+    animation.duration = 20
     layer.add(animation, forKey: "size")
 
-    // when: the path changes to one that is half as high, for longer than the resize
+    // when: the path changes to one that is half as high
     layer.animateSizedPath(to: { CGPath(rect: CGRect(x: 0, y: 0, width: $0.width, height: $0.height / 2), transform: nil) }, timing: .linear(duration: 20))
     layer.layoutIfNeeded()
 
@@ -387,12 +387,33 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     expect(self.layer.path?.boundingBoxOfPath.height) == 50
     expect((self.layer.path?.boundingBoxOfPath.width ?? 0) < 150).toEventually(beTrue())
 
-    // then: it's at the final size after the resize
+    // when: the resize ends
+    layer.removeAnimation(forKey: "size")
+
+    // then: it's at the final size
     expect(self.layer.path?.boundingBoxOfPath).toEventually(beEqual(to: CGRect(x: 0, y: 0, width: 200, height: 50)))
-    expect(self.layer.animationKeys()).toEventually(beNil())
+    expect(self.layer.animationKeys()) == nil
   }
 
-  func test_animateSizedPath_interruptedOften() {
+  func test_animateSizedPath_interrupted_differentSegmentsForSomeSizes() throws {
+    // given: a change from a path that has the segments of a rectangle only at the layer's size
+    layer.sizedPath = { size in
+      size.width == 200 ? Self.sizedPath(size) : CGPath(ellipseIn: CGRect(origin: .zero, size: size), transform: nil)
+    }
+    layer.animateSizedPath(to: Self.sizedPath, timing: .linear(duration: 10))
+    layer.layoutIfNeeded()
+
+    // when: another change interrupts it, along with a resize
+    layer.animateSizedPath(to: Self.sizedPath, timing: .linear(duration: 10))
+    layer.bounds.size.width = 300
+    layer.add(sizeAnimation(from: 200, to: 300), forKey: "size")
+    layer.layoutIfNeeded()
+
+    // then: the new path follows the size
+    try expectNewPathInResize(from: 200, to: 300)
+  }
+
+  func test_animateSizedPath_interruptedOften() throws {
     // given: a path that a change starts from
     var firstPathCount = 0
     let firstPath = { (size: CGSize) in
@@ -403,16 +424,63 @@ class CAShapeLayer_SizedPathTests: XCTestCase {
     layer.layoutIfNeeded()
 
     // when: other changes interrupt it, over and over
-    for _ in 0 ..< 10 {
+    for _ in 0 ..< 9 {
       layer.animateSizedPath(to: Self.sizedPath, timing: .linear(duration: 10))
     }
+    layer.layoutIfNeeded()
+
+    // then: the last one still starts from the path on screen
+    try expect((layer.animation(forKey: "sizedPath") as? CABasicAnimation).unwrap().duration) == 10
+
+    // when: a resize begins
     firstPathCount = 0
+    layer.bounds.size.width = 300
+    layer.add(sizeAnimation(from: 200, to: 300), forKey: "size")
+    layer.layoutIfNeeded()
+
+    // then: the first path isn't made for each keyframe, the new path follows the size
+    expect(firstPathCount) == 0
+    try expectNewPathInResize(from: 200, to: 300)
+  }
+
+  func test_animateSizedPath_afterFinishedChange() throws {
+    // given: a paused layer, which keeps a change from a path with other segments after its end
+    layer.speed = 0
+    layer.timeOffset = 100
+    layer.sizedPath = { CGPath(ellipseIn: CGRect(origin: .zero, size: $0), transform: nil) }
+    layer.animateSizedPath(to: Self.sizedPath, timing: .linear(duration: 1))
+    CATransaction.flush()
+    layer.timeOffset = 110
+
+    // when: its path changes again, along with a resize
+    layer.animateSizedPath(to: { CGPath(rect: CGRect(x: 0, y: 0, width: $0.width / 2, height: $0.height), transform: nil) }, timing: .linear(duration: 1))
     layer.add(sizeAnimation(from: 100, to: 200), forKey: "size")
     layer.layoutIfNeeded()
 
-    // then: the first path isn't made for each keyframe any more
-    expect(self.layer.animation(forKey: "sizedPath") is CAKeyframeAnimation) == true
-    expect(firstPathCount) == 0
+    // then: it starts from the last path
+    try expect((layer.animation(forKey: "sizedPath") as? CAKeyframeAnimation).unwrap().values.unwrap().count) > 2
+    expect(self.layer.animation(forKey: "sizedPathProgress")) != nil
+  }
+
+  func test_animateSizedPath_nil() {
+    // given: a layer whose path changes
+    layer.animateSizedPath(to: Self.sizedPath, timing: .linear(duration: 10))
+    layer.layoutIfNeeded()
+
+    // when: it no longer has a path for its size
+    layer.sizedPath = nil
+
+    // then: it has no animations left
+    expect(self.layer.animationKeys()) == nil
+  }
+
+  /// Expects the path to follow a resize without a change on its way.
+  private func expectNewPathInResize(from: CGFloat, to: CGFloat) throws {
+    let animation = try (layer.animation(forKey: "sizedPath") as? CABasicAnimation).unwrap()
+    expect((animation.fromValue as! CGPath).boundingBoxOfPath.width) == from // swiftlint:disable:this force_cast
+    expect((animation.toValue as! CGPath).boundingBoxOfPath.width) == to // swiftlint:disable:this force_cast
+    expect(animation.duration) == 1
+    expect(self.layer.animation(forKey: "sizedPathProgress")) == nil
   }
 
   // MARK: - Live Frames
