@@ -95,39 +95,91 @@ class FrameTickerTests: XCTestCase {
     ticker.stop()
   }
 
-  func test_displayLinkTick() {
+  func test_displayLinkTick() throws {
+    // given: a ticker
+    var ticks: [(now: TimeInterval, time: TimeInterval)] = []
+    let ticker = FrameTicker(layer: layer) { ticks.append((CACurrentMediaTime(), $0)) }
+
+    // when: the display link ticks, twice before the middle of the frame
+    let frameDuration: TimeInterval = 0.4
+    let refreshTime = CACurrentMediaTime() + frameDuration
+    ticker.onDisplayLinkTick(targetTime: refreshTime, frameDuration: frameDuration)
+    ticker.onDisplayLinkTick(targetTime: refreshTime, frameDuration: frameDuration)
+
+    // then: it waits for the middle of the frame
+    expect(ticks.count) == 0
+    expect(ticks.count).toEventually(beEqual(to: 1))
+    let tick = try ticks.first.unwrap()
+    expect(tick.now) >= refreshTime - frameDuration / 2
+
+    // then: the tick has the time of the second refresh after it
+    expect(tick.time) == FrameTicker.shownTime(ofChangeAt: tick.now, refreshTime: refreshTime, frameDuration: frameDuration)
+
+    // when: the display link ticks late, after the refresh
+    ticks.removeAll()
+    let lateRefreshTime = CACurrentMediaTime() - 1000.25 * frameDuration
+    ticker.onDisplayLinkTick(targetTime: lateRefreshTime, frameDuration: frameDuration)
+
+    // then: it ticks right away, for a refresh that is ahead
+    expect(ticks.count).toEventually(beEqual(to: 1))
+    let lateTick = try ticks.first.unwrap()
+    expect(lateTick.time) > lateTick.now
+  }
+
+  func test_displayLinkTick_stopped() {
+    // given: a ticker that waits for the middle of a frame
+    var tickCount = 0
+    let ticker = FrameTicker(layer: layer) { _ in tickCount += 1 }
+    ticker.onDisplayLinkTick(targetTime: CACurrentMediaTime() + 0.1, frameDuration: 0.1)
+
+    // when: it stops
+    ticker.stop()
+    wait(timeout: 0.15)
+
+    // then: it doesn't tick
+    expect(tickCount) == 0
+  }
+
+  func test_displayLayerTick() throws {
     // given: a running ticker
     var times: [TimeInterval] = []
     let ticker = FrameTicker(layer: layer) { times.append($0) }
     ticker.start()
-    expect(times.isEmpty).toEventually(beFalse())
+    let displayLayer = try (layer.sublayers?.first as? DisplayLayer).unwrap()
 
-    // when: the display link ticks, for a time far ahead
-    let targetTime = CACurrentMediaTime() + 1000
-    times.removeAll()
-    ticker.onDisplayLinkTick(targetTime: targetTime, frameDuration: 0.01)
+    // when: the display layer redraws right after the display link ticked
+    ticker.onDisplayLinkTick(targetTime: CACurrentMediaTime() + 1000, frameDuration: 0.01)
+    displayLayer.onDisplay?(0)
 
-    // then: the tick has its time
-    expect(times) == [targetTime]
+    // then: it doesn't tick
+    expect(times) == []
 
-    // then: the display layer ticks again when the display link doesn't any more
-    expect(times.contains { $0 < targetTime }).toEventually(beTrue())
+    // when: it redraws, and the display link hasn't ticked for a while
+    Thread.sleep(forTimeInterval: 0.15)
+    displayLayer.onDisplay?(0)
+
+    // then: it ticks
+    expect(times.count) == 1
     ticker.stop()
   }
 
-  func test_lateDisplayLinkTick() throws {
-    // given: a ticker
-    var times: [TimeInterval] = []
-    let ticker = FrameTicker(layer: layer) { times.append($0) }
+  func test_shownTime() {
+    // given: refreshes at 0, 10, 20 and so on
+    func shownTime(_ time: TimeInterval) -> TimeInterval {
+      FrameTicker.shownTime(ofChangeAt: time, refreshTime: 100, frameDuration: 10)
+    }
 
-    // when: the display link ticks a few frames late
-    let frameDuration: TimeInterval = 10
-    let targetTime = CACurrentMediaTime() - 25
-    ticker.onDisplayLinkTick(targetTime: targetTime, frameDuration: frameDuration)
+    // then: a change shows at the second refresh after it
+    expect(shownTime(91)) == 110
+    expect(shownTime(95)) == 110
+    expect(shownTime(99)) == 110
+    expect(shownTime(100)) == 120
+    expect(shownTime(125)) == 140
+    expect(shownTime(85)) == 100
 
-    // then: the tick has the time of the next frame, not of the one that's already shown
-    expect(times.count) == 1
-    try expect(times.first.unwrap()).to(beApproximatelyEqual(to: targetTime + 30, within: 0.001))
+    // then: without a frame duration, it shows at the refresh, or right away when that has passed
+    expect(FrameTicker.shownTime(ofChangeAt: 95, refreshTime: 100, frameDuration: 0)) == 100
+    expect(FrameTicker.shownTime(ofChangeAt: 105, refreshTime: 100, frameDuration: 0)) == 105
   }
 
   func test_longPause() throws {
@@ -159,7 +211,7 @@ class FrameTickerTests: XCTestCase {
     ticker.onDisplayLinkTick(targetTime: CACurrentMediaTime(), frameDuration: 0.01)
 
     // then: the tick has the layer's time
-    expect(times) == [5]
+    expect(times).toEventually(beEqual(to: [5]))
   }
 
   func test_droppedAnimation() {

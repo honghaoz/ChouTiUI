@@ -97,6 +97,9 @@ public extension CALayer {
   ///
   /// This method supports live frame update when the layer's frame is changed by Core Animation, specifically for key paths "position", "position.x", "position.y", "bounds", "bounds.size", "bounds.size.width", and "bounds.size.height" changes.
   ///
+  /// The block gets the frame that the layer has when the screen shows the block's changes. It has about half a screen frame
+  /// of time, 4 ms at 120 Hz. When it takes longer, or the main thread is busy, its changes show late.
+  ///
   /// This method should be called on the main thread.
   ///
   /// - Parameters:
@@ -214,7 +217,7 @@ public extension CALayer {
       return
     }
 
-    // the presentation layer has the frame on screen, one frame late
+    // the presentation layer has the frame on screen, which is late when the change shows
     notifyFrameChangeBlocks(with: animatedFrame(at: time, animations: frameAnimations) ?? presentation()?.frame ?? self.frame)
 
     guard frameAnimations.allSatisfy({ $0.isAtRest(at: time) }) else {

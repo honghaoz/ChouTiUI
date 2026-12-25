@@ -58,6 +58,9 @@ final class FrameTicker {
   private var invalidateDisplayLink: (() -> Void)?
   private var lastDisplayLinkTickTime: TimeInterval = -.infinity
 
+  /// Waits for the middle of a frame.
+  private var displayLinkTimer: Timer?
+
   /// The layer that Core Animation redraws.
   private var displayLayer: DisplayLayer?
   private var firstDisplayTime: TimeInterval?
@@ -74,8 +77,9 @@ final class FrameTicker {
   }
 
   deinit {
-    // the run loop retains the display link. the display layer goes away with its superlayer
+    // the run loop retains the display link and the timer. the display layer goes away with its superlayer
     invalidateDisplayLink?()
+    displayLinkTimer?.invalidate()
   }
 
   /// Starts to tick, until `stop()`.
@@ -93,6 +97,8 @@ final class FrameTicker {
     invalidateDisplayLink?()
     invalidateDisplayLink = nil
     lastDisplayLinkTickTime = -.infinity
+    displayLinkTimer?.invalidate()
+    displayLinkTimer = nil
 
     if let displayLayer {
       CATransaction.disableAnimations {
@@ -128,21 +134,41 @@ final class FrameTicker {
     invalidateDisplayLink = { displayLink.invalidate() }
   }
 
-  /// Handles a tick of the display link.
+  /// Handles a tick of the display link, by ticking in the middle of its frame.
+  ///
+  /// A change has to be committed before a refresh of the screen, and is shown at the one after it. The middle of a frame is
+  /// the furthest from both refreshes, so the blocks can take a while and still be in time.
   ///
   /// - Parameters:
-  ///   - targetTime: The time that the frame is shown at.
+  ///   - targetTime: The time of the next refresh.
   ///   - frameDuration: The duration of a frame.
   func onDisplayLinkTick(targetTime: TimeInterval, frameDuration: TimeInterval) {
     let now = CACurrentMediaTime()
     lastDisplayLinkTickTime = now
 
-    guard targetTime < now, frameDuration > 0 else {
-      tick(at: targetTime)
-      return
+    guard displayLinkTimer == nil else {
+      return // the main thread is busy, and the timer is about to fire
     }
-    // the main thread was busy and the frame is already shown, so what changes now is shown in the next frame
-    tick(at: targetTime + ((now - targetTime) / frameDuration).rounded(.up) * frameDuration)
+    let timer = Timer(timeInterval: max(targetTime - frameDuration / 2 - now, 0), repeats: false) { [weak self] _ in
+      self?.displayLinkTimer = nil
+      self?.tick(at: Self.shownTime(ofChangeAt: CACurrentMediaTime(), refreshTime: targetTime, frameDuration: frameDuration))
+    }
+    displayLinkTimer = timer
+    RunLoop.main.add(timer, forMode: .common)
+  }
+
+  /// Returns the time at which the screen shows a change, the second refresh after it.
+  ///
+  /// - Parameters:
+  ///   - time: The time of the change.
+  ///   - refreshTime: The time of any refresh of the screen.
+  ///   - frameDuration: The time between two refreshes.
+  /// - Returns: The time of the refresh that shows the change.
+  static func shownTime(ofChangeAt time: TimeInterval, refreshTime: TimeInterval, frameDuration: TimeInterval) -> TimeInterval {
+    guard frameDuration > 0 else {
+      return max(time, refreshTime)
+    }
+    return refreshTime + (((time - refreshTime) / frameDuration).rounded(.down) + 2) * frameDuration
   }
 
   // MARK: - Display Layer
