@@ -215,7 +215,8 @@ final class SizedPathTracker {
     }
 
     let now = layer.currentTime
-    let sizeAnimations = layer.sizeAnimations(at: now)
+    // a layer that only moves can have size animations too
+    let sizeAnimations = layer.sizeAnimations(at: now).filter { !$0.keepsSize }
     guard !sizeAnimations.isEmpty else {
       if let morph {
         layer.addWithOwnTiming(morph.pathAnimation(for: layer.bounds.size), forKey: Constants.animationKey)
@@ -283,6 +284,17 @@ final class SizedPathTracker {
 
     /// The most interrupted changes that a path is made from.
     static let maximumInterruptedCount = 8
+  }
+}
+
+private extension CAAnimation {
+
+  /// Whether the animation adds nothing to the size, see `animateFrame(to:timing:)`.
+  var keepsSize: Bool {
+    guard let animation = self as? CABasicAnimation, animation.isAdditive else {
+      return false
+    }
+    return animation.fromValue as? CGSize == .zero && animation.toValue as? CGSize == .zero
   }
 }
 

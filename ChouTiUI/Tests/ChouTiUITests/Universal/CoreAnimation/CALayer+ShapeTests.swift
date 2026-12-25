@@ -746,6 +746,23 @@ class CALayer_ShapeTests: XCTestCase {
     }
   }
 
+  func test_shapeAnimation_move_differentSegments() throws {
+    // given: a layer that moves and keeps its size
+    let window = TestWindow()
+    let layer = makeLayer(in: window)
+    layer.shape = Capsule()
+    layer.animateFrame(to: layer.frame.offsetBy(dx: 50, dy: 0), timing: .linear(duration: 1))
+
+    // when: its shape animates to one that has other segments
+    layer.animateShape(to: Circle(), timing: .linear(duration: 1))
+    layer.mask?.layoutIfNeeded()
+
+    // then: the shape animates as without the move
+    let animation = try (layer.mask?.animation(forKey: "sizedPath") as? CABasicAnimation).unwrap()
+    expect((animation.fromValue as! CGPath).pathElements()) == Capsule().path(in: layer.bounds).pathElements() // swiftlint:disable:this force_cast
+    expect((animation.toValue as! CGPath).pathElements()) == Circle().path(in: layer.bounds).pathElements() // swiftlint:disable:this force_cast
+  }
+
   func test_shapeAnimation_resize_differentSegmentsForSomeSizes() throws {
     // given: a layer with a capsule, which has the segments of a circle only when it's square
     let window = TestWindow()
