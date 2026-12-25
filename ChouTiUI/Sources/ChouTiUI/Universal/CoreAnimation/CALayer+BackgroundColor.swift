@@ -418,7 +418,7 @@ private extension CAGradientLayer {
     }
 
     animate(Constants.colorsKeyPath, from: from.colors.map(\.cgColor), to: to.colors.map(\.cgColor), model: model.colors.map(\.cgColor), completion: completion)
-    if zip(from.colors, to.colors).contains(where: { $0.differsInColorAndOpacity(from: $1) }), !from.isPartlyClear, !to.isPartlyClear {
+    if !from.isPartlyClear, !to.isPartlyClear {
       mixColorsPremultiplied(from: from.colors, to: to.colors, completion: completion)
     }
     if from.locations != to.locations || from.locations != model.locations { // as many locations as colors
@@ -433,7 +433,8 @@ private extension CAGradientLayer {
   }
 
   /// Replaces the colors animation with keyframes that mix the colors with their opacity, as a layer's `backgroundColor`
-  /// animates. Core Animation mixes the colors of a gradient without it.
+  /// animates. Core Animation mixes the colors of a gradient without it, which looks the same unless both the color and
+  /// the opacity change.
   ///
   /// - Parameters:
   ///   - fromColors: The colors that the animation starts with.
@@ -447,15 +448,18 @@ private extension CAGradientLayer {
     guard duration <= Constants.maxKeyframesDuration else {
       return
     }
-    let from = fromColors.map { PremultipliedColor($0) }
-    let to = toColors.map { PremultipliedColor($0) }
+    let from = fromColors.compactMap { $0.rgba() }
+    let to = toColors.compactMap { $0.rgba() }
+    guard from.count == to.count, zip(from, to).contains(where: { $0.differsInColorAndOpacity(from: $1) }) else {
+      return
+    }
     let count = max(Int((duration * Constants.colorKeyframeRate).rounded()), 1)
 
     let keyframes = CAKeyframeAnimation(keyPath: Constants.colorsKeyPath)
     keyframes.values = (0 ... count).map { index in
       let time = Float(index) / Float(count)
       let progress = CGFloat(animation.progress(for: time) ?? time)
-      return zip(from, to).map { $0.mixed(with: $1, progress: progress).cgColor }
+      return zip(from, to).map { $0.premultipliedMix(with: $1, progress: progress).extendedSRGBColor }
     }
     keyframes.beginTime = animation.beginTime
     keyframes.duration = animation.duration

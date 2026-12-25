@@ -631,48 +631,62 @@ class CALayer_BackgroundColorTests: XCTestCase {
   }
 
   func test_animation_colorAndOpacity_timing() throws {
+    // given: a layer with its time stopped, and two gradients with other colors and opacity
     let from = LinearGradientColor([Color.blue.withAlphaComponent(0.2), .red])
     let to = LinearGradientColor([Color.red.withAlphaComponent(0.8), .blue])
-
-    // the colors follow the timing function once. the transaction's own one replaces the timing's, as for any animation
     let (window, layer) = makeLayer(background: .linearGradient(from))
     layer.speed = 0
+
+    // when: animating in a transaction with a timing function, which replaces the one of the timing
     CATransaction.begin()
     CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
     layer.animateBackground(to: .linearGradient(to), timing: .easeIn(duration: 1))
     CATransaction.commit()
+
+    // then: the colors follow it once
     var keyframes = try (layer.backgroundGradientLayer?.animation(forKey: "colors") as? CAKeyframeAnimation).unwrap()
     let middle = try (keyframes.values?[30] as? [CGColor]).unwrap()
     expect(middle[0].alpha).to(beApproximatelyEqual(to: 0.2 + 0.6 * 0.6846, within: 1e-3)) // ease out is at 0.6846 halfway
     expect(keyframes.timingFunction) == nil
 
-    // as many keyframes for the time on screen
+    // when: a slow animation takes a second
     layer.animateBackground(from: .linearGradient(from), to: .linearGradient(to), timing: .linear(duration: 0.01, speed: 0.01))
+
+    // then: it has keyframes for a second
     keyframes = try (layer.backgroundGradientLayer?.animation(forKey: "colors") as? CAKeyframeAnimation).unwrap()
     expect(keyframes.values?.count) == 61
 
-    // a spring that never ends has no keyframes
+    // when: animating with a spring that never ends
     layer.animateBackground(from: .linearGradient(from), to: .linearGradient(to), timing: .spring(dampingRatio: 0, response: 0.5))
+
+    // then: it has no keyframes
     expect(try self.colorsAnimation(of: layer.backgroundGradientLayer.unwrap()).to) == to.colors.map(\.cgColor)
     withExtendedLifetime(window) {}
   }
 
   func test_animation_colorAndOpacity_clearStops() throws {
+    // given: a layer with its time stopped
     let color = LinearGradientColor([.blue, .green])
     let (window, layer) = makeLayer(background: .linearGradient(color))
     layer.speed = 0
 
-    // a stop that is nearly clear next to one that isn't would get the other color at once, so it needs no keyframes
     for alpha in [0, 0.05] {
+      // when: animating from or to a stop that is nearly clear next to one that isn't
       let fading = LinearGradientColor([.red, Color.red.withAlphaComponent(alpha)])
       layer.animateBackground(from: .linearGradient(fading), to: .linearGradient(color), timing: .linear(duration: 1))
-      expect(try self.colorsAnimation(of: layer.backgroundGradientLayer.unwrap()).from) == fading.colors.map(\.cgColor)
+      let fromFading = try colorsAnimation(of: layer.backgroundGradientLayer.unwrap())
       layer.animateBackground(from: .linearGradient(color), to: .linearGradient(fading), timing: .linear(duration: 1))
-      expect(try self.colorsAnimation(of: layer.backgroundGradientLayer.unwrap()).to) == fading.colors.map(\.cgColor)
+      let toFading = try colorsAnimation(of: layer.backgroundGradientLayer.unwrap())
+
+      // then: it has no keyframes, which would jump to the other color
+      expect(fromFading.from) == fading.colors.map(\.cgColor)
+      expect(toFading.to) == fading.colors.map(\.cgColor)
     }
 
-    // a gradient that is clear everywhere fades in with the other colors
+    // when: animating from a gradient that is clear everywhere
     layer.animateBackground(from: .linearGradient(LinearGradientColor([.clear, .clear])), to: .linearGradient(color), timing: .linear(duration: 1))
+
+    // then: the other colors fade in
     let keyframes = try (layer.backgroundGradientLayer?.animation(forKey: "colors") as? CAKeyframeAnimation).unwrap()
     let middle = try (keyframes.values?[30] as? [CGColor]).unwrap()
     expect(middle[0].components?[2] ?? 0).to(beApproximatelyEqual(to: 1, within: 1e-6))
