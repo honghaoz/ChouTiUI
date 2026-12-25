@@ -40,6 +40,9 @@ struct PathPoints {
   ///
   /// - Parameter path: The path.
   init(_ path: CGPath) {
+    // enough for a rounded rectangle, since growing the arrays takes longer than filling them
+    segments.reserveCapacity(16)
+    points.reserveCapacity(32)
     path.applyWithBlock { element in
       let element = element.pointee
       segments.append(element.type)

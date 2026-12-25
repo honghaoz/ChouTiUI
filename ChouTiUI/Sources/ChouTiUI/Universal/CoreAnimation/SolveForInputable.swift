@@ -52,9 +52,7 @@ public extension SolveForInputable where Self: NSObject {
     // }
     // #endif
 
-    // _solveForInput:
-    let selectorString = Obfuscation.deobfuscate("g{wt~mNwzQvx}|B", key: obfuscationKey)
-    let selector = Selector(selectorString)
+    let selector = solveForInputSelector
     guard self.responds(to: selector) else {
       ChouTi.assertFailure("object doesn't respond to selector \(selector)")
       return nil
@@ -70,6 +68,9 @@ public extension SolveForInputable where Self: NSObject {
 }
 
 private let obfuscationKey: Int = 8
+
+/// _solveForInput:
+private let solveForInputSelector = Selector(Obfuscation.deobfuscate("g{wt~mNwzQvx}|B", key: obfuscationKey))
 
 // #if DEBUG
 //

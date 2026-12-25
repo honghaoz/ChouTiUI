@@ -42,6 +42,21 @@ struct SizedPathMorph {
   /// The animation that tells how far it is, from 0 to 1.
   let progressAnimation: CABasicAnimation
 
+  private let clock: AnimationClock
+
+  /// Initialize a change.
+  ///
+  /// - Parameters:
+  ///   - fromPath: Returns the path that it starts from, for a size, or `nil` when the path isn't known for that size.
+  ///   - toPath: Returns the path that it ends at, for a size.
+  ///   - progressAnimation: The animation that tells how far it is, from 0 to 1.
+  init(fromPath: @escaping (CGSize) -> CGPath?, toPath: @escaping (CGSize) -> CGPath, progressAnimation: CABasicAnimation) {
+    self.fromPath = fromPath
+    self.toPath = toPath
+    self.progressAnimation = progressAnimation
+    self.clock = AnimationClock(progressAnimation)
+  }
+
   /// Returns how far it is at a time.
   ///
   /// - Parameters:
@@ -49,7 +64,11 @@ struct SizedPathMorph {
   ///   - commitTime: The time of the commit if the animation isn't committed yet.
   /// - Returns: The progress, below 0 or over 1 when a spring goes past an end.
   func progress(at time: TimeInterval, commitTime: TimeInterval) -> CGFloat {
-    progressAnimation.progress(at: time, commitTime: commitTime) ?? 1
+    let elapsedTime = clock.elapsedTime(at: time, ifUncommitted: commitTime)
+    guard clock.isSupported, !(clock.isRemovedOnCompletion && clock.isFinished(elapsedTime: elapsedTime)) else {
+      return 1
+    }
+    return clock.progress(elapsedTime: elapsedTime) ?? 1
   }
 
   /// Returns the path for a size, between the two paths.
