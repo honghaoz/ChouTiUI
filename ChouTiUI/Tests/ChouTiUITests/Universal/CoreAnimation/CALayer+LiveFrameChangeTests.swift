@@ -407,6 +407,30 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     expect(capturedFrames.last?.minX).to(beApproximatelyEqual(to: 55, within: 0.5))
   }
 
+  func test_onLiveFrameChange_uncommittedAnimation_order() {
+    // given: a paused layer with a live frame observer
+    layer.speed = 0
+    layer.timeOffset = 100
+    var capturedFrames: [CGRect] = []
+    layer.onLiveFrameChange { _, frame in
+      capturedFrames.append(frame)
+    }
+
+    // when: a tick runs before an animation is committed, for a time at which another one has begun after it
+    for (value, beginTime) in [(100.0, 0.0), (200, 100.01)] {
+      let animation = CABasicAnimation(keyPath: "position.x")
+      animation.fromValue = value
+      animation.toValue = value
+      animation.duration = 1
+      animation.beginTime = beginTime
+      layer.add(animation, forKey: "\(value)")
+    }
+    layer.test.tickLiveFrame(at: 100.02)
+
+    // then: the later one shows
+    expect(capturedFrames.last?.minX) == 150
+  }
+
   func test_onLiveFrameChange_explicitAnimation_positionXChanged_additive() throws {
     // given: a live frame observer
     var capturedFrames: [CGRect] = []

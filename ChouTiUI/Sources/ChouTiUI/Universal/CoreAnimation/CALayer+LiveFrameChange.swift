@@ -210,7 +210,8 @@ public extension CALayer {
   ///
   /// - Parameter time: The time, in the layer's time space.
   private func tick(at time: TimeInterval) {
-    let frameAnimations = frameAnimations(at: time)
+    let now = currentTime
+    let frameAnimations = frameAnimations(at: now)
     guard !frameAnimations.isEmpty else {
       // the animations are finished
       updateTicker()
@@ -218,7 +219,7 @@ public extension CALayer {
     }
 
     // the presentation layer has the frame on screen, which is late when the change shows
-    let frame = animatedFrame(at: time, animations: frameAnimations, commitTime: currentTime)
+    let frame = animatedFrame(at: time, animations: frameAnimations, commitTime: now)
     notifyFrameChangeBlocks(with: frame ?? presentation()?.frame ?? self.frame)
 
     guard frameAnimations.allSatisfy({ $0.isAtRest(at: time) }) else {
