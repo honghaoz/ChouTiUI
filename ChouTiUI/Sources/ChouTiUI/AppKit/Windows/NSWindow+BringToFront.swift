@@ -35,7 +35,7 @@ import AppKit
 public extension NSWindow {
 
   /// How bringing a window to the front activates the app.
-  enum AppActivation {
+  enum AppActivation: Sendable {
 
     /// Doesn't activate the app.
     case none

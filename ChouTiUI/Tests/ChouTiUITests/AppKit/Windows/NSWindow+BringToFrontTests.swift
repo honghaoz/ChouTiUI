@@ -56,32 +56,49 @@ class NSWindow_BringToFrontTests: XCTestCase {
   }
 
   func test_bringToFront_activeApp() throws {
-    // given: an active app
-    let method = try XCTUnwrap(class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive)))
-    let isActive: @convention(block) (NSApplication) -> Bool = { _ in true }
-    let implementation = imp_implementationWithBlock(isActive)
-    let original = method_setImplementation(method, implementation)
-    defer {
-      method_setImplementation(method, original)
-      imp_removeBlock(implementation)
-    }
+    try withActiveApp(true) {
+      let window = OrderWindow()
+      let nonKeyWindow = OrderWindow()
+      nonKeyWindow.canBeKey = false
+      defer {
+        window.close()
+        nonKeyWindow.close()
+      }
 
-    let window = OrderWindow()
-    let nonKeyWindow = OrderWindow()
-    nonKeyWindow.canBeKey = false
-    defer {
-      window.close()
-      nonKeyWindow.close()
+      // when: windows are brought to the front
+      // then: only a window that should be the key window is asked to be it
+      window.bringToFront(makeKey: false, appActivation: .none)
+      expect(window.orders) == ["orderFront"]
+      window.bringToFront(makeKey: true, appActivation: .none)
+      expect(window.orders) == ["orderFront", "makeKeyAndOrderFront"]
+      nonKeyWindow.bringToFront(makeKey: true, appActivation: .none)
+      expect(nonKeyWindow.orders) == ["orderFront"]
     }
+  }
 
-    // when: windows are brought to the front
-    // then: only a window that should be the key window is asked to be it
-    window.bringToFront(makeKey: false, appActivation: .none)
-    expect(window.orders) == ["orderFront"]
-    window.bringToFront(makeKey: true, appActivation: .none)
-    expect(window.orders) == ["orderFront", "makeKeyAndOrderFront"]
-    nonKeyWindow.bringToFront(makeKey: true, appActivation: .none)
-    expect(nonKeyWindow.orders) == ["orderFront"]
+  func test_bringToFront_inactiveApp() throws {
+    try withActiveApp(false) {
+      let window = OrderWindow()
+      let nonKeyWindow = OrderWindow()
+      nonKeyWindow.canBeKey = false
+      defer {
+        window.close()
+        nonKeyWindow.close()
+      }
+
+      // when: windows are brought to the front
+      // then: they're ordered in front of the active app's windows, and only a window that should be the key window is
+      // asked to be it
+      window.bringToFront(makeKey: false, appActivation: .none)
+      expect(window.orders) == ["orderFrontRegardless"]
+      expect(window.makeKeyCount) == 0
+      window.bringToFront(makeKey: true, appActivation: .none)
+      expect(window.orders) == ["orderFrontRegardless", "orderFrontRegardless"]
+      expect(window.makeKeyCount) == 1
+      nonKeyWindow.bringToFront(makeKey: true, appActivation: .none)
+      expect(nonKeyWindow.orders) == ["orderFrontRegardless"]
+      expect(nonKeyWindow.makeKeyCount) == 0
+    }
   }
 
   func test_bringToFront_notKey() {
@@ -160,6 +177,21 @@ class NSWindow_BringToFrontTests: XCTestCase {
     expect(window.alphaValue) == 0
     window.close()
   }
+
+  // MARK: - Helpers
+
+  /// Runs a block while the app reports whether it's active.
+  private func withActiveApp(_ isActive: Bool, _ block: () -> Void) throws {
+    let method = try XCTUnwrap(class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive)))
+    let getter: @convention(block) (NSApplication) -> Bool = { _ in isActive }
+    let implementation = imp_implementationWithBlock(getter)
+    let original = method_setImplementation(method, implementation)
+    defer {
+      method_setImplementation(method, original)
+      imp_removeBlock(implementation)
+    }
+    block()
+  }
 }
 
 /// A window that records how it's ordered front and when it's asked to be the key window.
@@ -189,6 +221,11 @@ private final class OrderWindow: NSWindow {
   override func orderFront(_ sender: Any?) {
     orders.append("orderFront")
     super.orderFront(sender)
+  }
+
+  override func orderFrontRegardless() {
+    orders.append("orderFrontRegardless")
+    super.orderFrontRegardless()
   }
 }
 
