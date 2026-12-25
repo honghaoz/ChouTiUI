@@ -240,15 +240,15 @@ public final class BorderLayer: CALayer {
     // normal case: use border content and border mask to create the border
 
     // 1) set up border content layer
-    let borderContentFrame = bounds.expanded(by: max(0, borderMask.offset)) // extend the content layer's bounds by the border mask's offset so that the border with offset can have effect on it
+    let contentExpansion = max(0, borderMask.offset) // extend the content layer's bounds by the border mask's offset so that the border with offset can have effect on it
 
     switch borderContent {
     case .color(let color):
-      setupBorderContentColorLayer(color: color, borderContentFrame: borderContentFrame)
+      setupBorderContentColorLayer(color: color, contentExpansion: contentExpansion)
     case .gradient(let gradient):
-      setupBorderContentGradientLayer(gradient: gradient, borderContentFrame: borderContentFrame)
+      setupBorderContentGradientLayer(gradient: gradient, contentExpansion: contentExpansion)
     case .layer(let contentLayer):
-      setupBorderContentExternalLayer(contentLayer: contentLayer, borderContentFrame: borderContentFrame)
+      setupBorderContentExternalLayer(contentLayer: contentLayer, contentExpansion: contentExpansion)
     }
 
     // 2) set up border mask layer
@@ -259,14 +259,13 @@ public final class BorderLayer: CALayer {
       updateMaskLayerForCornerRadius(
         cornerRadius,
         cornerCurve: cornerCurve,
-        offset: offset,
-        borderContentFrame: borderContentFrame
+        offset: offset
       )
     case .shape(let shape, let offset):
       updateMaskLayerForShape(
         shape,
         offset: offset,
-        borderContentFrame: borderContentFrame
+        contentExpansion: contentExpansion
       )
     }
   }
@@ -294,7 +293,7 @@ public final class BorderLayer: CALayer {
   }
 
   /// Setup the border content to be a solid color layer.
-  private func setupBorderContentColorLayer(color: Color, borderContentFrame: CGRect) {
+  private func setupBorderContentColorLayer(color: Color, contentExpansion: CGFloat) {
     // reset unused border content layers
     self.borderContentGradientLayer?.removeFromSuperlayer()
     self.borderContentGradientLayer = nil
@@ -312,25 +311,10 @@ public final class BorderLayer: CALayer {
     borderContentColorLayer.background = .color(color)
     borderContentColorLayer.contentsScale = contentsScale
 
-    addSublayer(borderContentColorLayer)
-
-    // below code order matters, the size animation should be added before the frame is set to the new bounds.
-
-    // add size sync animation so that the border content layer can follow the bounds change
-    if let sizeAnimation = self.sizeAnimation() {
-      borderContentColorLayer.addFrameAnimation(
-        from: borderContentColorLayer.frame, // old frame
-        to: borderContentFrame,
-        presentationBounds: borderContentColorLayer.presentation()?.frame,
-        with: sizeAnimation
-      )
-    }
-
-    // and set the frame to the border content frame
-    borderContentColorLayer.frame = borderContentFrame
+    addFullSizeSublayer(borderContentColorLayer, expandedBy: contentExpansion)
   }
 
-  private func setupBorderContentGradientLayer(gradient: GradientColor, borderContentFrame: CGRect) {
+  private func setupBorderContentGradientLayer(gradient: GradientColor, contentExpansion: CGFloat) {
     // reset unused border content layers
     self.borderContentColorLayer?.removeFromSuperlayer()
     self.borderContentColorLayer = nil
@@ -348,25 +332,10 @@ public final class BorderLayer: CALayer {
     borderContentGradientLayer.setBackgroundGradientColor(gradient)
     borderContentGradientLayer.contentsScale = contentsScale
 
-    addSublayer(borderContentGradientLayer)
-
-    // below code order matters, the size animation should be added before the frame is set to the new bounds.
-
-    // add size sync animation so that the border content layer can follow the bounds change
-    if let sizeAnimation = self.sizeAnimation() {
-      borderContentGradientLayer.addFrameAnimation(
-        from: borderContentGradientLayer.frame, // old frame
-        to: borderContentFrame,
-        presentationBounds: borderContentGradientLayer.presentation()?.frame,
-        with: sizeAnimation
-      )
-    }
-
-    // and set the frame to the border content frame
-    borderContentGradientLayer.frame = borderContentFrame
+    addFullSizeSublayer(borderContentGradientLayer, expandedBy: contentExpansion)
   }
 
-  private func setupBorderContentExternalLayer(contentLayer: CALayer, borderContentFrame: CGRect) {
+  private func setupBorderContentExternalLayer(contentLayer: CALayer, contentExpansion: CGFloat) {
     // reset unused border content layers
     self.borderContentColorLayer?.removeFromSuperlayer()
     self.borderContentColorLayer = nil
@@ -382,7 +351,6 @@ public final class BorderLayer: CALayer {
     // set up border content external layer
     if contentLayer.superlayer !== self {
       contentLayer.removeFromSuperlayer()
-      addSublayer(contentLayer)
     }
     self.borderContentExternalLayer = contentLayer
 
@@ -398,24 +366,7 @@ public final class BorderLayer: CALayer {
 
     contentLayer.contentsScale = contentsScale
 
-    // below code order matters, the size animation should be added before the frame is set to the new bounds.
-    // if the contentLayer has a full size tracking layer, setting the frame will trigger the full size tracking logic,
-    // which will check the contentLayer's size change animation and use it as a reference animation for the contentLayer's full size tracking layer.
-    // to make sure the contentLayer's full size tracking layer can see the size change animation,
-    // the size animation should be added before the frame is set to the new bounds.
-
-    // add size sync animation so that the border content layer can follow the bounds change
-    if let sizeAnimation = self.sizeAnimation() {
-      contentLayer.addFrameAnimation(
-        from: contentLayer.frame, // old frame
-        to: borderContentFrame,
-        presentationBounds: contentLayer.presentation()?.frame,
-        with: sizeAnimation
-      )
-    }
-
-    // and set the frame to the border content frame
-    contentLayer.frame = borderContentFrame
+    addFullSizeSublayer(contentLayer, expandedBy: contentExpansion)
   }
 
   private func resetBorderStyle() {
@@ -434,8 +385,7 @@ public final class BorderLayer: CALayer {
 
   private func updateMaskLayerForCornerRadius(_ cornerRadius: CGFloat,
                                               cornerCurve: CALayerCornerCurve,
-                                              offset: CGFloat,
-                                              borderContentFrame: CGRect)
+                                              offset: CGFloat)
   {
     let borderMaskLayer: CALayer
     if let existingMaskLayer = self.borderMaskLayer, (existingMaskLayer as? MaskShapeLayer) == nil {
@@ -447,24 +397,9 @@ public final class BorderLayer: CALayer {
       borderMaskLayer = newMaskLayer
     }
 
-    if mask !== borderMaskLayer {
-      mask = borderMaskLayer
-    }
-    borderMaskLayer.contentsScale = contentsScale
-
     // Pre-iOS 18/macOS 15 compatibility mode emulates borderOffset by moving and resizing the mask layer.
-    let maskFrame = usesNativeBorderOffset ? bounds : borderContentFrame.expanded(by: min(offset, 0))
-
-    if let sizeAnimation = self.sizeAnimation() {
-      borderMaskLayer.addFrameAnimation(
-        from: borderMaskLayer.frame, // old frame
-        to: maskFrame,
-        presentationBounds: borderMaskLayer.presentation()?.frame,
-        with: sizeAnimation
-      )
-    }
-
-    borderMaskLayer.frame = maskFrame
+    setFullSizeMask(borderMaskLayer, expandedBy: usesNativeBorderOffset ? 0 : offset)
+    borderMaskLayer.contentsScale = contentsScale
 
     borderMaskLayer.cornerRadius = usesNativeBorderOffset ? cornerRadius : max(0, cornerRadius + offset)
     borderMaskLayer.borderWidth = borderWidthValue
@@ -476,7 +411,7 @@ public final class BorderLayer: CALayer {
 
   private func updateMaskLayerForShape(_ shape: any Shape,
                                        offset: CGFloat,
-                                       borderContentFrame: CGRect)
+                                       contentExpansion: CGFloat)
   {
     let borderMaskLayer: MaskShapeLayer
     if let existingMaskLayer = self.borderMaskLayer as? MaskShapeLayer {
@@ -489,25 +424,9 @@ public final class BorderLayer: CALayer {
       self.borderMaskLayer = borderMaskLayer
     }
 
-    if mask !== borderMaskLayer {
-      mask = borderMaskLayer
-    }
+    setFullSizeMask(borderMaskLayer, expandedBy: contentExpansion)
     borderMaskLayer.contentsScale = contentsScale
 
-    // add size sync animation so that the border mask layer can follow the bounds change
-    let sizeAnimation = self.sizeAnimation()
-    if let sizeAnimation {
-      borderMaskLayer.addFrameAnimation(
-        from: borderMaskLayer.frame, // old frame
-        to: borderContentFrame,
-        presentationBounds: borderMaskLayer.presentation()?.frame,
-        with: sizeAnimation
-      )
-    }
-
-    borderMaskLayer.frame = borderContentFrame
-
-    // update the border mask layer's path provider
     let maskPath: (CGRect) -> CGPath
     if let offsetableShape = shape as? (any OffsetableShape) {
       // offsetable shape
@@ -537,18 +456,6 @@ public final class BorderLayer: CALayer {
       }
     }
     borderMaskLayer.maskPath = maskPath
-
-    // refresh the mask path immediately when there is no in-flight size animation.
-    //
-    // when the host is animating its size, skip the immediate refresh so the live-frame observer in `MaskShapeLayer`
-    // can drive path updates in sync with the animated frame.
-    // refreshing here would snap the path to the final geometry and look wrong mid-animation.
-    //
-    // when there is no size animation (including first layout, offset-only changes, and shape-only changes), refresh
-    // immediately so the border does not stay stale until the next bounds change.
-    if sizeAnimation == nil {
-      borderMaskLayer.updateMaskPath()
-    }
 
     borderMaskLayer.lineWidth = 2 * borderWidthValue // double width so half is inside, half is outside
   }
@@ -585,17 +492,15 @@ extension BorderLayer.Test {
 ///
 /// With a stroke set, the layer can render a border ring.
 ///
-/// The mask path is lively updated when the layer's bounds changes.
+/// The paths follow the layer's size.
 private class MaskShapeLayer: CAShapeLayer {
 
-  /// The mask path provider.
-  ///
-  /// If the provider is changed, you may need to call `updateMaskPath()` to update the mask path immediately.
-  /// Otherwise, the mask path will be updated when the layer's bounds changes.
-  ///
-  /// - Parameter bounds: The bounds of the layer.
-  /// - Returns: The path of the mask.
-  var maskPath: ((CGRect) -> CGPath) = { CGPath(rect: $0, transform: nil) }
+  /// Returns the mask path for the bounds of the layer.
+  var maskPath: (CGRect) -> CGPath = { CGPath(rect: $0, transform: nil) } {
+    didSet {
+      updateSizedPaths()
+    }
+  }
 
   override var contentsScale: CGFloat {
     get {
@@ -614,15 +519,13 @@ private class MaskShapeLayer: CAShapeLayer {
     strongDelegate = CALayer.DisableImplicitAnimationDelegate.shared
 
     // set up mask layer
+    //
+    // order matters here, the layer's own path comes before the mask, which observes the layer's properties, so that the
+    // interceptor only changes this layer's class instead of `CALayer`'s methods, see `InstanceMethodInterceptor`
+    updateSizedPaths()
     let maskLayer = BaseCAShapeLayer()
     setFullSizeMask(maskLayer)
-
-    // keep mask paths in sync with live frame changes when frame is animated.
-    maskLayer.path = self.maskPath(bounds)
-    onLiveFrameChange { (layer: MaskShapeLayer, frame) in
-      let bounds = frame.origin(.zero)
-      layer.updateMaskPath(bounds: bounds)
-    }
+    updateSizedPaths()
   }
 
   @available(*, unavailable)
@@ -635,12 +538,9 @@ private class MaskShapeLayer: CAShapeLayer {
     super.init(layer: layer)
   }
 
-  /// Update the mask path immediately.
-  ///
-  /// - Parameter bounds: The bounds of the layer. If `nil`, the layer's bounds will be used.
-  func updateMaskPath(bounds: CGRect? = nil) {
-    let path = maskPath(bounds ?? self.bounds)
-    self.path = path
-    (self.mask as? BaseCAShapeLayer)?.path = path
+  private func updateSizedPaths() {
+    let sizedPath = { [maskPath] size in maskPath(CGRect(origin: .zero, size: size)) }
+    self.sizedPath = sizedPath
+    (mask as? BaseCAShapeLayer)?.sizedPath = sizedPath
   }
 }

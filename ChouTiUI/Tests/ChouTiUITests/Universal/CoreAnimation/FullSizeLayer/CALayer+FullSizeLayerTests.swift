@@ -39,6 +39,40 @@ import ChouTiTest
 
 class CALayer_FullSizeLayerTests: XCTestCase {
 
+  func test_expansion() {
+    // given: a host layer
+    let hostLayer = CALayer()
+    hostLayer.frame = CGRect(x: 0, y: 0, width: 100, height: 50)
+
+    for (expansion, expectedFrame) in [(8.0, CGRect(x: -8, y: -8, width: 116, height: 66)), (-8, CGRect(x: 8, y: 8, width: 84, height: 34))] {
+      // when: a sublayer and a mask are added with an expansion
+      let sublayer = CALayer()
+      hostLayer.addFullSizeSublayer(sublayer, expandedBy: expansion)
+      let maskLayer = CALayer()
+      hostLayer.setFullSizeMask(maskLayer, expandedBy: expansion)
+
+      // then: they extend past the edges, or stay inside of them
+      expect(sublayer.frame) == expectedFrame
+      expect(maskLayer.frame) == expectedFrame
+    }
+  }
+
+  func test_expansion_hostTooSmall() {
+    // given: a sublayer that stays inside of its host's edges
+    let hostLayer = CALayer()
+    let sublayer = CALayer()
+    hostLayer.addFullSizeSublayer(sublayer, expandedBy: -8)
+
+    // then: it's empty while the host has no size
+    expect(sublayer.frame) == .zero
+
+    // when: the host is only wide enough
+    hostLayer.bounds.size = CGSize(width: 100, height: 10)
+
+    // then: it has the width, in the middle of the host
+    expect(sublayer.frame) == CGRect(x: 8, y: 5, width: 84, height: 0)
+  }
+
   func test_addFullSizeSublayerAt() throws {
     do {
       let layer = CALayer()
