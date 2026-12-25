@@ -97,6 +97,11 @@ extension View {
     contentLayers.map(\.layer).filter { $0.backgroundColor == color.cgColor }
   }
 
+  /// The background colors of the layers that fill the view, from bottom to top, such as a color highlight's.
+  var highlightColors: [CGColor] {
+    contentLayers.filter { $0.layer.frame.size == bounds.size }.compactMap(\.layer.backgroundColor)
+  }
+
   /// The labels, in the order of their row's parts.
   var labels: [TextLabelView] {
     allSubviews.compactMap { $0 as? TextLabelView }

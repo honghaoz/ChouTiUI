@@ -390,6 +390,45 @@ class ListViewTests: XCTestCase {
     expect((listView as ScrollView).overrideTheme) == .light
   }
 
+  func test_rowHighlight_darkApp() {
+    // given: a list in a dark app, with a highlight whose color depends on the look
+    #if canImport(AppKit)
+    let color = NSColor.underPageBackgroundColor
+    let previousAppearance = NSAppearance.current
+    NSAppearance.current = NSAppearance(named: .darkAqua)
+    defer { NSAppearance.current = previousAppearance }
+    let darkColor = color.cgColor
+    #endif
+    #if canImport(UIKit)
+    let color = UIColor { $0.userInterfaceStyle == .dark ? .green : .red }
+    let previousTraitCollection = UITraitCollection.current
+    UITraitCollection.current = UITraitCollection(userInterfaceStyle: .dark)
+    defer { UITraitCollection.current = previousTraitCollection }
+    let darkColor = UIColor.green.cgColor
+    #endif
+    let listView = makeListView(["a"])
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.rowHighlight = .color(color)
+    listView.refresh(animated: false)
+    let button = listView.listButtons[0]
+
+    // when: a row shows its highlight outside of a layout, as a press does
+    button.isSelected = true
+    button.refresh(animated: false)
+
+    // then: the highlight has the color's light look, as the list does
+    #if canImport(AppKit)
+    NSAppearance.current = NSAppearance(named: .aqua)
+    let lightColor = color.cgColor
+    #endif
+    #if canImport(UIKit)
+    let lightColor = UIColor.red.cgColor
+    #endif
+    expect(lightColor) != darkColor
+    expect(button.highlightColors) == [lightColor]
+  }
+
   #if canImport(AppKit)
   func test_rowHighlight() {
     // given: a list of a row without a highlight and a row with its own
