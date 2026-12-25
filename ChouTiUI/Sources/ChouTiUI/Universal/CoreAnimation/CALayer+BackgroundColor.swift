@@ -65,7 +65,7 @@ public extension CALayer {
       getAssociatedObject(for: AssociateKey.background) as? UnifiedColor
     }
     set {
-      if newValue == background, backgroundGradientLayer?.isAnimatingGradient == true {
+      if (newValue ?? .color(.clear)) == background, backgroundGradientLayer?.isAnimatingGradient == true {
         return // the animation is on its way to this color
       }
       setBackground(newValue)
@@ -100,6 +100,8 @@ public extension CALayer {
       backgroundColor = color.cgColor
       isOpaque = color.isOpaque
     case .gradient(let gradient):
+      // a solid color's animation would show behind the gradient
+      removeAnimation(forKey: Constants.backgroundColorKeyPath)
       backgroundColor = nil
       isOpaque = false
       makeBackgroundGradientLayerIfNeeded().setGradient(gradient.gradientColor)
@@ -201,7 +203,6 @@ public extension CALayer {
 
       case (.color(let fromSolidColor), .gradient(let toGradientColor)):
         setBackground(toColor)
-        removeAnimation(forKey: Constants.backgroundColorKeyPath)
         let toGradient = Gradient(toGradientColor.gradientColor)
         makeBackgroundGradientLayerIfNeeded().animateGradient(from: toGradient.filled(with: fromSolidColor), to: toGradient, timing: timing)
 
@@ -210,7 +211,6 @@ public extension CALayer {
 
       case (.gradient(let fromGradientColor), .gradient(let toGradientColor)):
         setBackground(toColor)
-        removeAnimation(forKey: Constants.backgroundColorKeyPath)
 
         ChouTi.assert(fromGradientColor.gradientLayerType == toGradientColor.gradientLayerType, "mismatch gradient layer type")
         guard fromGradientColor.gradientLayerType == toGradientColor.gradientLayerType else {
@@ -289,8 +289,10 @@ public extension CALayer {
         ChouTi.assertFailure("unsupported gradient type: \(shownLayer.type)")
       }
     }
-    if animation(forKey: Constants.backgroundColorKeyPath) != nil, let color = presentation()?.backgroundColor {
-      return .color(Color.from(cgColor: color))
+    // a gradient layer that isn't on screen yet has no presentation layer, the layer's own color still shows
+    let isAnimating = backgroundGradientLayer?.isAnimatingGradient == true || animation(forKey: Constants.backgroundColorKeyPath) != nil
+    if isAnimating, let shownLayer = presentation() {
+      return .color(Color.from(cgColor: shownLayer.backgroundColor ?? Color.clear.cgColor))
     }
     return background ?? .color(Color.from(cgColor: backgroundColor ?? Color.clear.cgColor))
   }
@@ -407,7 +409,7 @@ private extension CAGradientLayer {
     }
 
     animate(Constants.colorsKeyPath, from: from.colors.map(\.cgColor), to: to.colors.map(\.cgColor), model: model.colors.map(\.cgColor), completion: completion)
-    if from.locations != to.locations {
+    if from.locations != to.locations || from.locations != model.locations { // as many locations as colors
       animate(Constants.locationsKeyPath, from: from.locations, to: to.locations, model: model.locations)
     }
     if from.startPoint != to.startPoint {

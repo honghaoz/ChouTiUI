@@ -673,6 +673,63 @@ class CALayer_BackgroundColorTests: XCTestCase {
     withExtendedLifetime(window) {}
   }
 
+  func test_inProgressAnimation_toGradient_notShownYet() throws {
+    let backgrounds: [(background: UnifiedColor?, color: Color)] = [(.color(.red), .red), (nil, .clear)]
+    for (background, color) in backgrounds {
+      // given: a layer whose background is about to animate to a gradient
+      let (window, layer) = makeLayer(background: background)
+      layer.animateBackground(to: .linearGradient(LinearGradientColor([.green, .yellow])), timing: .linear(duration: 5))
+
+      // when: animating to another gradient before the first one shows
+      layer.animateBackground(to: .linearGradient(LinearGradientColor([.purple, .orange])), timing: .linear(duration: 5))
+
+      // then: it animates from the color on screen
+      let animation = try colorsAnimation(of: layer.backgroundGradientLayer.unwrap())
+      let expected = color == .clear ? [Color.purple, .orange].map { $0.withAlphaComponent(0).cgColor } : [color.cgColor, color.cgColor]
+      expect(animation.from) == expected
+      withExtendedLifetime(window) {}
+    }
+  }
+
+  func test_inProgressAnimation_paddedLocations() throws {
+    // given: a layer that shows a 2-color gradient, during the delay of an animation to a 3-color gradient
+    let (window, layer) = makeLayer(background: .linearGradient(LinearGradientColor([.red, .blue])))
+    layer.animateBackground(to: .linearGradient(LinearGradientColor([.green, .yellow, .purple])), timing: .linear(duration: 1, delay: 5))
+    CATransaction.flush()
+
+    // when: animating back to a 2-color gradient
+    layer.animateBackground(to: .linearGradient(LinearGradientColor([.black, .white])), timing: .linear(duration: 5))
+    CATransaction.flush()
+
+    // then: there are as many locations as colors
+    let shownLayer = try layer.backgroundGradientLayer.unwrap().presentation().unwrap()
+    expect(self.colors(of: shownLayer).count) == 3
+    expect(shownLayer.locations) == [0, 1, 1]
+    withExtendedLifetime(window) {}
+  }
+
+  func test_gradientSet_duringAnimation() throws {
+    let backgrounds: [UnifiedColor] = [.linearGradient(LinearGradientColor([.red, .blue])), .color(.red)]
+    for background in backgrounds {
+      // given: a layer whose background animates to a solid color
+      let (window, layer) = makeLayer(background: background)
+      layer.animateBackground(to: .color(.green), timing: .linear(duration: 5))
+      wait(timeout: 0.05)
+
+      // when: a gradient is set
+      layer.background = .linearGradient(LinearGradientColor([.purple, .orange]))
+
+      // then: only the gradient shows
+      expect(layer.animationKeys()) == nil
+      expect(try layer.backgroundGradientLayer.unwrap().animationKeys()) == nil
+
+      // then: the next animation starts from it
+      layer.animateBackground(to: .color(.black), timing: .linear(duration: 5))
+      expect(try self.colorsAnimation(of: layer.backgroundGradientLayer.unwrap()).from) == [Color.purple, .orange].map(\.cgColor)
+      withExtendedLifetime(window) {}
+    }
+  }
+
   func test_backgroundSet_duringAnimation() throws {
     // given: a layer whose background animates from a gradient to a solid color
     let (window, layer) = makeLayer(background: .linearGradient(LinearGradientColor([.red, .blue])))
@@ -696,6 +753,21 @@ class CALayer_BackgroundColorTests: XCTestCase {
     expect(layer.sublayers) == nil
     expect(layer.backgroundColor) == Color.yellow.cgColor
     expect(layer.animationKeys()) == nil
+    withExtendedLifetime(window) {}
+  }
+
+  func test_backgroundSet_nil_duringAnimationToNil() throws {
+    // given: a layer whose gradient background fades out
+    let (window, layer) = makeLayer(background: .linearGradient(LinearGradientColor([.red, .blue])))
+    layer.animateBackground(to: nil, timing: .linear(duration: 5))
+    let gradientLayer = try layer.backgroundGradientLayer.unwrap()
+
+    // when: the background is removed
+    layer.background = nil
+
+    // then: the animation goes on
+    expect(layer.backgroundGradientLayer) === gradientLayer
+    expect(gradientLayer.animation(forKey: "colors")) != nil
     withExtendedLifetime(window) {}
   }
 
