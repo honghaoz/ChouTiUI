@@ -137,7 +137,10 @@ struct AnimationClock {
   /// - Parameter elapsedTime: The time since the group began.
   /// - Returns: The time since the group's start, or `nil` when the group doesn't change its layer.
   func groupTime(elapsedTime: TimeInterval) -> TimeInterval? {
-    shownTime(elapsedTime: elapsedTime).map { time in
+    guard duration.isFinite else {
+      return nil // Core Animation doesn't show the animations of a group that never ends
+    }
+    return shownTime(elapsedTime: elapsedTime).map { time in
       // the animations that end with the group still show at its end
       min(curve.progress(atFraction: time / duration) * duration, duration - 2 * Constants.timeTolerance)
     }

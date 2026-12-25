@@ -455,6 +455,10 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     add("keyframes, same key times", keyframes([0, 100, 50, 80])) { ($0 as? CAKeyframeAnimation)?.keyTimes = [0, 0.5, 0.5, 1] }
     add("keyframes, additive", keyframes([0, 100, 50])) { ($0 as? CAPropertyAnimation)?.isAdditive = true }
     add("group", group([basic("position.x", 0, 100), basic("bounds.size.width", 50, 150)])) { _ in }
+    add("group, forever", group([basic("position.x", 0, 100)])) { $0.duration = .infinity }
+    add("group, forever, child stays", group([basic("position.x", 0, 100)])) { $0.duration = .infinity
+      ($0 as? CAAnimationGroup)?.animations?.first?.fillMode = .both
+    }
     add("group, ease", group([basic("position.x", 0, 100)])) { $0.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut) }
     add("group, later child", group([basic("position.x", 0, 100)])) { ($0 as? CAAnimationGroup)?.animations?.first?.beginTime = 0.3 }
     add("group, short child", group([basic("position.x", 0, 100)])) { ($0 as? CAAnimationGroup)?.animations?.first?.duration = 0.4 }
