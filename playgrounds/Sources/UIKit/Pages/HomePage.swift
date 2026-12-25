@@ -50,6 +50,7 @@ final class HomePage: ListPage {
       pageRow("Theme") { _ in ThemePage() },
       pageRow("Layer Shape") { _ in LayerShapePage() },
       pageRow("Border Metal Layer") { _ in BorderMetalLayerPage() },
+      pageRow("Animation Timeline") { _ in AnimationTimelinePage() },
     ]
     listView.rows = rows
   }

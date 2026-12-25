@@ -387,7 +387,7 @@ private extension CALayer {
 
   /// Whether the layer or one around it in the row's button fades.
   var isFadingOut: Bool {
-    sequence(first: self, next: { $0.superlayer }).contains { $0.animation(forKey: "opacity") != nil }
+    Swift.sequence(first: self, next: { $0.superlayer }).contains { $0.animation(forKey: "opacity") != nil }
   }
 }
 
