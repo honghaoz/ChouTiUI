@@ -36,7 +36,7 @@ import QuartzCore
 /// where they were on the screen.
 ///
 /// A row slides with an additive animation, so changes that follow each other quickly add up, and a scroll goes on
-/// meanwhile. A row that slides out of the view stays in the content until it's out.
+/// meanwhile. The rows that slide through the view stay in the content, wherever their places are.
 final class ListChangeAnimator {
 
   /// The transition of the added and removed rows that don't have their own.
@@ -47,10 +47,16 @@ final class ListChangeAnimator {
 
     let change: ListRowsChange
 
+    /// The height of the content before the change.
+    let oldContentHeight: CGFloat
+
     /// How far the content offset moved to keep the visible rows in place.
     let offsetChange: CGFloat
 
     let startTime: TimeInterval
+
+    /// The part of the content before the change that would have been visible since, or `nil` before the first time.
+    var visibleRange: ClosedRange<CGFloat>?
   }
 
   /// The change that the render pass in progress shows.
@@ -59,6 +65,9 @@ final class ListChangeAnimator {
     let change: ListRowsChange
     let offsetChange: CGFloat
     let isAnimated: Bool
+
+    /// Whether the change ends the slides that were running.
+    let endsSlides: Bool
   }
 
   /// A renderable of a removed row, while its transition runs.
@@ -85,16 +94,6 @@ final class ListChangeAnimator {
   /// The running slides, from the oldest change to the latest one.
   private var slides: [Slide] = []
 
-  /// When the rows that slide, or that were visible while others do, can leave the content, by the rows' indices.
-  private var slidingRows: [Int: TimeInterval] = [:]
-
-  /// The lines of the empty rows that slide, by their places below the last row.
-  private(set) var slidingEmptyRows: Range<Int> = 0 ..< 0
-
-  /// The rows and the empty rows that were visible in the last render pass.
-  private var visibleRows: Range<Int> = 0 ..< 0
-  private var visibleEmptyRows: Range<Int> = 0 ..< 0
-
   private var leavingRenderables: [ObjectIdentifier: LeavingRenderable] = [:]
 
   /// Returns the time of the layers' clock.
@@ -109,64 +108,45 @@ final class ListChangeAnimator {
 
   // MARK: - Render Pass
 
-  /// Starts showing a change in the render pass in progress, before `updateVisibleRows(_:emptyRows:)`.
+  /// Starts showing a change in the render pass in progress, before `updateVisibleRange(fromY:toY:)`.
   ///
   /// - Parameters:
   ///   - change: The change.
+  ///   - oldContentHeight: The height of the content before the change.
   ///   - offsetChange: How far the content offset moved to keep the visible rows in place.
   ///   - isAnimated: Whether the change is animated.
-  func show(_ change: ListRowsChange, offsetChange: CGFloat, isAnimated: Bool) {
-    shownChange = ShownChange(change: change, offsetChange: offsetChange, isAnimated: isAnimated)
+  func show(_ change: ListRowsChange, oldContentHeight: CGFloat, offsetChange: CGFloat, isAnimated: Bool) {
+    let now = currentTime()
+    endSlides(at: now)
+
+    // new rows that only look different, such as with another title, let the slides go on
+    let endsSlides = !isAnimated && !slides.isEmpty && !change.hasSameRows && change.movesRows
+    if endsSlides {
+      slides = []
+    }
+    shownChange = ShownChange(change: change, offsetChange: offsetChange, isAnimated: isAnimated, endsSlides: endsSlides)
     leavingRenderables.values.forEach { $0.move(by: offsetChange) }
 
-    guard !change.hasSameRows else {
-      return
+    if isAnimated, !change.hasSameRows {
+      slides.append(Slide(change: change, oldContentHeight: oldContentHeight, offsetChange: offsetChange, startTime: now))
     }
-
-    let now = currentTime()
-    endSlides(at: now)
-    guard isAnimated else {
-      slides = []
-      slidingRows = [:]
-      slidingEmptyRows = 0 ..< 0
-      return
-    }
-
-    // the rows that were visible stay in the content, also where the change moves them out of the view
-    var oldSlidingRows = slidingRows
-    for index in visibleRows {
-      oldSlidingRows[index] = now + Constants.slideDuration
-    }
-    slidingRows = [:]
-    for (oldIndex, endTime) in oldSlidingRows {
-      if let index = change.newIndex(ofOldRowAt: oldIndex) {
-        slidingRows[index] = endTime
-      }
-    }
-    slidingEmptyRows = slidingEmptyRows.union(visibleEmptyRows)
-    slides.append(Slide(change: change, offsetChange: offsetChange, startTime: now))
   }
 
-  /// Updates the rows that the render pass in progress shows.
+  /// Updates the part of the content that the render pass in progress shows.
   ///
   /// - Parameters:
-  ///   - rows: The indices of the visible rows.
-  ///   - emptyRows: The places of the visible empty rows below the last row.
-  func updateVisibleRows(_ rows: Range<Int>, emptyRows: Range<Int>) {
-    visibleRows = rows
-    visibleEmptyRows = emptyRows
+  ///   - minY: The top of the visible part.
+  ///   - maxY: The bottom of the visible part.
+  func updateVisibleRange(fromY minY: CGFloat, toY maxY: CGFloat) {
+    endSlides(at: currentTime())
 
-    guard !slides.isEmpty else {
-      return
-    }
-    // a row that scrolls out while the rows slide can still be seen, since it's not in its place yet
-    let now = currentTime()
-    endSlides(at: now)
-    if !slides.isEmpty {
-      for index in rows {
-        slidingRows[index] = now + Constants.slideDuration
-      }
-      slidingEmptyRows = slidingEmptyRows.union(emptyRows)
+    var offsetChange: CGFloat = 0
+    for index in slides.indices.reversed() {
+      offsetChange += slides[index].offsetChange
+      let oldMinY = minY - offsetChange
+      let oldMaxY = maxY - offsetChange
+      let range = slides[index].visibleRange ?? oldMinY ... oldMaxY
+      slides[index].visibleRange = min(range.lowerBound, oldMinY) ... max(range.upperBound, oldMaxY)
     }
   }
 
@@ -175,28 +155,38 @@ final class ListChangeAnimator {
     shownChange = nil
   }
 
-  /// Forgets the slides that ended, and the rows that they kept in the content.
+  /// Forgets the slides that ended.
   private func endSlides(at now: TimeInterval) {
     slides.removeAll { $0.startTime + Constants.slideDuration <= now }
-    if slides.isEmpty {
-      slidingRows = [:]
-      slidingEmptyRows = 0 ..< 0
-    } else {
-      slidingRows = slidingRows.filter { $0.value > now }
-    }
   }
 
   // MARK: - Rows
 
-  /// Returns the rows outside a range that stay in the content while they slide.
-  ///
-  /// - Parameter visibleRows: The range.
-  /// - Returns: The indices of the rows, from top to bottom.
-  func slidingRows(outside visibleRows: Range<Int>) -> [Int] {
-    guard !slidingRows.isEmpty else {
-      return []
+  /// Returns the rows that can be visible on their way to their places, from top to bottom.
+  func slidingRows() -> [Int] {
+    var rows: Set<Int> = []
+    for slide in slides {
+      if let range = slide.visibleRange {
+        rows.formUnion(slide.change.oldRows.positions.rows(fromY: range.lowerBound, toY: range.upperBound))
+      }
+      rows = Set(rows.compactMap(slide.change.newIndex(ofOldRowAt:)))
     }
-    return slidingRows.keys.filter { !visibleRows.contains($0) }.sorted()
+    return rows.sorted()
+  }
+
+  /// Returns the empty rows that can be visible on their way to their places, by their places below the last row.
+  func slidingEmptyRows() -> Range<Int> {
+    slides.reduce(0 ..< 0) { rows, slide in
+      guard let range = slide.visibleRange else {
+        return rows
+      }
+      let rowsHeight = slide.change.oldRows.positions.height
+      return rows.union(ListEmptyRowsNode.rows(
+        fromY: range.lowerBound - rowsHeight,
+        toY: range.upperBound - rowsHeight,
+        height: slide.oldContentHeight - rowsHeight
+      ))
+    }
   }
 
   /// Whether the items that the render pass in progress shows need `animate(_:ofRowAt:height:)`.
@@ -225,6 +215,13 @@ final class ListChangeAnimator {
   private func prepareToMove(_ renderable: Renderable, context: RenderableUpdateContext) {
     guard let shownChange, context.updateType != .insert else {
       return
+    }
+
+    if shownChange.endsSlides {
+      let layer = renderable.layer
+      for key in layer.animationKeys() ?? [] where key.hasPrefix(Constants.slideKey) {
+        layer.removeAnimation(forKey: key)
+      }
     }
 
     let y = shownChange.change.hasSameRows ? context.oldFrame.minY + shownChange.offsetChange : context.newFrame.minY
@@ -266,6 +263,7 @@ final class ListChangeAnimator {
       return
     }
     layer.animate(
+      key: Constants.slideKey,
       keyPath: "position",
       timing: .easeInEaseOut(duration: Constants.slideDuration),
       from: { _ in CGPoint(x: 0, y: distance) },
@@ -334,6 +332,8 @@ final class ListChangeAnimator {
   // MARK: - Constants
 
   private enum Constants {
+
+    static let slideKey = "io.chouti.ListChangeAnimator.slide"
 
     /// How long a row takes to slide to its place, which is how long ComposeUI's default transitions take.
     static let slideDuration: TimeInterval = Animations.defaultAnimationDuration

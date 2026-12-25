@@ -86,7 +86,7 @@ struct ListRowsNode: ComposeNode {
 
     let isVisible = visibleBounds.intersects(CGRect(origin: .zero, size: size))
     let visibleRows = isVisible ? positions.rows(fromY: visibleBounds.minY, toY: visibleBounds.maxY) : 0 ..< 0
-    let slidingRows = changeAnimator.slidingRows(outside: visibleRows)
+    let slidingRows = changeAnimator.slidingRows()
 
     // the items are in the order of their rows
     for index in slidingRows where index < visibleRows.lowerBound {
@@ -95,7 +95,7 @@ struct ListRowsNode: ComposeNode {
     for index in visibleRows {
       renderRow(at: index, positions: positions, context: context, visibleBounds: visibleBounds, into: &items)
     }
-    for index in slidingRows where index >= visibleRows.lowerBound {
+    for index in slidingRows where index >= visibleRows.upperBound {
       renderRow(at: index, positions: positions, context: context, visibleBounds: nil, into: &items)
     }
   }

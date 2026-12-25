@@ -53,6 +53,11 @@ final class ListRowIds {
     ids[index]
   }
 
+  /// Returns whether other ids are the same, in the same order.
+  func hasSameIds(as other: ListRowIds) -> Bool {
+    ids == other.ids
+  }
+
   /// Returns the index of a row.
   ///
   /// - Parameter id: The row's id.

@@ -103,7 +103,7 @@ public final class ListView: ComposeView {
   private let changeAnimator = ListChangeAnimator()
 
   /// Where the list was scrolled to as the render pass started, since a new content size can move it.
-  private var scrollBeforeLayout: (offset: CGFloat, range: ClosedRange<CGFloat>) = (0, 0 ... 0)
+  private var scrollBeforeLayout: (offset: CGFloat, range: ClosedRange<CGFloat>, contentHeight: CGFloat) = (0, 0 ... 0, 0)
 
   /// The id of the row that stays highlighted after a tap.
   private var selectedRowId: String? {
@@ -147,7 +147,7 @@ public final class ListView: ComposeView {
     }
     onWillLayout { [unowned self] _, _ in // swiftlint:disable:this unowned_variable_capture
       changeAnimator.endPass()
-      scrollBeforeLayout = (contentOffset.y, contentOffsetRange(contentHeight: contentSize.height))
+      scrollBeforeLayout = (contentOffset.y, contentOffsetRange(contentHeight: contentSize.height), contentSize.height)
     }
     onWillRender { [unowned self] _, context in // swiftlint:disable:this unowned_variable_capture
       willRender(context)
@@ -207,8 +207,7 @@ public final class ListView: ComposeView {
       return
     }
 
-    let positions = rows.positions
-    if let shownRows, shownRows.positions !== positions {
+    if let shownRows, shownRows.positions !== rows.positions {
       let change = ListRowsChange(oldRows: shownRows, newRows: rows)
       contentOffset.y = ListScrollPosition.contentOffset(
         from: scrollBeforeLayout.offset,
@@ -218,22 +217,23 @@ public final class ListView: ComposeView {
       )
       changeAnimator.show(
         change,
+        oldContentHeight: scrollBeforeLayout.contentHeight,
         offsetChange: contentOffset.y - scrollBeforeLayout.offset,
-        isAnimated: context.renderType == .refresh(isAnimated: true)
+        isAnimated: context.renderType == .refresh(isAnimated: true) && !isAnimationDisabled
       )
     }
     shownRows = rows
 
-    let minY = contentOffset.y
-    let maxY = minY + context.renderBounds.height
-    changeAnimator.updateVisibleRows(
-      positions.rows(fromY: minY, toY: maxY),
-      emptyRows: ListEmptyRowsNode.rows(
-        fromY: minY - positions.height,
-        toY: maxY - positions.height,
-        height: context.contentSize.height - positions.height
-      )
-    )
+    changeAnimator.updateVisibleRange(fromY: contentOffset.y, toY: contentOffset.y + context.renderBounds.height)
+  }
+
+  /// Whether `animationBehavior` turns all animations off.
+  private var isAnimationDisabled: Bool {
+    if case .disabled = animationBehavior {
+      return true
+    } else {
+      return false
+    }
   }
 
   /// Returns the content offsets that the list rests between.

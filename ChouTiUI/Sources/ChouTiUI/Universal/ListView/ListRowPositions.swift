@@ -55,6 +55,11 @@ final class ListRowPositions {
     positions[positions.count - 1]
   }
 
+  /// Returns whether the rows of other positions are at the same places.
+  func hasSamePositions(as other: ListRowPositions) -> Bool {
+    positions == other.positions
+  }
+
   /// Returns the y position of a row's top.
   ///
   /// - Parameter index: The row's index, or the number of rows for the last row's bottom.

@@ -73,6 +73,16 @@ class ListRowsChangeTests: XCTestCase {
     expect((0 ... 2).map(change.oldIndex(ofNewRowAt:))) == [0, 1, 2]
   }
 
+  func test_movesRows() {
+    // then: only the same ids at the same places move nothing
+    let rows = makeRows(["a", "b"])
+    expect(ListRowsChange(oldRows: rows, newRows: makeRows(["a", "b"])).movesRows) == false
+    expect(ListRowsChange(oldRows: rows, newRows: makeRows(["b", "a"])).movesRows) == true
+    expect(ListRowsChange(oldRows: rows, newRows: makeRows(["a"])).movesRows) == true
+    let tallRows = ListRowsChange.Rows(ids: ListRowIds(["a", "b"]), positions: ListRowPositions(heights: [48, 60]))
+    expect(ListRowsChange(oldRows: rows, newRows: tallRows).movesRows) == true
+  }
+
   // MARK: - Helpers
 
   private func makeRows(_ ids: [String]) -> ListRowsChange.Rows {

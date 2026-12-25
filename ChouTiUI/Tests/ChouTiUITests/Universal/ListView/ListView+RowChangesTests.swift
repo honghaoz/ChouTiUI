@@ -273,6 +273,7 @@ class ListView_RowChangesTests: XCTestCase {
 
     // then: row 9 is gone as the list scrolls after the slides
     expect(self.titles(in: listView)) == ids(0 ..< 5) + ["x"] + ids(5 ..< 10)
+    expect(self.isSliding(listView)).toEventually(beEqual(to: false))
     expect(self.titlesAfterScroll(in: listView)).toEventually(beEqual(to: ids(0 ..< 5) + ["x"] + ids(5 ..< 9)))
   }
 
@@ -370,11 +371,28 @@ class ListView_RowChangesTests: XCTestCase {
     expect(self.fadingRows(in: listView).contains("15")) == false
   }
 
+  func test_scrollDuringSlides_animation() {
+    // given: a list at its top, whose rows slide down after a row was added
+    let (listView, window) = makeListView(ids(0 ..< 100))
+    defer { window.close() }
+    change(listView, to: ["x"] + ids(0 ..< 100), animated: true)
+
+    // when: it scrolls down by a row
+    scroll(listView, to: 48)
+
+    // then: the rows fill the view, also where they are now
+    let lastRow = listView.listButtons.max { $0.frame.maxY < $1.frame.maxY }
+    expect(self.title(of: lastRow)) == "10"
+    expect(lastRow?.unsafeLayer.slideDistances) == [-48]
+    expect(lastRow?.frame.maxY) == 48 + 480 + 48
+  }
+
   func test_scroll_animation() {
     // given: a list whose rows changed before
     let (listView, window) = makeListView(ids(0 ..< 100))
     defer { window.close() }
     change(listView, to: ids(1 ..< 5) + ids(6 ..< 100), animated: true)
+    expect(self.isSliding(listView)).toEventually(beEqual(to: false))
     expect(self.titlesAfterScroll(in: listView)).toEventually(beEqual(to: ids(1 ..< 5) + ids(6 ..< 12)))
 
     // when: it scrolls to other rows
@@ -403,6 +421,44 @@ class ListView_RowChangesTests: XCTestCase {
 
     // then: they are in place at once
     expect(self.titles(in: listView)) == ["x"] + ids(1 ..< 10)
+    expect(self.isSliding(listView)) == false
+    expect(self.fadingRows(in: listView)) == []
+  }
+
+  func test_notAnimated_duringSlides() {
+    // given: a list whose rows slide after a row was added
+    let (listView, window) = makeListView(["a", "b"])
+    defer { window.close() }
+    change(listView, to: ["x", "a", "b"], animated: true)
+    expect(self.slides(in: listView)["a"]) == [-48]
+
+    // when: a row gets another title without an animation
+    listView.setRows([row("x"), ListRow(id: "a", title: "a2") {}, row("b")], animated: false)
+    listView.refresh(animated: false)
+
+    // then: the rows still slide
+    expect(self.slides(in: listView)["a2"]) == [-48]
+
+    // when: the added row is removed without an animation
+    change(listView, to: ["a", "b"], animated: false)
+
+    // then: the rows and the separators below them are in place at once
+    expect(self.isSliding(listView)) == false
+    expect(listView.layers(withColor: ListStyle.separatorColor).contains { !$0.slideAnimations.isEmpty }) == false
+  }
+
+  func test_disabledAnimations() {
+    // given: a list whose animations are turned off
+    let (listView, window) = makeListView(ids(0 ..< 100))
+    defer { window.close() }
+    listView.animationBehavior = .disabled
+
+    // when: rows change
+    change(listView, to: ["x"] + ids(1 ..< 100), animated: true)
+    change(listView, to: ["y", "x"] + ids(1 ..< 100), animated: true)
+
+    // then: they are in place at once
+    expect(self.titles(in: listView)) == ["y", "x"] + ids(1 ..< 9)
     expect(self.isSliding(listView)) == false
     expect(self.fadingRows(in: listView)) == []
   }
@@ -439,6 +495,13 @@ class ListView_RowChangesTests: XCTestCase {
     // then: they slide with the last row
     expect(self.slides(in: listView)["b"]) == [-48]
     expect(separatorSlides()) == [[], []] + Array(repeating: [-48], count: 9)
+
+    // when: rows fill the view
+    change(listView, to: ["a", "x", "b"] + ids(0 ..< 10), animated: true)
+
+    // then: they slide out of the view
+    let separators = listView.layers(withColor: ListStyle.separatorColor).filter { $0.slideDistances == [-48, -480] }
+    expect(separators.count) == 8
   }
 
   // MARK: - Transition

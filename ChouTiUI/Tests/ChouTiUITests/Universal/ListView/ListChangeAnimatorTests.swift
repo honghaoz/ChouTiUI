@@ -43,100 +43,139 @@ class ListChangeAnimatorTests: XCTestCase {
     // given: a list that shows its rows 2 to 5
     var time: TimeInterval = 100
     let animator = ListChangeAnimator(currentTime: { time })
-    animator.updateVisibleRows(2 ..< 6, emptyRows: 0 ..< 0)
+    animator.updateVisibleRange(fromY: 96, toY: 288)
     expect(animator.movesItems) == false
-    expect(animator.slidingRows(outside: 2 ..< 6)) == []
+    expect(animator.slidingRows()) == []
 
     // when: a change adds two rows above row 4 and removes row 3
-    animator.show(makeChange(from: rows(0 ..< 10), to: ["0", "1", "2", "x", "y"] + rows(4 ..< 10)), offsetChange: 0, isAnimated: true)
-    animator.updateVisibleRows(2 ..< 6, emptyRows: 0 ..< 0)
+    animator.show(makeChange(from: rows(0 ..< 10), to: ["0", "1", "2", "x", "y"] + rows(4 ..< 10)), oldContentHeight: 480, offsetChange: 0, isAnimated: true)
+    animator.updateVisibleRange(fromY: 96, toY: 288)
     animator.endPass()
 
-    // then: row 5 stays while it slides out of the visible area
+    // then: the rows that were visible stay, also row 5, which slides out of the visible area
     expect(animator.movesItems) == true
-    expect(animator.slidingRows(outside: 2 ..< 6)) == [6]
+    expect(animator.slidingRows()) == [2, 5, 6]
 
     // when: it scrolls while the rows slide
     time += 0.1
-    animator.updateVisibleRows(4 ..< 8, emptyRows: 0 ..< 0)
+    animator.updateVisibleRange(fromY: 192, toY: 384)
 
-    // then: the rows that it scrolled past stay too
-    expect(animator.slidingRows(outside: 4 ..< 8)) == [2, 3]
+    // then: the rows that would be visible before the change are there too, since they aren't in their places yet
+    expect(animator.slidingRows()) == [2, 5, 6, 7, 8]
 
     // when: the slides end
     time += 0.5
-    animator.updateVisibleRows(5 ..< 9, emptyRows: 0 ..< 0)
+    animator.updateVisibleRange(fromY: 240, toY: 432)
 
-    // then: only the visible rows are left
-    expect(animator.slidingRows(outside: 5 ..< 9)) == []
+    // then: no row stays
+    expect(animator.slidingRows()) == []
     expect(animator.movesItems) == false
+  }
+
+  func test_slidingRows_offsetChange() {
+    // given: a list that shows its rows 4 and 5
+    let animator = ListChangeAnimator(currentTime: { 100 })
+
+    // when: a row is added above them, and the content offset follows
+    animator.show(makeChange(from: rows(0 ..< 10), to: ["x"] + rows(0 ..< 10)), oldContentHeight: 480, offsetChange: 48, isAnimated: true)
+    animator.updateVisibleRange(fromY: 240, toY: 336)
+    animator.endPass()
+
+    // then: these are the rows that stay
+    expect(animator.slidingRows()) == [5, 6]
+
+    // when: another row is added above
+    animator.show(makeChange(from: ["x"] + rows(0 ..< 10), to: ["y", "x"] + rows(0 ..< 10)), oldContentHeight: 528, offsetChange: 48, isAnimated: true)
+    animator.updateVisibleRange(fromY: 288, toY: 384)
+    animator.endPass()
+
+    // then: they still are
+    expect(animator.slidingRows()) == [6, 7]
   }
 
   func test_slidingRows_changesInARow() {
     // given: a list that shows its first two rows, and a change that moves them down by three
     var time: TimeInterval = 100
     let animator = ListChangeAnimator(currentTime: { time })
-    animator.updateVisibleRows(0 ..< 2, emptyRows: 0 ..< 0)
-    animator.show(makeChange(from: rows(0 ..< 4), to: ["x", "y", "z"] + rows(0 ..< 4)), offsetChange: 0, isAnimated: true)
-    animator.updateVisibleRows(0 ..< 2, emptyRows: 0 ..< 0)
+    animator.show(makeChange(from: rows(0 ..< 4), to: ["x", "y", "z"] + rows(0 ..< 4)), oldContentHeight: 192, offsetChange: 0, isAnimated: true)
+    animator.updateVisibleRange(fromY: 0, toY: 96)
     animator.endPass()
-    expect(animator.slidingRows(outside: 0 ..< 2)) == [3, 4]
+    expect(animator.slidingRows()) == [3, 4]
 
     // when: another change follows, which removes the first added row and the first old one
     time += 0.2
-    animator.show(makeChange(from: ["x", "y", "z"] + rows(0 ..< 4), to: ["y", "z"] + rows(1 ..< 4)), offsetChange: 0, isAnimated: true)
-    animator.updateVisibleRows(0 ..< 2, emptyRows: 0 ..< 0)
+    animator.show(makeChange(from: ["x", "y", "z"] + rows(0 ..< 4), to: ["y", "z"] + rows(1 ..< 4)), oldContentHeight: 336, offsetChange: 0, isAnimated: true)
+    animator.updateVisibleRange(fromY: 0, toY: 96)
     animator.endPass()
 
-    // then: the old row that is left still stays
-    expect(animator.slidingRows(outside: 0 ..< 2)) == [2]
+    // then: the rows that are left still stay
+    expect(animator.slidingRows()) == [0, 2]
 
-    // when: its slide ends, but the later change's doesn't
+    // when: the first change's slides end, but the later one's don't
     time += 0.2
-    animator.updateVisibleRows(0 ..< 2, emptyRows: 0 ..< 0)
+    animator.updateVisibleRange(fromY: 0, toY: 96)
 
-    // then: it's gone
-    expect(animator.slidingRows(outside: 0 ..< 2)) == []
+    // then: only the row that slides stays
+    expect(animator.slidingRows()) == [0]
     expect(animator.movesItems) == true
   }
 
   func test_slidingRows_notAnimated() {
     // given: a list whose rows slide
     let animator = ListChangeAnimator(currentTime: { 100 })
-    animator.updateVisibleRows(0 ..< 2, emptyRows: 0 ..< 3)
-    animator.show(makeChange(from: rows(0 ..< 2), to: ["x", "y"] + rows(0 ..< 2)), offsetChange: 0, isAnimated: true)
-    animator.updateVisibleRows(0 ..< 2, emptyRows: 0 ..< 1)
+    animator.show(makeChange(from: rows(0 ..< 2), to: ["x", "y"] + rows(0 ..< 2)), oldContentHeight: 240, offsetChange: 0, isAnimated: true)
+    animator.updateVisibleRange(fromY: 0, toY: 240)
     animator.endPass()
-    expect(animator.slidingRows(outside: 0 ..< 2)) == [2, 3]
-    expect(animator.slidingEmptyRows) == 0 ..< 3
+    expect(animator.slidingRows()) == [2, 3]
+    expect(animator.slidingEmptyRows()) == 0 ..< 3
 
-    // when: a change isn't animated
-    animator.show(makeChange(from: ["x", "y"] + rows(0 ..< 2), to: rows(0 ..< 2)), offsetChange: 0, isAnimated: false)
-    animator.updateVisibleRows(0 ..< 2, emptyRows: 0 ..< 3)
+    // when: the same rows are set again without an animation, such as for a new title
+    let ids = ["x", "y"] + rows(0 ..< 2)
+    animator.show(makeChange(from: ids, to: ids), oldContentHeight: 240, offsetChange: 0, isAnimated: false)
+    animator.updateVisibleRange(fromY: 0, toY: 240)
+    animator.endPass()
+
+    // then: the slides go on
+    expect(animator.slidingRows()) == [2, 3]
+
+    // when: rows are removed without an animation
+    animator.show(makeChange(from: ids, to: rows(0 ..< 2)), oldContentHeight: 240, offsetChange: 0, isAnimated: false)
+    animator.updateVisibleRange(fromY: 0, toY: 240)
     animator.endPass()
 
     // then: no row slides
-    expect(animator.slidingRows(outside: 0 ..< 2)) == []
-    expect(animator.slidingEmptyRows) == 0 ..< 0
+    expect(animator.slidingRows()) == []
+    expect(animator.slidingEmptyRows()) == 0 ..< 0
     expect(animator.movesItems) == false
   }
 
   func test_slidingEmptyRows() {
-    // given: a short list that shows four empty rows
+    // given: a short list with space for four empty rows
     var time: TimeInterval = 100
     let animator = ListChangeAnimator(currentTime: { time })
-    animator.updateVisibleRows(0 ..< 1, emptyRows: 0 ..< 4)
 
     // when: a row is added, which leaves space for three
-    animator.show(makeChange(from: ["0"], to: ["0", "x"]), offsetChange: 0, isAnimated: true)
-    animator.updateVisibleRows(0 ..< 2, emptyRows: 0 ..< 3)
+    animator.show(makeChange(from: ["0"], to: ["0", "x"]), oldContentHeight: 240, offsetChange: 0, isAnimated: true)
+    animator.updateVisibleRange(fromY: 0, toY: 240)
     animator.endPass()
 
     // then: all four stay until the slides end
-    expect(animator.slidingEmptyRows) == 0 ..< 4
+    expect(animator.slidingEmptyRows()) == 0 ..< 4
     time += 1
-    animator.updateVisibleRows(0 ..< 2, emptyRows: 0 ..< 3)
-    expect(animator.slidingEmptyRows) == 0 ..< 0
+    animator.updateVisibleRange(fromY: 0, toY: 240)
+    expect(animator.slidingEmptyRows()) == 0 ..< 0
+  }
+
+  func test_slidingEmptyRows_longList() {
+    // given: a list without empty rows, which is held past its bottom
+    let animator = ListChangeAnimator(currentTime: { 100 })
+
+    // when: a row is removed
+    animator.show(makeChange(from: rows(0 ..< 10), to: rows(1 ..< 10)), oldContentHeight: 480, offsetChange: 0, isAnimated: true)
+    animator.updateVisibleRange(fromY: 288, toY: 600)
+
+    // then: there are no empty rows below it
+    expect(animator.slidingEmptyRows()) == 0 ..< 0
   }
 
   func test_transition() throws {
@@ -179,7 +218,7 @@ class ListChangeAnimatorTests: XCTestCase {
     expect(events) == []
 
     // when: a change removes "a" and adds "b"
-    animator.show(makeChange(from: ["a", "c"], to: ["b", "c"]), offsetChange: 0, isAnimated: true)
+    animator.show(makeChange(from: ["a", "c"], to: ["b", "c"]), oldContentHeight: 480, offsetChange: 0, isAnimated: true)
 
     // then: only these rows run it
     expect(try insert("c")) == true
@@ -213,7 +252,7 @@ class ListChangeAnimatorTests: XCTestCase {
     // given: an animator without a transition, that shows a change
     let animator = ListChangeAnimator()
     animator.rowTransition = .none
-    animator.show(makeChange(from: ["a"], to: ["b"]), offsetChange: 0, isAnimated: true)
+    animator.show(makeChange(from: ["a"], to: ["b"]), oldContentHeight: 480, offsetChange: 0, isAnimated: true)
     let renderable = Renderable.layer(CALayer())
     var completed: [String] = []
 
@@ -243,7 +282,7 @@ class ListChangeAnimatorTests: XCTestCase {
     )
     let layer = CALayer()
     layer.frame = CGRect(x: 0, y: 480, width: 320, height: 48)
-    animator.show(makeChange(from: ["a", "b"], to: ["x", "b"]), offsetChange: 20, isAnimated: true)
+    animator.show(makeChange(from: ["a", "b"], to: ["x", "b"]), oldContentHeight: 480, offsetChange: 20, isAnimated: true)
     try animator.transition(for: ListRow(id: "a", title: "a")).remove.unwrap().animate(
       renderable: .layer(layer),
       context: RenderableTransition.RemoveTransition.Context(contentView: nil),
@@ -255,7 +294,7 @@ class ListChangeAnimatorTests: XCTestCase {
     expect(layer.frame.minY) == 500
 
     // when: another change moves the content offset
-    animator.show(makeChange(from: ["x", "b"], to: ["b"]), offsetChange: -48, isAnimated: true)
+    animator.show(makeChange(from: ["x", "b"], to: ["b"]), oldContentHeight: 480, offsetChange: -48, isAnimated: true)
     animator.endPass()
 
     // then: the row follows it
@@ -263,7 +302,7 @@ class ListChangeAnimatorTests: XCTestCase {
 
     // when: the transition ends, and the content offset moves again
     finish?()
-    animator.show(makeChange(from: ["b"], to: ["x", "b"]), offsetChange: 48, isAnimated: true)
+    animator.show(makeChange(from: ["b"], to: ["x", "b"]), oldContentHeight: 480, offsetChange: 48, isAnimated: true)
 
     // then: the layer, which can show another row now, stays
     expect(layer.frame.minY) == 452

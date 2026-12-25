@@ -98,20 +98,19 @@ class ListRowsNodeTests: XCTestCase {
     }
     let node = makeNode(newIds.map { ListRow(id: $0, title: $0) }, changeAnimator: animator)
     let bounds = CGRect(x: 0, y: 240, width: 320, height: 96)
-    animator.updateVisibleRows(4 ..< 6, emptyRows: 0 ..< 0)
 
     // then: only the visible rows are made without a change
     expect(node.renderableItems(in: bounds).map(\.frame.minY)) == [240, 288]
 
     // when: the change is animated
-    animator.show(ListRowsChange(oldRows: makeRows(ids), newRows: makeRows(newIds)), offsetChange: 0, isAnimated: true)
-    animator.updateVisibleRows(5 ..< 7, emptyRows: 0 ..< 0)
+    animator.show(ListRowsChange(oldRows: makeRows(ids), newRows: makeRows(newIds)), oldContentHeight: 480, offsetChange: 0, isAnimated: true)
+    animator.updateVisibleRange(fromY: 192, toY: 288)
 
     // then: the rows that slide away are there too, in the order of the rows
     expect(node.renderableItems(in: bounds).map(\.frame)) == [0, 240, 288, 528].map { CGRect(x: 0, y: $0, width: 320, height: 48) }
 
-    // then: also as the rows are scrolled out of the view
-    expect(node.renderableItems(in: CGRect(x: 0, y: 600, width: 320, height: 96)).map(\.frame.minY)) == [0, 240, 288, 528]
+    // then: also as the list scrolls to its end
+    expect(node.renderableItems(in: CGRect(x: 0, y: 600, width: 320, height: 96)).map(\.frame.minY)) == [0, 528]
   }
 
   func test_ids() {

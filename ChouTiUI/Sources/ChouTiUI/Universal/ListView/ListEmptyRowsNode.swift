@@ -82,6 +82,11 @@ struct ListEmptyRowsNode: ComposeNode {
 
   private(set) var size: CGSize = .zero
 
+  /// The separators can slide out of the view when the rows leave no space for the node, so it's always rendered.
+  var renderableItemsBounds: CGRect {
+    .infinite
+  }
+
   mutating func layout(containerSize: CGSize, context: ComposeNodeLayoutContext) -> ComposeNodeSizing {
     size = containerSize
     return ComposeNodeSizing(width: .flexible, height: .flexible)
@@ -90,7 +95,7 @@ struct ListEmptyRowsNode: ComposeNode {
   func render(visibleBounds: CGRect, into items: inout [RenderableItem]) {
     let isVisible = visibleBounds.intersects(CGRect(origin: .zero, size: size))
     let visibleRows = isVisible ? Self.rows(fromY: visibleBounds.minY, toY: visibleBounds.maxY, height: size.height) : 0 ..< 0
-    let rows = visibleRows.union(changeAnimator.slidingEmptyRows)
+    let rows = visibleRows.union(changeAnimator.slidingEmptyRows())
     for row in rows {
       let separator = LayerItem<CALayer>(
         id: .custom("separator-\(row)"),

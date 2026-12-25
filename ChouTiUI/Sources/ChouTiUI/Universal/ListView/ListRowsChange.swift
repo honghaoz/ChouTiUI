@@ -50,6 +50,11 @@ struct ListRowsChange {
     oldRows.ids === newRows.ids
   }
 
+  /// Whether the change adds, removes or moves a row, or changes a row's height.
+  var movesRows: Bool {
+    !oldRows.ids.hasSameIds(as: newRows.ids) || !oldRows.positions.hasSamePositions(as: newRows.positions)
+  }
+
   /// Returns where a row was before the change.
   ///
   /// - Parameter index: The row's index after the change.
