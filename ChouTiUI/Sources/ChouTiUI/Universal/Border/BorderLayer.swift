@@ -615,11 +615,7 @@ private class MaskShapeLayer: CAShapeLayer {
 
     // set up mask layer
     let maskLayer = BaseCAShapeLayer()
-    maskLayer.frame = bounds
-    mask = maskLayer
-
-    // make sure the mask layer follow the host layer's bounds
-    addFullSizeTrackingLayer(maskLayer)
+    setFullSizeMask(maskLayer)
 
     // keep mask paths in sync with live frame changes when frame is animated.
     maskLayer.path = self.maskPath(bounds)

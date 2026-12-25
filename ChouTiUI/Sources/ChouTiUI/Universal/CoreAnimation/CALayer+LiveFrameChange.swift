@@ -35,6 +35,7 @@ import ChouTi
 private extension CALayer {
 
   private enum AssociateKey {
+    static let animationsToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let positionToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let boundsToken = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let frameChangeBlocks = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
@@ -43,6 +44,12 @@ private extension CALayer {
     static let tickCount = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let lastFrame = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
     static let lastNotifiedFrames = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  }
+
+  /// The token for the animations change listener.
+  private var animationsToken: CancellableToken? {
+    get { getAssociatedObject(for: AssociateKey.animationsToken) as? CancellableToken }
+    set { setAssociatedObject(newValue, for: AssociateKey.animationsToken) }
   }
 
   /// The token for the position change listener.
@@ -147,6 +154,15 @@ public extension CALayer {
   }
 
   private func setUpFrameObservation() {
+    if animationsToken == nil {
+      // an animation can change without a frame change, such as when a paused animation is scrubbed or resumed
+      animationsToken = onAnimationsChange { [weak self] _ in
+        RunLoop.main.perform(inModes: [.common]) {
+          self?.onFrameAnimationsChange()
+        }
+      }
+    }
+
     if positionToken == nil {
       positionToken = onPositionChange { [weak self] layer, old, new in
         // schedule to the next run loop to make sure the animation added after the position change can be found
@@ -175,6 +191,8 @@ public extension CALayer {
   }
 
   private func tearDownFrameObservation() {
+    animationsToken?.cancel()
+    animationsToken = nil
     positionToken?.cancel()
     positionToken = nil
     boundsToken?.cancel()
@@ -199,8 +217,15 @@ public extension CALayer {
     tickCount = 0
   }
 
+  private func onFrameAnimationsChange() {
+    let maxDuration = getMaxAnimationDuration(keyPaths: Constants.positionKeyPaths + Constants.boundsKeyPaths)
+    if maxDuration > 0, !frameChangeBlocks.isEmpty {
+      startDisplayRun(for: maxDuration)
+    }
+  }
+
   private func onPositionChange(oldPosition: CGPoint, newPosition: CGPoint) {
-    let maxDuration = getMaxAnimationDuration(keyPaths: ["position", "position.x", "position.y"])
+    let maxDuration = getMaxAnimationDuration(keyPaths: Constants.positionKeyPaths)
     guard maxDuration > 0 else {
       // no position animation, use model value
       notifyFrameChangeBlocks(with: self.frame)
@@ -211,7 +236,7 @@ public extension CALayer {
   }
 
   private func onBoundsChange(oldBounds: CGRect, newBounds: CGRect) {
-    let maxDuration = getMaxAnimationDuration(keyPaths: ["bounds", "bounds.size", "bounds.size.width", "bounds.size.height"])
+    let maxDuration = getMaxAnimationDuration(keyPaths: Constants.boundsKeyPaths)
     guard maxDuration > 0 else {
       // no bounds animation, use model value
       notifyFrameChangeBlocks(with: self.frame)
@@ -247,13 +272,10 @@ public extension CALayer {
   }
 
   private func getMaxAnimationDuration(keyPaths: [String]) -> TimeInterval {
-    var maxDuration: TimeInterval = 0
-    for key in animationKeys() ?? [] {
-      if let animation = animation(forKey: key) as? CAPropertyAnimation, keyPaths.contains(animation.keyPath ?? "") {
-        maxDuration = max(maxDuration, animation.duration)
-      }
-    }
-    return maxDuration
+    animations()
+      .filter { $0.animates(keyPaths: keyPaths) }
+      .map(\.duration)
+      .max() ?? 0
   }
 
   private func tick(now: TimeInterval = CACurrentMediaTime()) {
@@ -291,13 +313,11 @@ public extension CALayer {
     var widthDelta: CGFloat = 0
     var heightDelta: CGFloat = 0
 
-    for animation in self.animations() {
+    let frameKeyPaths = Constants.positionKeyPaths + Constants.boundsKeyPaths
+    for animation in self.animations() where animation.animates(keyPaths: frameKeyPaths) {
       guard let animation = animation as? CABasicAnimation else {
-        // layer's implicit animations can have "transition" (CATransition), skip it
-        if animation is CATransition {
-          continue
-        }
-        ChouTi.assertFailure("not CAPropertyAnimation: \(animation)")
+        // the progress of other animations can't be computed ahead, so use the frame on screen
+        notifyFrameChangeBlocks(with: presentation()?.frame ?? self.frame)
         return
       }
 
@@ -305,6 +325,12 @@ public extension CALayer {
         // skip the animation if it's not added in the render tree (begin time is negative)
         // use the last frame for the frame change blocks
         notifyFrameChangeBlocks(with: lastFrame)
+        return
+      }
+
+      guard animation.speed == 1, animation.timeOffset == 0 else {
+        // paused or scrubbed, use the frame on screen
+        notifyFrameChangeBlocks(with: presentation()?.frame ?? self.frame)
         return
       }
 
@@ -419,6 +445,13 @@ public extension CALayer {
   }
 }
 
+// MARK: - Constants
+
+private enum Constants {
+  static let positionKeyPaths = ["position", "position.x", "position.y"]
+  static let boundsKeyPaths = ["bounds", "bounds.size", "bounds.size.width", "bounds.size.height"]
+}
+
 // MARK: - Testing
 
 #if DEBUG
@@ -458,12 +491,21 @@ extension CALayer.Test {
 
 private extension CAAnimation {
 
+  /// Returns whether the animation, or an animation in the group, animates one of the key paths.
+  func animates(keyPaths: [String]) -> Bool {
+    if let group = self as? CAAnimationGroup {
+      return (group.animations ?? []).contains { $0.animates(keyPaths: keyPaths) }
+    }
+    return (self as? CAPropertyAnimation)?.keyPath.map { keyPaths.contains($0) } ?? false
+  }
+
   private static let beginTimeModeKey = String("emiTnigeb".reversed() + "Mode") // beginTimeMode
 
   func hasResolvedBeginTime() -> Bool {
     // non-zero: the begin time is used as set. it's zero when just added to the layer, until it's resolved at commit,
     //           or positive when set when added, as ComposeUI's animations do
     // absolute: the begin time is resolved to a positive time at commit
+    // relative: the begin time is an offset from the commit, as UIKit sets when it pauses an animation
 
     guard let beginTimeMode = value(forKey: Self.beginTimeModeKey) as? String else {
       ChouTi.assertFailure("beginTimeMode is not set")
@@ -474,6 +516,8 @@ private extension CAAnimation {
     case "absolute",
          "non-zero":
       return beginTime > 0
+    case "relative":
+      return false
     default:
       ChouTi.assertFailure("unknown beginTimeMode: \(beginTimeMode)")
       return false

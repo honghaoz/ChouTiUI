@@ -1,0 +1,180 @@
+//
+//  FullSizeLayerTracker.swift
+//  ChouTiUI
+//
+//  Created by Honghao Zhang on 12/23/26.
+//  Copyright © 2020 Honghao Zhang.
+//
+//  MIT License
+//
+//  Copyright (c) 2020 Honghao Zhang (github.com/honghaoz)
+//
+//  Permission is hereby granted, free of charge, to any person obtaining a copy
+//  of this software and associated documentation files (the "Software"), to
+//  deal in the Software without restriction, including without limitation the
+//  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+//  sell copies of the Software, and to permit persons to whom the Software is
+//  furnished to do so, subject to the following conditions:
+//
+//  The above copyright notice and this permission notice shall be included in
+//  all copies or substantial portions of the Software.
+//
+//  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+//  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+//  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+//  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+//  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+//  FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+//  IN THE SOFTWARE.
+//
+
+import QuartzCore
+
+import ChouTi
+@_spi(Private) import ComposeUI
+
+/// Keeps a host layer's full size sublayers and mask at its bounds, including while the bounds animate.
+///
+/// A tracked layer has a copy of each of the host layer's bounds animations. The copies are updated whenever the host
+/// layer's animations change, so the tracked layer moves with the host layer however its animations are made: stacked,
+/// interrupted, paused or removed.
+///
+/// A layer is no longer tracked as soon as it leaves the host layer.
+final class FullSizeLayerTracker {
+
+  /// A layer that follows the host layer.
+  private final class TrackedLayer {
+
+    /// The copies of one of the host layer's animations.
+    ///
+    /// The animations are weak, since nothing tells when they finish. An animation retains its delegate, which can retain
+    /// the host layer.
+    struct Copies {
+      let source: WeakBox<CAAnimation>
+      let animations: [(key: String, animation: WeakBox<CAAnimation>)]
+    }
+
+    let layer: CALayer
+
+    /// The copies of the host layer's animations, by the animations' keys on the host layer.
+    private var copies: [String: Copies] = [:]
+
+    init(layer: CALayer) {
+      self.layer = layer
+    }
+
+    func setFrame(_ frame: CGRect) {
+      layer.disableActions(for: "position", "bounds") {
+        layer.frame = frame
+      }
+    }
+
+    /// Brings the copies in line with the host layer's animations.
+    ///
+    /// - Parameter hostLayer: The host layer.
+    func updateCopies(from hostLayer: CALayer) {
+      for (key, copies) in copies where copies.source.object == nil || hostLayer.animation(forKey: key) !== copies.source.object {
+        removeCopies(copies)
+        self.copies.removeValue(forKey: key)
+      }
+
+      for key in hostLayer.animationKeys() ?? [] where copies[key] == nil {
+        guard let animation = hostLayer.animation(forKey: key) else {
+          continue
+        }
+        let newCopies = animation.fullSizeCopies(bounds: hostLayer.bounds, anchorPoint: layer.anchorPoint)
+        guard !newCopies.isEmpty else {
+          continue
+        }
+        copies[key] = Copies(
+          source: WeakBox(animation),
+          animations: newCopies.map { copy in
+            let copyKey = layer.uniqueAnimationKey(key: (copy as? CAPropertyAnimation)?.keyPath ?? key)
+            layer.addWithOwnTiming(copy, forKey: copyKey)
+            return (copyKey, WeakBox(layer.animation(forKey: copyKey)))
+          }
+        )
+      }
+    }
+
+    func removeAllCopies() {
+      copies.values.forEach(removeCopies)
+      copies.removeAll()
+    }
+
+    private func removeCopies(_ copies: Copies) {
+      // the key can belong to another animation by now, if the copy has finished
+      for (key, animation) in copies.animations {
+        if let animation = animation.object, layer.animation(forKey: key) === animation {
+          layer.removeAnimation(forKey: key)
+        }
+      }
+    }
+  }
+
+  private weak var hostLayer: CALayer?
+  private var trackedLayers: [TrackedLayer] = []
+  private var animationsToken: CancellableToken?
+  private var boundsToken: CancellableToken?
+  private var layersObservations: [NSKeyValueObservation] = []
+
+  init(hostLayer: CALayer) {
+    self.hostLayer = hostLayer
+
+    // order matters here, the animations are intercepted before the properties are observed, so that the interceptor only
+    // changes the host layer's class instead of `CALayer`'s methods, see `InstanceMethodInterceptor`
+    animationsToken = hostLayer.onAnimationsChange { [weak self] hostLayer in
+      self?.trackedLayers.forEach { $0.updateCopies(from: hostLayer) }
+    }
+    boundsToken = hostLayer.onBoundsChange { [weak self] _, _, newBounds in
+      self?.trackedLayers.forEach { $0.setFrame(newBounds) }
+    }
+    layersObservations = [
+      hostLayer.observe(\.sublayers) { [weak self] _, _ in self?.untrackDepartedLayers() },
+      hostLayer.observe(\.mask) { [weak self] _, _ in self?.untrackDepartedLayers() },
+    ]
+  }
+
+  deinit {
+    boundsToken?.cancel()
+    animationsToken?.cancel()
+  }
+
+  /// Starts to keep a layer at the host layer's bounds.
+  ///
+  /// - Parameter layer: The layer to track, a sublayer or the mask of the host layer.
+  func track(_ layer: CALayer) {
+    guard let hostLayer, !trackedLayers.contains(where: { $0.layer === layer }) else {
+      return
+    }
+
+    let trackedLayer = TrackedLayer(layer: layer)
+    trackedLayers.append(trackedLayer)
+    trackedLayer.setFrame(hostLayer.bounds)
+    trackedLayer.updateCopies(from: hostLayer)
+  }
+
+  /// Stops tracking the layers that left the host layer. They stay at their size, without the copies.
+  private func untrackDepartedLayers() {
+    // a mask's superlayer is the layer that it masks
+    let departedLayers = trackedLayers.filter { $0.layer.superlayer !== hostLayer }
+    trackedLayers.removeAll { $0.layer.superlayer !== hostLayer }
+    departedLayers.forEach { $0.removeAllCopies() }
+    if trackedLayers.isEmpty {
+      hostLayer?.fullSizeLayerTracker = nil
+    }
+  }
+}
+
+extension CALayer {
+
+  private enum AssociateKey {
+    static let fullSizeLayerTracker = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  }
+
+  /// The tracker of the layer's full size sublayers and mask, `nil` when there are none.
+  var fullSizeLayerTracker: FullSizeLayerTracker? {
+    get { getAssociatedObject(for: AssociateKey.fullSizeLayerTracker) as? FullSizeLayerTracker }
+    set { setAssociatedObject(newValue, for: AssociateKey.fullSizeLayerTracker) }
+  }
+}

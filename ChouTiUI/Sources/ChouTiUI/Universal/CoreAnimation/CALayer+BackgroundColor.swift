@@ -115,8 +115,7 @@ public extension CALayer {
       // remove background color
       backgroundColor = nil
       isOpaque = false
-      backgroundGradientLayer.map { self.removeFullSizeSublayer($0) }
-      backgroundGradientLayer = nil
+      removeBackgroundGradientLayer()
 
     case (.some(let oldBackgroundColor), .some(let newBackgroundColor)):
       switch (oldBackgroundColor, newBackgroundColor) {
@@ -146,8 +145,7 @@ public extension CALayer {
 
         // remove gradient
         ChouTi.assert(backgroundGradientLayer != nil)
-        backgroundGradientLayer.map { self.removeFullSizeSublayer($0) }
-        backgroundGradientLayer = nil
+        removeBackgroundGradientLayer()
 
       case (.color, .color(let newColor)):
         // solid -> solid
@@ -445,8 +443,17 @@ public extension CALayer {
   }
 
   private func tearDownAnimationGradientLayer() {
-    animationGradientLayer.map { self.removeFullSizeSublayer($0) }
+    CATransaction.disableAnimations {
+      animationGradientLayer?.removeFromSuperlayer()
+    }
     animationGradientLayer = nil
+  }
+
+  private func removeBackgroundGradientLayer() {
+    CATransaction.disableAnimations {
+      backgroundGradientLayer?.removeFromSuperlayer()
+    }
+    backgroundGradientLayer = nil
   }
 }
 
