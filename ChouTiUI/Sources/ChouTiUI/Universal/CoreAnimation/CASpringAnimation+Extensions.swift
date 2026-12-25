@@ -32,8 +32,6 @@ import QuartzCore
 
 import ChouTi
 
-extension CASpringAnimation: SolveForInputable {}
-
 public extension CASpringAnimation {
 
   func durationForEpsilon(_ epsilon: Double) -> TimeInterval? {

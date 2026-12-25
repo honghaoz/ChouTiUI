@@ -1,5 +1,5 @@
 //
-//  PathPoints.swift
+//  SizedPathPoints.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/24/26.
@@ -30,81 +30,10 @@
 
 import CoreGraphics
 
-/// The segments and the points of a path.
-struct PathPoints {
+@_spi(Private) import ComposeUI
 
-  private var segments: [CGPathElementType] = []
-  private var points: [CGPoint] = []
-
-  /// Initialize the segments and the points of a path.
-  ///
-  /// - Parameter path: The path.
-  init(_ path: CGPath) {
-    // enough for a rounded rectangle, since growing the arrays takes longer than filling them
-    segments.reserveCapacity(16)
-    points.reserveCapacity(32)
-    path.applyWithBlock { element in
-      let element = element.pointee
-      segments.append(element.type)
-      switch element.type {
-      case .moveToPoint,
-           .addLineToPoint:
-        points.append(element.points[0])
-      case .addQuadCurveToPoint:
-        points.append(contentsOf: UnsafeBufferPointer(start: element.points, count: 2))
-      case .addCurveToPoint:
-        points.append(contentsOf: UnsafeBufferPointer(start: element.points, count: 3))
-      case .closeSubpath:
-        break
-      @unknown default:
-        break
-      }
-    }
-  }
-
-  /// Returns the path on the way to another path, point by point.
-  ///
-  /// - Parameters:
-  ///   - other: The path at the end.
-  ///   - progress: How far the path is on its way, from 0 to 1.
-  /// - Returns: The path, or `nil` if the other path has different segments.
-  func path(to other: PathPoints, progress: CGFloat) -> CGPath? {
-    guard hasSameSegments(as: other) else {
-      return nil
-    }
-    var points = zip(points, other.points).map { start, end in
-      CGPoint(x: start.x + (end.x - start.x) * progress, y: start.y + (end.y - start.y) * progress)
-    }[...]
-    let path = CGMutablePath()
-    for segment in segments {
-      switch segment {
-      case .moveToPoint:
-        path.move(to: points.removeFirst())
-      case .addLineToPoint:
-        path.addLine(to: points.removeFirst())
-      case .addQuadCurveToPoint:
-        let control = points.removeFirst()
-        path.addQuadCurve(to: points.removeFirst(), control: control)
-      case .addCurveToPoint:
-        let control1 = points.removeFirst()
-        let control2 = points.removeFirst()
-        path.addCurve(to: points.removeFirst(), control1: control1, control2: control2)
-      case .closeSubpath:
-        path.closeSubpath()
-      @unknown default:
-        break
-      }
-    }
-    return path
-  }
-
-  /// Returns whether another path has the same segments, so that Core Animation can go from one to the other point by point.
-  ///
-  /// - Parameter other: The other path.
-  /// - Returns: `true` if both have the same kinds of segments in the same order.
-  func hasSameSegments(as other: PathPoints) -> Bool {
-    segments == other.segments
-  }
+/// The points of a path that is made for a size.
+enum SizedPathPoints {
 
   /// Returns whether the points of a path move in proportion to its width and its height.
   ///

@@ -85,7 +85,7 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
   /// - Returns: The expected progress.
   private func expectedProgress(of animation: CABasicAnimation, tickTime: TimeInterval) -> CGFloat {
     let timeProgress = ((tickTime - animation.beginTime) / animation.duration).clamped(to: 0 ... 1)
-    return CGFloat(animation.progress(for: Float(timeProgress)) ?? 1)
+    return CGFloat(animation.progress(for: Float(timeProgress)))
   }
 
   /// Assert that the frame equals the expected frame, within a small tolerance for each component.

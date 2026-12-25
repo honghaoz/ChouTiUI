@@ -455,10 +455,10 @@ private extension CAGradientLayer {
     }
     let count = max(Int((duration * Constants.colorKeyframeRate).rounded()), 1)
 
+    let curve = AnimationCurve(animation)
     let keyframes = CAKeyframeAnimation(keyPath: Constants.colorsKeyPath)
     keyframes.values = (0 ... count).map { index in
-      let time = Float(index) / Float(count)
-      let progress = CGFloat(animation.progress(for: time) ?? time)
+      let progress = CGFloat(curve.progress(atFraction: Double(index) / Double(count)))
       return zip(from, to).map { $0.premultipliedMix(with: $1, progress: progress).extendedSRGBColor }
     }
     keyframes.beginTime = animation.beginTime

@@ -407,11 +407,6 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     for name in [.linear, .easeIn, .easeInEaseOut] as [CAMediaTimingFunctionName] {
       try add("spring, \(name.rawValue)", (spring.copy() as? CAAnimation).unwrap()) { $0.timingFunction = CAMediaTimingFunction(name: name) }
     }
-    try add("spring, timing function past the ends", (spring.copy() as? CAAnimation).unwrap()) { $0.timingFunction = CAMediaTimingFunction(controlPoints: 0.5, -1, 0.5, 2) }
-    try add("spring, linear, stays", (spring.copy() as? CAAnimation).unwrap()) { $0.timingFunction = CAMediaTimingFunction(name: .linear)
-      $0.fillMode = .forwards
-      $0.isRemovedOnCompletion = false
-    }
     try add("spring, stays", (spring.copy() as? CAAnimation).unwrap()) { $0.fillMode = .forwards
       $0.isRemovedOnCompletion = false
     }
@@ -508,6 +503,37 @@ class CALayer_AnimatedFrameTests: XCTestCase {
         }
         expect(frame.minX, "\(name) at \(elapsedTime)").to(beApproximatelyEqual(to: expectedFrame.minX, within: 0.05))
         expect(frame.width, "\(name) at \(elapsedTime)").to(beApproximatelyEqual(to: expectedFrame.width, within: 0.05))
+      }
+    }
+  }
+
+  /// Compares springs with a timing function with what Core Animation draws, since `presentation()` is off for them: it keeps
+  /// them between their ends, and at their to value after the end.
+  func test_springTimingFunction_matchesDrawnPixels() throws {
+    // given: springs with timing functions that stay after their end, and the positions that `CARenderer` draws
+    let springs: [(timingFunction: CAMediaTimingFunction, drawnPositions: [TimeInterval: CGFloat])] = [
+      (CAMediaTimingFunction(name: .linear), [0.05: 11.348, 0.3: 143.057, 0.95: 108.521, 1.2: 108.478]),
+      (CAMediaTimingFunction(name: .easeIn), [0.05: 0.1, 0.3: 59.36, 0.95: 107.247, 1.2: 108.478]),
+      // it goes past both of its ends
+      (CAMediaTimingFunction(controlPoints: 0.5, -1, 0.5, 2), [0.05: 43.146, 0.3: 78.211, 0.95: 104.393, 1.2: 108.478]),
+    ]
+    for (timingFunction, drawnPositions) in springs {
+      let spring = CASpringAnimation(keyPath: "position.x")
+      spring.fromValue = 0
+      spring.toValue = 100
+      spring.damping = 5
+      spring.beginTime = Constants.beginTime
+      spring.duration = 1
+      spring.timingFunction = timingFunction
+      spring.fillMode = .forwards
+      spring.isRemovedOnCompletion = false
+
+      for (elapsedTime, drawnPosition) in drawnPositions {
+        // when: evaluating the frame
+        let frame = try self.frame([spring], at: elapsedTime).unwrap()
+
+        // then: it's where the spring is drawn. Core Animation solves the timing function a bit less exactly
+        expect(frame.midX, "\(timingFunction) at \(elapsedTime)").to(beApproximatelyEqual(to: drawnPosition, within: 0.6))
       }
     }
   }
