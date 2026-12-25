@@ -51,16 +51,10 @@ open class TopHighlightLayer: BaseCAShapeLayer {
   open var topCornerRadius: CGFloat = 0 {
     didSet {
       if topCornerRadius != oldValue {
-        path = Self.path(size: pathSize ?? bounds.size, cornerRadius: topCornerRadius)
+        updateSizedPath()
       }
     }
   }
-
-  /// The size that the line was last made for.
-  private var pathSize: CGSize?
-
-  /// Whether the size got an animation that the line doesn't have yet.
-  private var hasNewSizeAnimation = false
 
   override public init() {
     super.init()
@@ -84,6 +78,8 @@ open class TopHighlightLayer: BaseCAShapeLayer {
     if #available(iOS 26.0, macOS 26.0, tvOS 26.0, visionOS 26.0, *) {
       preferredDynamicRange = .high
     }
+
+    updateSizedPath()
   }
 
   /// Adds the layer above a layer's sublayers, at its size.
@@ -96,23 +92,7 @@ open class TopHighlightLayer: BaseCAShapeLayer {
     // above the host layer's sublayers, which are at 0, such as the layers of a view's subviews
     zPosition = Constants.zPosition
 
-    if superlayer !== hostLayer {
-      // leave the resize of the previous host layer
-      removeAnimation(forKey: Constants.pathKey)
-      pathSize = nil
-    }
     hostLayer.addFullSizeSublayer(self)
-    updatePath()
-  }
-
-  override open func add(_ animation: CAAnimation, forKey key: String?) {
-    super.add(animation, forKey: key)
-
-    // the animation can come after a layout that already moved the line to the new size
-    if let keyPath = (animation as? CABasicAnimation)?.keyPath, keyPath.hasPrefix("bounds.size") {
-      hasNewSizeAnimation = true
-      setNeedsLayout()
-    }
   }
 
   override open func layoutSublayers() {
@@ -125,35 +105,16 @@ open class TopHighlightLayer: BaseCAShapeLayer {
       isGeometryFlipped = !isHostFlipped
     }
     #endif
-
-    updatePath()
   }
 
-  /// Updates the line to the layer's size, with an animation like the size's when the size animates.
-  private func updatePath() {
-    let oldSize = pathSize
-    pathSize = bounds.size
-    let path = Self.path(size: bounds.size, cornerRadius: topCornerRadius)
-
-    if let oldSize, oldSize != bounds.size || hasNewSizeAnimation, let animation = sizeAnimation()?.copy() as? CABasicAnimation {
-      animation.keyPath = Constants.pathKey
-      animation.isAdditive = false
-      // the line on screen, or the line at the old size when the layer isn't on screen yet
-      animation.fromValue = presentation()?.path ?? Self.path(size: oldSize, cornerRadius: topCornerRadius)
-      animation.toValue = path
-      animation.byValue = nil
-      add(animation, forKey: Constants.pathKey)
-    }
-    hasNewSizeAnimation = false
-
-    self.path = path
+  private func updateSizedPath() {
+    sizedPath = { [topCornerRadius] size in Self.path(size: size, cornerRadius: topCornerRadius) }
   }
 
   /// Returns the path of the line.
   ///
   /// The line is the part of a rounded rectangle that the same rectangle 1 point lower doesn't cover. Both rectangles
   /// run past the bottom edge by more than their corner radius, so the line is only along the top edge and the top corners.
-  /// The path has the same elements at any size, so it can animate from one size to another, also from no width.
   ///
   /// - Parameters:
   ///   - size: The size of the layer.
@@ -161,9 +122,8 @@ open class TopHighlightLayer: BaseCAShapeLayer {
   /// - Returns: The path, to fill with the even-odd rule.
   static func path(size: CGSize, cornerRadius: CGFloat) -> CGPath {
     let shape = Rectangle(cornerRadius: cornerRadius)
-    // a rounded rectangle with no width has no path, so the rectangles stay a bit wider, which the layer's bounds cut
-    let width = max(size.width, Constants.minimumWidth)
-    let rect = CGRect(x: 0, y: 0, width: width, height: size.height + 2 * cornerRadius + Constants.lineHeight)
+    // a rounded rectangle without a width has no points to animate from
+    let rect = CGRect(x: 0, y: 0, width: max(size.width, Constants.minimumWidth), height: size.height + 2 * cornerRadius + Constants.lineHeight)
     let path = CGMutablePath()
     path.addPath(shape.path(in: rect))
     path.addPath(shape.path(in: rect.offsetBy(dx: 0, dy: Constants.lineHeight)))
@@ -199,16 +159,13 @@ open class TopHighlightLayer: BaseCAShapeLayer {
     /// The height of the line.
     static let lineHeight: CGFloat = 1
 
-    /// The smallest width of the rounded rectangles that make the line.
-    static let minimumWidth: CGFloat = 1
+    /// The smallest width of the path, too short to be seen.
+    static let minimumWidth: CGFloat = 0.01
 
     /// How many times brighter than white the line is on a display with high dynamic range.
     static let headroom: Float = 2
 
     /// The z position that keeps the layer above its host layer's sublayers.
     static let zPosition: CGFloat = 1000
-
-    /// The key of the line's path, for its animation.
-    static let pathKey = "path"
   }
 }

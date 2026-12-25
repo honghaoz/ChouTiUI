@@ -42,6 +42,21 @@ import ChouTiTest
 
 class TopHighlightLayerTests: XCTestCase {
 
+  private var window: TestWindow!
+
+  override func setUp() {
+    super.setUp()
+
+    window = TestWindow()
+    window.orderInOffScreen()
+  }
+
+  override func tearDown() {
+    window.orderOutOffScreen()
+    window = nil
+    super.tearDown()
+  }
+
   func test_init() {
     // given: a new layer
     let layer = TopHighlightLayer()
@@ -96,7 +111,6 @@ class TopHighlightLayerTests: XCTestCase {
 
   func test_addTo() throws {
     // given: a host layer in a window
-    let window = TestWindow()
     let hostLayer = CALayer()
     hostLayer.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
     hostLayer.addSublayer(CALayer())
@@ -133,50 +147,112 @@ class TopHighlightLayerTests: XCTestCase {
 
   func test_addTo_animatedSize() throws {
     // given: a layer on a host layer
-    let window = TestWindow()
-    let hostLayer = CALayer()
-    hostLayer.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
-    window.layer.addSublayer(hostLayer)
-    let layer = TopHighlightLayer()
-    layer.topCornerRadius = 12
-    layer.add(to: hostLayer)
+    let (hostLayer, layer) = makeHostLayer()
 
     // when: the host layer's size animates
-    hostLayer.animateFrame(to: CGRect(x: 0, y: 0, width: 300, height: 100), timing: .easeInEaseOut(duration: 1.5))
-    layer.layoutIfNeeded()
+    hostLayer.add(sizeAnimation(), forKey: "size")
+    hostLayer.bounds.size.width = 300
 
-    // then: the line animates from the old size to the new one, the same way
-    let oldPath = TopHighlightLayer.path(size: CGSize(width: 200, height: 100), cornerRadius: 12)
-    let newPath = TopHighlightLayer.path(size: CGSize(width: 300, height: 100), cornerRadius: 12)
-    let animation = try (layer.animation(forKey: "path") as? CABasicAnimation).unwrap()
-    expect(animation.duration) == 1.5
-    expect(animation.timingFunction) == CAMediaTimingFunction(name: .easeInEaseOut)
-    expect(animation.isAdditive) == false
-    expect(animation.fromValue.map { $0 as! CGPath }) == oldPath // swiftlint:disable:this force_cast
-    expect(animation.toValue.map { $0 as! CGPath }) == newPath // swiftlint:disable:this force_cast
-    expect(try layer.path.unwrap()) == newPath
-    expect(layer.animation(forKey: "bounds.size")) != nil
+    // then: the line follows the size on screen
+    try expectLineOnScreen(of: layer, width: 200 ... 250)
+  }
+
+  func test_addTo_animatedSize_afterLayout() throws {
+    // given: a layer on a host layer
+    let (hostLayer, layer) = makeHostLayer()
+
+    // when: the host layer lays out at its new size before the size's animation is added
+    hostLayer.bounds.size.width = 300
+    layer.layoutIfNeeded()
+    hostLayer.add(sizeAnimation(), forKey: "size")
+
+    // then: the line follows the size on screen
+    try expectLineOnScreen(of: layer, width: 200 ... 250)
+  }
+
+  func test_addTo_animatedSize_paused() throws {
+    // given: a layer on a host layer in the middle of a resize
+    let (hostLayer, layer) = makeHostLayer()
+    hostLayer.bounds.size.width = 300
+    let animation = sizeAnimation()
+    animation.timeOffset = animation.duration / 2
+    hostLayer.add(animation, forKey: "size")
+    try expectLineOnScreen(of: layer, width: 250 ... 270)
+
+    // when: the resize is paused, by replacing its animation with a frozen one
+    let pausedAnimation = sizeAnimation()
+    pausedAnimation.speed = 0
+    pausedAnimation.timeOffset = pausedAnimation.duration / 2
+    hostLayer.add(pausedAnimation, forKey: "size")
+
+    // then: the line is at the size on screen
+    try expectLineOnScreen(of: layer, width: 249 ... 251)
+  }
+
+  func test_addTo_animatedSize_cancelled() throws {
+    // given: a layer on a host layer in the middle of a resize
+    let (hostLayer, layer) = makeHostLayer()
+    hostLayer.bounds.size.width = 300
+    hostLayer.add(sizeAnimation(), forKey: "size")
+    try expectLineOnScreen(of: layer, width: 200 ... 250)
+
+    // when: the resize is cancelled
+    hostLayer.removeAllAnimations()
+
+    // then: the line is at the final size, at rest
+    try expectLineOnScreen(of: layer, width: 300 ... 300)
+    expect(layer.animationKeys()) == nil
+  }
+
+  func test_path_noWidth() {
+    // the path has the same points without a width, so that the line can grow from it
+    let path = TopHighlightLayer.path(size: CGSize(width: 0, height: 100), cornerRadius: 12)
+    let widePath = TopHighlightLayer.path(size: CGSize(width: 300, height: 100), cornerRadius: 12)
+    expect(PathPoints(path).hasSameSegments(as: PathPoints(widePath))) == true
   }
 
   func test_addTo_animatedSize_fromNoWidth() throws {
     // given: a layer on a host layer that has no size yet
-    let window = TestWindow()
-    let hostLayer = CALayer()
-    window.layer.addSublayer(hostLayer)
-    let layer = TopHighlightLayer()
-    layer.topCornerRadius = 12
-    layer.add(to: hostLayer)
+    let (hostLayer, layer) = makeHostLayer(size: .zero)
 
     // when: the host layer's size animates from no size
-    hostLayer.animateFrame(to: CGRect(x: 0, y: 0, width: 200, height: 100), timing: .easeInEaseOut(duration: 1.5))
-    layer.layoutIfNeeded()
+    let animation = sizeAnimation()
+    animation.fromValue = CGSize.zero
+    hostLayer.bounds.size = CGSize(width: 300, height: 100)
+    hostLayer.add(animation, forKey: "size")
 
-    // then: the line's start and end have the same elements, so the line grows with the layer
-    let animation = try (layer.animation(forKey: "path") as? CABasicAnimation).unwrap()
-    let fromPath = try animation.fromValue.map { $0 as! CGPath }.unwrap() // swiftlint:disable:this force_cast
-    let toPath = try animation.toValue.map { $0 as! CGPath }.unwrap() // swiftlint:disable:this force_cast
-    expect(elementTypes(of: fromPath).isEmpty) == false
-    expect(elementTypes(of: fromPath)) == elementTypes(of: toPath)
+    // then: the line grows with the layer
+    try expectLineOnScreen(of: layer, width: 1 ... 100)
+  }
+
+  func test_addTo_midResize() throws {
+    // given: a host layer in the middle of a resize
+    let (hostLayer, _) = makeHostLayer()
+    hostLayer.bounds.size.width = 300
+    hostLayer.add(sizeAnimation(), forKey: "size")
+    wait(timeout: 0.1)
+
+    // when: a layer is added to it
+    let layer = TopHighlightLayer()
+    layer.add(to: hostLayer)
+
+    // then: the line follows the size on screen
+    try expectLineOnScreen(of: layer, width: 200 ... 250)
+  }
+
+  func test_addTo_anotherHost_midResize() throws {
+    // given: a layer on a host layer in the middle of a resize
+    let (hostLayer, layer) = makeHostLayer()
+    hostLayer.bounds.size.width = 300
+    hostLayer.add(sizeAnimation(), forKey: "size")
+    try expectLineOnScreen(of: layer, width: 200 ... 250)
+
+    // when: it's added to another host layer
+    let (anotherHostLayer, _) = makeHostLayer(size: CGSize(width: 50, height: 60))
+    layer.add(to: anotherHostLayer)
+
+    // then: the line leaves the resize too
+    try expectLineOnScreen(of: layer, width: 50 ... 50)
   }
 
   func test_addTo_anotherHost() {
@@ -197,83 +273,6 @@ class TopHighlightLayerTests: XCTestCase {
   }
 
   #if os(macOS)
-  func test_addTo_anotherHost_midResize() throws {
-    // given: a layer on a host layer in the middle of a resize
-    let window = TestWindow()
-    let hostLayer = CALayer()
-    hostLayer.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
-    window.layer.addSublayer(hostLayer)
-    let layer = TopHighlightLayer()
-    layer.add(to: hostLayer)
-    hostLayer.animateFrame(to: CGRect(x: 0, y: 0, width: 300, height: 100), timing: .easeInEaseOut(duration: 1.5))
-    layer.layoutIfNeeded()
-    expect(layer.animation(forKey: "path")) != nil
-
-    // when: it's added to another host layer
-    let anotherHostLayer = CALayer()
-    anotherHostLayer.frame = CGRect(x: 0, y: 0, width: 50, height: 60)
-    window.layer.addSublayer(anotherHostLayer)
-    layer.add(to: anotherHostLayer)
-
-    // then: the line leaves the resize too
-    expect(layer.animation(forKey: "path")) == nil
-    expect(try layer.path.unwrap()) == TopHighlightLayer.path(size: CGSize(width: 50, height: 60), cornerRadius: 0)
-  }
-
-  func test_addTo_animatedSize_afterLayout() throws {
-    // given: a layer on screen, on a host layer
-    let window = TestWindow()
-    let hostLayer = CALayer()
-    hostLayer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
-    hostLayer.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
-    window.layer.addSublayer(hostLayer)
-    let layer = TopHighlightLayer()
-    layer.add(to: hostLayer)
-    wait(timeout: 0.05)
-
-    // when: the host layer lays out at its new size before the size's animation is added
-    hostLayer.bounds.size = CGSize(width: 300, height: 100)
-    layer.layoutIfNeeded()
-    expect(layer.animation(forKey: "path")) == nil
-    let sizeAnimation = CABasicAnimation(keyPath: "bounds.size")
-    sizeAnimation.fromValue = CGSize(width: 200, height: 100)
-    sizeAnimation.toValue = CGSize(width: 300, height: 100)
-    sizeAnimation.duration = 1.5
-    hostLayer.add(sizeAnimation, forKey: "size")
-    layer.layoutIfNeeded()
-
-    // then: the line still animates from the old size to the new one
-    let animation = try (layer.animation(forKey: "path") as? CABasicAnimation).unwrap()
-    expect(animation.duration) == 1.5
-    expect(animation.fromValue.map { ($0 as! CGPath).boundingBoxOfPath.width }) == 200 // swiftlint:disable:this force_cast
-    expect(animation.toValue.map { ($0 as! CGPath).boundingBoxOfPath.width }) == 300 // swiftlint:disable:this force_cast
-  }
-
-  func test_addTo_animatedSize_byValue() throws {
-    // given: a layer on a host layer
-    let window = TestWindow()
-    let hostLayer = CALayer()
-    hostLayer.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
-    window.layer.addSublayer(hostLayer)
-    let layer = TopHighlightLayer()
-    layer.add(to: hostLayer)
-
-    // when: the host layer's size animates by a value
-    let sizeAnimation = CABasicAnimation(keyPath: "bounds.size")
-    sizeAnimation.fromValue = CGSize(width: 200, height: 100)
-    sizeAnimation.byValue = CGSize(width: 100, height: 0)
-    sizeAnimation.duration = 1.5
-    hostLayer.add(sizeAnimation, forKey: "size")
-    hostLayer.bounds.size = CGSize(width: 300, height: 100)
-    layer.layoutIfNeeded()
-
-    // then: the line animates between two paths only
-    let animation = try (layer.animation(forKey: "path") as? CABasicAnimation).unwrap()
-    expect(animation.fromValue) != nil
-    expect(animation.toValue) != nil
-    expect(animation.byValue) == nil
-  }
-
   func test_addTo_view() throws {
     for isFlipped in [false, true] {
       // given: a view in a window, whose y-axis goes up or down
@@ -315,18 +314,6 @@ class TopHighlightLayerTests: XCTestCase {
     expect(image.row(99).contains(true)) == false
   }
 
-  func test_path_sameElementsAtAnySize() {
-    for cornerRadius in [CGFloat(0), 4, 12] {
-      // given: the line at some size
-      let elements = elementTypes(of: TopHighlightLayer.path(size: CGSize(width: 200, height: 100), cornerRadius: cornerRadius))
-
-      // then: it has the same elements at other sizes, also with no width or height
-      for size in [CGSize.zero, CGSize(width: 0, height: 100), CGSize(width: 10, height: 0), CGSize(width: 900, height: 1200)] {
-        expect(self.elementTypes(of: TopHighlightLayer.path(size: size, cornerRadius: cornerRadius))) == elements
-      }
-    }
-  }
-
   func test_path_squareCorners() {
     // given: the line of a layer with square corners
     let image = Bitmap(path: TopHighlightLayer.path(size: CGSize(width: 200, height: 100), cornerRadius: 0), size: CGSize(width: 200, height: 100))
@@ -356,14 +343,43 @@ class TopHighlightLayerTests: XCTestCase {
     }
   }
 
-  /// Returns the types of a path's elements, in order.
+  // MARK: - Helpers
+
+  /// Returns a host layer in the window, with a layer on it.
+  private func makeHostLayer(size: CGSize = CGSize(width: 200, height: 100)) -> (hostLayer: CALayer, layer: TopHighlightLayer) {
+    let hostLayer = CALayer()
+    hostLayer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
+    hostLayer.frame = CGRect(origin: .zero, size: size)
+    window.layer.addSublayer(hostLayer)
+    let layer = TopHighlightLayer()
+    layer.add(to: hostLayer)
+    wait(timeout: 0.05)
+    return (hostLayer, layer)
+  }
+
+  /// Returns an animation of the size, slow enough that the line and the layer are at about the same size in a test.
+  private func sizeAnimation() -> CABasicAnimation {
+    let animation = CABasicAnimation(keyPath: "bounds.size")
+    animation.fromValue = CGSize(width: 200, height: 100)
+    animation.toValue = CGSize(width: 300, height: 100)
+    animation.duration = 20
+    return animation
+  }
+
+  /// Expects the line on screen to be as wide as the layer on screen, a few times in a row.
   ///
-  /// - Parameter path: The path.
-  /// - Returns: The types.
-  private func elementTypes(of path: CGPath) -> [CGPathElementType] {
-    var types: [CGPathElementType] = []
-    path.applyWithBlock { types.append($0.pointee.type) }
-    return types
+  /// - Parameters:
+  ///   - layer: The layer.
+  ///   - width: The widths that the layer can have.
+  private func expectLineOnScreen(of layer: TopHighlightLayer, width: ClosedRange<CGFloat>, file: StaticString = #filePath, line: UInt = #line) throws {
+    wait(timeout: 0.2)
+    for _ in 0 ..< 5 {
+      wait(timeout: 0.02)
+      let presentationLayer = try layer.presentation().unwrap(file: file, line: line)
+      let layerWidth = presentationLayer.bounds.width
+      expect(width.contains(layerWidth), file: file, line: line) == true
+      expect(try presentationLayer.path.unwrap().boundingBoxOfPath.width, file: file, line: line).to(beApproximatelyEqual(to: layerWidth, within: 1))
+    }
   }
 }
 
