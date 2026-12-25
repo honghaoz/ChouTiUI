@@ -53,15 +53,33 @@ final class CustomRowsPage: ListPage {
     ]
   }
 
-  private func row(_ title: String, highlight: ListRowHighlight? = nil, @ComposeContentBuilder content: @escaping (Bool) -> ComposeContent) -> ListRow {
-    ListRow(id: title, accessibilityLabel: title, highlight: highlight, content: content, action: { [weak self] in self?.pushDetail(title) })
+  /// Makes a row that opens a page with its title.
+  ///
+  /// - Parameters:
+  ///   - title: The title.
+  ///   - details: The other texts in the row, which VoiceOver reads after the title.
+  ///   - highlight: The highlight, or `nil` for the list's own.
+  ///   - content: The content. The block is given whether the row is highlighted.
+  /// - Returns: The row.
+  private func row(_ title: String,
+                   details: [String],
+                   highlight: ListRowHighlight? = nil,
+                   @ComposeContentBuilder content: @escaping (Bool) -> ComposeContent) -> ListRow
+  {
+    ListRow(
+      id: title,
+      accessibilityLabel: ([title] + details).joined(separator: ", "),
+      highlight: highlight,
+      content: content,
+      action: { [weak self] in self?.pushDetail(title) }
+    )
   }
 
   // MARK: - Rows
 
   /// A round picture and two lines of text, with a gray highlight.
   private func messageRow(_ name: String, time: String, text: String, color: UIColor) -> ListRow {
-    row(name, highlight: .color(.hex("#E5E5EA"))) { _ in
+    row(name, details: [time, text], highlight: .color(.hex("#E5E5EA"))) { _ in
       HStack(alignment: .top, spacing: 12) {
         ZStack {
           ColorNode(color).cornerRadius(22, cornerCurve: .circular)
@@ -83,7 +101,7 @@ final class CustomRowsPage: ListPage {
 
   /// A cover and two texts, with the list's own blue highlight.
   private func albumRow(_ title: String, artist: String, colors: [UIColor]) -> ListRow {
-    row(title) { isHighlighted in
+    row(title, details: [artist]) { isHighlighted in
       HStack(spacing: 12) {
         UnifiedColorNode(LinearGradientColor(colors[0], colors[1]))
           .cornerRadius(4)
@@ -101,11 +119,12 @@ final class CustomRowsPage: ListPage {
 
   /// A bar that shows how full the storage is, with a light blue highlight.
   private func storageRow() -> ListRow {
-    row("Storage", highlight: .color(.hex("#DCE9F7"))) { _ in
+    let usage = "82 of 128 GB"
+    return row("Storage", details: [usage], highlight: .color(.hex("#DCE9F7"))) { _ in
       VStack(spacing: 8) {
         HStack {
           leftLabel("Storage", font: .boldSystemFont(ofSize: 16), color: .black)
-          LabelNode("82 of 128 GB").font(.systemFont(ofSize: 14)).textColor(.gray)
+          LabelNode(usage).font(.systemFont(ofSize: 14)).textColor(.gray)
         }
         HStack(spacing: 1) {
           ColorNode(.hex("#3B7DC4")).frame(width: 150, height: 10)
@@ -120,12 +139,13 @@ final class CustomRowsPage: ListPage {
 
   /// A tall picture with a caption, which darkens above the picture instead of showing a highlight behind it.
   private func placeRow() -> ListRow {
-    row("Lake Path", highlight: .off) { isHighlighted in
+    let length = "5.2 km · 1 h 20 min"
+    return row("Lake Path", details: [length], highlight: .off) { isHighlighted in
       ZStack(alignment: .bottomLeft) {
         UnifiedColorNode(LinearGradientColor(.hex("#A9CFE0"), .hex("#4E8265")))
         VStack(spacing: 2) {
           leftLabel("Lake Path", font: .boldSystemFont(ofSize: 20), color: .white)
-          leftLabel("5.2 km · 1 h 20 min", font: .systemFont(ofSize: 14), color: .white)
+          leftLabel(length, font: .systemFont(ofSize: 14), color: .white)
         }
         .padding(12)
         if isHighlighted {
@@ -139,10 +159,11 @@ final class CustomRowsPage: ListPage {
 
   /// Two texts, with stripes as the highlight.
   private func stripesRow() -> ListRow {
-    row("Weekend Sale", highlight: ListRowHighlight { StripesNode() }) { isHighlighted in
+    let offer = "Up to 30% off"
+    return row("Weekend Sale", details: [offer], highlight: ListRowHighlight { StripesNode() }) { isHighlighted in
       VStack(spacing: 2) {
         leftLabel("Weekend Sale", font: .systemFont(ofSize: 17, weight: .semibold), color: isHighlighted ? .white : .black)
-        leftLabel("Up to 30% off", font: .systemFont(ofSize: 14), color: isHighlighted ? .white : .gray)
+        leftLabel(offer, font: .systemFont(ofSize: 14), color: isHighlighted ? .white : .gray)
       }
       .padding(horizontal: 12, vertical: 12)
     }

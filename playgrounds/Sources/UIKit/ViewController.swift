@@ -74,7 +74,8 @@ class ViewController: UIViewController {
     addPresentingViewButton()
     addNavigationViewButton()
 
-    for page in [LayerShapePage(), BorderMetalLayerPage()] {
+    // each page goes behind the last one
+    for page in [BorderMetalLayerPage(), LayerShapePage()] {
       view.insertSubview(page, at: 0)
       page.makeFullSizeInSuperView()
     }
