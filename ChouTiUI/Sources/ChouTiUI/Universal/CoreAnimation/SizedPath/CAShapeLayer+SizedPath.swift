@@ -31,6 +31,7 @@
 import QuartzCore
 
 import ChouTi
+import ComposeUI
 
 extension CAShapeLayer {
 
@@ -60,6 +61,19 @@ extension CAShapeLayer {
         sizedPathTracker = SizedPathTracker(layer: self, sizedPath: newValue)
       }
     }
+  }
+
+  /// Changes `sizedPath` to another path over time. The path follows the layer's size on the way.
+  ///
+  /// - Parameters:
+  ///   - fromPath: Returns the path to start from, for a size. If `nil`, it starts from the path on screen.
+  ///   - toPath: Returns the path to end at, for a size.
+  ///   - timing: The timing of the change.
+  func animateSizedPath(from fromPath: ((CGSize) -> CGPath)? = nil, to toPath: @escaping (CGSize) -> CGPath, timing: AnimationTiming) {
+    if sizedPathTracker == nil {
+      sizedPath = fromPath ?? toPath
+    }
+    sizedPathTracker?.animate(from: fromPath, to: toPath, timing: timing)
   }
 
   private var sizedPathTracker: SizedPathTracker? {

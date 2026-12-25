@@ -346,6 +346,9 @@ class TopHighlightLayerTests: XCTestCase {
   // MARK: - Helpers
 
   /// Returns a host layer in the window, with a layer on it.
+  ///
+  /// - Parameter size: The size of the host layer.
+  /// - Returns: The host layer, and the highlight layer on it.
   private func makeHostLayer(size: CGSize = CGSize(width: 200, height: 100)) -> (hostLayer: CALayer, layer: TopHighlightLayer) {
     let hostLayer = CALayer()
     hostLayer.delegate = CALayer.DisableImplicitAnimationDelegate.shared
@@ -358,6 +361,8 @@ class TopHighlightLayerTests: XCTestCase {
   }
 
   /// Returns an animation of the size, slow enough that the line and the layer are at about the same size in a test.
+  ///
+  /// - Returns: The animation, from a width of 200 to 300.
   private func sizeAnimation() -> CABasicAnimation {
     let animation = CABasicAnimation(keyPath: "bounds.size")
     animation.fromValue = CGSize(width: 200, height: 100)

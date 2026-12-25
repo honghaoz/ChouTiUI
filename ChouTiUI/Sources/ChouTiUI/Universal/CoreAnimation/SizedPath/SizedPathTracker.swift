@@ -36,7 +36,7 @@ import ChouTi
 /// Keeps a shape layer's path at its size, including while the size animates.
 ///
 /// While the size animates, the layer has a path animation made from the size's animations, so Core Animation moves both
-/// on the same frame. See `CALayer.sizedPathAnimation(of:at:under:sizedPath:)`.
+/// on the same frame. See `CALayer.sizedPathAnimation(of:at:morph:sizedPath:)`.
 final class SizedPathTracker {
 
   /// Returns the path for a size.
@@ -46,6 +46,12 @@ final class SizedPathTracker {
       layer?.setNeedsLayout()
     }
   }
+
+  /// Returns the path that the layer's path changes from, for a size, while its progress animates.
+  private var fromPath: ((CGSize) -> CGPath?)?
+
+  /// The number of changes that were on their way when the next one began, all of which are part of `fromPath`.
+  private var interruptedCount = 0
 
   private weak var layer: CAShapeLayer?
 
@@ -94,7 +100,79 @@ final class SizedPathTracker {
     animationsToken?.cancel()
     liveFrameToken?.cancel()
     removeAnimation()
+    layer?.removeAnimation(forKey: Constants.progressKey)
   }
+
+  // MARK: - Morph
+
+  /// Changes to another path over time. It follows the layer's size on the way.
+  ///
+  /// When Core Animation can't show the change along with a resize, the path is the new one right away.
+  ///
+  /// - Parameters:
+  ///   - fromPath: Returns the path to start from, for a size. If `nil`, it starts from the path on screen.
+  ///   - toPath: Returns the path to end at, for a size.
+  ///   - timing: The timing of the change.
+  func animate(from fromPath: ((CGSize) -> CGPath)?, to toPath: @escaping (CGSize) -> CGPath, timing: AnimationTiming) {
+    guard let layer else {
+      return
+    }
+    if let fromPath {
+      self.fromPath = fromPath
+      interruptedCount = 0
+    } else {
+      self.fromPath = shownPath()
+    }
+    layer.removeAnimation(forKey: Constants.progressKey) // a timing without a duration doesn't replace it
+    layer.animate(key: Constants.progressKey, keyPath: Constants.progressKey, timing: timing, from: { _ in CGFloat(0) }, to: { _ in CGFloat(1) }, model: nil)
+    if timing.delay == 0, let animation = layer.animation(forKey: Constants.progressKey)?.copy() as? CABasicAnimation {
+      // begin at the commit, like a resize that is added along with it
+      animation.beginTime = 0
+      layer.addWithOwnTiming(animation, forKey: Constants.progressKey)
+    }
+    sizedPath = toPath
+  }
+
+  /// The change from another path, while it's on its way.
+  private var morph: SizedPathMorph? {
+    guard let fromPath, let progressAnimation = layer?.animation(forKey: Constants.progressKey) as? CABasicAnimation else {
+      return nil
+    }
+    return SizedPathMorph(fromPath: fromPath, toPath: sizedPath, progressAnimation: progressAnimation)
+  }
+
+  private func endMorph() {
+    fromPath = nil
+    layer?.removeAnimation(forKey: Constants.progressKey)
+  }
+
+  /// Returns the path that the layer shows now, for the next change to start from.
+  ///
+  /// - Returns: The path for a size, or `nil` for the sizes that it isn't known for.
+  private func shownPath() -> (CGSize) -> CGPath? {
+    guard let layer, let morph else {
+      interruptedCount = 0
+      return sizedPath
+    }
+    let now = layer.currentTime
+    let progress = morph.progress(at: now, commitTime: now)
+    guard progress != 1 else {
+      interruptedCount = 0
+      return sizedPath
+    }
+    let sizeOnScreen = layer.sizeOnScreen
+    let path = morph.path(for: sizeOnScreen, progress: progress)
+    // the path of every interrupted change is made again for each keyframe, so stop at some point
+    if path != nil, interruptedCount < Constants.maximumInterruptedCount {
+      interruptedCount += 1
+      return { morph.path(for: $0, progress: progress) }
+    }
+    interruptedCount = 0
+    let fixedPath = path ?? layer.presentation()?.path
+    return { $0 == sizeOnScreen ? fixedPath : nil }
+  }
+
+  // MARK: - Path
 
   /// Sets the path for the layer's size, or for the size on screen while there are live frames.
   private func updatePath() {
@@ -131,15 +209,35 @@ final class SizedPathTracker {
     isUpdatingAnimation = true
     defer { isUpdatingAnimation = false }
 
+    let morph = morph
+    if morph == nil {
+      fromPath = nil
+    }
+
     let now = layer.currentTime
-    let animations = layer.sizeAnimations(at: now)
-    guard !animations.isEmpty else {
-      removeAnimation()
+    // a layer that only moves can have size animations too
+    let sizeAnimations = layer.sizeAnimations(at: now).filter { !$0.keepsSize }
+    guard !sizeAnimations.isEmpty else {
+      if let morph {
+        layer.addWithOwnTiming(morph.pathAnimation(for: layer.bounds.size), forKey: Constants.animationKey)
+      } else {
+        removeAnimation()
+      }
       stopLiveFrames()
       return
     }
 
-    guard let animation = layer.sizedPathAnimation(of: animations, at: now, under: layer.otherPathAnimations, sizedPath: sizedPath) else {
+    var animations = sizeAnimations
+    var animation: CAAnimation?
+    if let morph {
+      animations.append(morph.progressAnimation)
+      animation = layer.sizedPathAnimation(of: sizeAnimations, at: now, morph: morph, sizedPath: sizedPath)
+      if animation == nil {
+        // the path can't change on its way, but it can still follow the size
+        endMorph()
+      }
+    }
+    guard let animation = animation ?? layer.sizedPathAnimation(of: sizeAnimations, at: now, sizedPath: sizedPath) else {
       removeAnimation()
       startLiveFrames()
       return
@@ -176,21 +274,31 @@ final class SizedPathTracker {
 
   // MARK: - Constants
 
-  fileprivate enum Constants {
+  private enum Constants {
 
     /// The key of the path animation.
     static let animationKey = "sizedPath"
+
+    /// The key and the key path of the animation that tells how far the path is on its way from another path.
+    static let progressKey = "sizedPathProgress"
+
+    /// The most interrupted changes that a path is made from.
+    static let maximumInterruptedCount = 8
+  }
+}
+
+private extension CAAnimation {
+
+  /// Whether the animation adds nothing to the size, see `animateFrame(to:timing:)`.
+  var keepsSize: Bool {
+    guard let animation = self as? CABasicAnimation, animation.isAdditive else {
+      return false
+    }
+    return animation.fromValue as? CGSize == .zero && animation.toValue as? CGSize == .zero
   }
 }
 
 private extension CAShapeLayer {
-
-  /// The animations of the path that aren't made from the size, such as when the shape animates.
-  var otherPathAnimations: [CAAnimation] {
-    (animationKeys() ?? []).filter { $0 != SizedPathTracker.Constants.animationKey }
-      .compactMap { animation(forKey: $0) }
-      .filter { $0.animates(["path"]) }
-  }
 
   /// The size that the layer has on screen.
   var sizeOnScreen: CGSize {
