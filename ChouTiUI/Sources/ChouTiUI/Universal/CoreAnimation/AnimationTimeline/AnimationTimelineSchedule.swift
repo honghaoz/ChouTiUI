@@ -73,19 +73,24 @@ struct AnimationTimelineSchedule {
   /// The time until all steps end.
   private(set) var duration: TimeInterval = 0
 
-  /// The layers that the steps animate, with `nil` for an animation without one.
-  var layers: [WeakBox<CALayer>?] {
-    steps.flatMap { step -> [WeakBox<CALayer>?] in
+  /// The changes that the steps make, and the layers that they animate.
+  var changes: [(layer: WeakBox<CALayer>?, propertyChanges: (CALayer) -> [LayerPropertyChange])] {
+    steps.flatMap { step -> [(layer: WeakBox<CALayer>?, propertyChanges: (CALayer) -> [LayerPropertyChange])] in
       switch step.action {
-      case .change(_, let layer, _):
-        return [layer]
+      case .change(let propertyChanges, let layer, _):
+        return [(layer, propertyChanges)]
       case .loop(let pass):
-        return pass.layers
+        return pass.changes
       case .revert,
            .block:
         return []
       }
     }
+  }
+
+  /// The layers that the steps animate, with `nil` for an animation without one.
+  var layers: [WeakBox<CALayer>?] {
+    changes.map(\.layer)
   }
 
   /// Whether the schedule has layers to animate and all of them are gone.
@@ -117,7 +122,7 @@ struct AnimationTimelineSchedule {
     switch timeline.content {
     case .change(let propertyChanges):
       let timing = defaultTiming.timing.scaled(by: defaultTiming.speed)
-      append(.change(propertyChanges, layer: defaultLayer, timing: timing), at: max(0, defaultTiming.delay), duration: timing.animationDuration)
+      append(.change(propertyChanges, layer: defaultLayer, timing: timing), at: max(0, defaultTiming.delay), duration: timing.duration)
 
     case .delay(let delayDuration):
       duration = delayDuration
@@ -251,27 +256,14 @@ struct AnimationTimelineSchedule {
 
 extension AnimationTiming.Timing {
 
-  /// The duration of the animations that ComposeUI makes for the timing, which isn't the settling duration for a spring.
-  var animationDuration: TimeInterval {
-    switch self {
-    case .spring(let spring, let duration):
-      return max(0, duration ?? spring.perceptualDuration())
-    case .timingFunction(let duration, _):
-      return max(0, duration)
-    }
-  }
-
-  /// Makes a timing that runs the same motion faster or slower.
+  /// Makes a timing that runs the same motion faster or slower, with the duration of the animation that ComposeUI makes for
+  /// it. The duration of a spring's own timing is the settling duration, which is longer.
   ///
   /// It changes the timing itself instead of the animation's speed, so that Core Animation doesn't scale the frame rate.
   ///
   /// - Parameter speed: The speed.
   /// - Returns: The timing.
   func scaled(by speed: Double) -> AnimationTiming.Timing {
-    guard speed != 1 else {
-      return self
-    }
-
     switch self {
     case .spring(let spring, let duration):
       return .spring(
@@ -281,11 +273,10 @@ extension AnimationTiming.Timing {
           stiffness: spring.stiffness * speed * speed,
           damping: spring.damping * speed
         ),
-        // the perceptual duration of the faster spring can differ slightly, so the scaled one is kept
-        duration: (duration ?? spring.perceptualDuration()) / speed
+        duration: max(0, duration ?? spring.perceptualDuration()) / speed
       )
     case .timingFunction(let duration, let timingFunction):
-      return .timingFunction(duration / speed, timingFunction)
+      return .timingFunction(max(0, duration) / speed, timingFunction)
     }
   }
 }

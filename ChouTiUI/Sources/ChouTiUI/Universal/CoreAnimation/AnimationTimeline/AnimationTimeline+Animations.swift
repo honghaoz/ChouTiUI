@@ -102,7 +102,7 @@ public extension AnimationTimeline {
   static func frame(from: CGRect? = nil, to: CGRect, isAdditive: Bool = true) -> AnimationTimeline {
     AnimationTimeline(content: .change { layer in
       [
-        .geometry(.position, from: from.map { CGVector(layer.position(from: $0)) }, to: .value(CGVector(layer.position(from: to))), isAdditive: isAdditive),
+        .geometry(.position, from: from.map { layer.position(from: $0).asVector() }, to: .value(layer.position(from: to).asVector()), isAdditive: isAdditive),
         .geometry(.size, from: from.map { CGVector($0.size) }, to: .value(CGVector(to.size)), isAdditive: isAdditive),
       ]
     })
@@ -117,7 +117,7 @@ public extension AnimationTimeline {
   ///     starts from what the layer shows.
   /// - Returns: A timeline.
   static func move(from: CGPoint? = nil, to: CGPoint, isAdditive: Bool = true) -> AnimationTimeline {
-    geometry(.position, from: from.map { CGVector($0) }, to: .value(CGVector(to)), isAdditive: isAdditive)
+    geometry(.position, from: from?.asVector(), to: .value(to.asVector()), isAdditive: isAdditive)
   }
 
   /// Makes an animation that moves a layer from its current position.

@@ -71,6 +71,9 @@ public final class AnimationTimelinePlayback {
   func start(_ schedule: AnimationTimelineSchedule) {
     assertOnMainThread()
     isPlaying = true
+    animator.takeOver(schedule.changes.flatMap { layer, propertyChanges in
+      layer?.object.map { layer in propertyChanges(layer).map { (layer, $0) } } ?? []
+    })
     add(schedule, at: 0)
     runDueEvents()
   }

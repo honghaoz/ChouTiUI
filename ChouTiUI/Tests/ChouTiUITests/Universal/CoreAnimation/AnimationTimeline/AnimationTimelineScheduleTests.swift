@@ -230,7 +230,7 @@ class AnimationTimelineScheduleTests: XCTestCase {
   }
 
   func test_timing_default() {
-    expect(self.timings(layer.sequence(.opacity(to: 0)))) == [AnimationTiming.spring().timing]
+    expect(self.timings(layer.sequence(.opacity(to: 0)))) == [AnimationTiming.spring().timing.scaled(by: 1)]
   }
 
   func test_duration_spring_matchesAnimation() {
@@ -273,7 +273,7 @@ class AnimationTimelineScheduleTests: XCTestCase {
     expect(timeline.duration) == 2
   }
 
-  func test_speed_spring_keepsTheMotion() throws {
+  func test_speed_spring_keepsTheMotion() {
     // given:
     let spring = AnimationTiming.spring(dampingRatio: 0.4, response: 1, initialVelocity: 3).timing
     let animation = CABasicAnimation.makeAnimation(AnimationTiming(timing: spring))
@@ -284,7 +284,7 @@ class AnimationTimelineScheduleTests: XCTestCase {
     // then: it's at the same progress at the same fraction of its duration
     expect(fastAnimation.duration).to(beApproximatelyEqual(to: animation.duration / 4, within: 1e-6))
     for fraction: Float in [0.05, 0.1, 0.2, 0.5, 0.9] {
-      try expect(fastAnimation.progress(for: fraction).unwrap()).to(beApproximatelyEqual(to: animation.progress(for: fraction).unwrap(), within: 1e-3))
+      expect(fastAnimation.progress(for: fraction)).to(beApproximatelyEqual(to: animation.progress(for: fraction), within: 1e-3))
     }
   }
 

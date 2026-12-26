@@ -30,6 +30,8 @@
 
 import QuartzCore
 
+import ChouTi
+
 /// A change of one property of a layer.
 enum LayerPropertyChange {
 
@@ -49,6 +51,16 @@ enum LayerPropertyChange {
   /// The last angle is where the change back from a rotation starts. The layer doesn't tell, since a transform's matrix
   /// doesn't keep full turns.
   case value(keyPath: String, from: Any?, to: Any, lastAngle: Double? = nil)
+
+  /// The key path of the property whose other animations the change replaces, or `nil` when it adds to them.
+  var replacedKeyPath: String? {
+    switch self {
+    case .geometry(let property, _, _, let isAdditive):
+      return isAdditive ? nil : property.rawValue
+    case .value(let keyPath, _, _, _):
+      return keyPath
+    }
+  }
 }
 
 /// A layer property whose animations can add up.
@@ -63,7 +75,7 @@ enum LayerGeometryProperty: String {
   func value(of layer: CALayer) -> CGVector {
     switch self {
     case .position:
-      return CGVector(layer.position)
+      return layer.position.asVector()
     case .size:
       return CGVector(layer.bounds.size)
     }
@@ -89,7 +101,7 @@ enum LayerGeometryProperty: String {
   func unboxed(_ value: Any?) -> CGVector? {
     switch self {
     case .position:
-      return (value as? CGPoint).map { CGVector($0) }
+      return (value as? CGPoint)?.asVector()
     case .size:
       return (value as? CGSize).map { CGVector($0) }
     }
@@ -97,10 +109,6 @@ enum LayerGeometryProperty: String {
 }
 
 extension CGVector {
-
-  init(_ point: CGPoint) {
-    self.init(dx: point.x, dy: point.y)
-  }
 
   init(_ size: CGSize) {
     self.init(dx: size.width, dy: size.height)
