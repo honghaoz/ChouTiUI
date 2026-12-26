@@ -87,6 +87,9 @@ case "$OS" in
     echo ""
     echo "📥 Download scripts..."
     "$REPO_ROOT/scripts/download-scripts.sh"
+    # the token is only for downloading the scripts, so later steps, including
+    # scripts fetched from ChouTi, don't inherit it
+    unset GITHUB_TOKEN GH_TOKEN
 
     # download bins
     echo ""
