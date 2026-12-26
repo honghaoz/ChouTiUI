@@ -299,7 +299,7 @@ class AnimationTimeline_ScheduleTests: XCTestCase {
     // then: it's at the same progress at the same fraction of its duration
     expect(fastAnimation.duration).to(beApproximatelyEqual(to: animation.duration / 4, within: 1e-6))
     for fraction: Float in [0.05, 0.1, 0.2, 0.5, 0.9] {
-      expect(fastAnimation.progress(for: fraction)).to(beApproximatelyEqual(to: animation.progress(for: fraction), within: 1e-3))
+      expect(AnimationCurve(fastAnimation).progress(atFraction: Double(fraction))).to(beApproximatelyEqual(to: AnimationCurve(animation).progress(atFraction: Double(fraction)), within: 1e-3))
     }
   }
 
