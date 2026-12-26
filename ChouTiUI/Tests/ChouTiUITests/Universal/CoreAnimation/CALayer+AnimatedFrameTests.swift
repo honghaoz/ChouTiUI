@@ -64,22 +64,7 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     }
 
     // then: only the ones that animate its frame are returned
-    expect(self.layer.frameAnimations(at: 0).count) == 2
-  }
-
-  func test_animations_order() {
-    // given: animations that begin at different times, two of them together, one at the commit, and one later
-    for (key, beginTime) in [("later", 20.0), ("a", 3), ("b", 0), ("c", 1), ("d", 2), ("e", 1)] {
-      let animation = basic("bounds.size.width", 0, 1)
-      animation.beginTime = beginTime
-      layer.add(animation, forKey: key)
-    }
-
-    // then: they are in the order that they begin
-    expect(self.layer.sizeAnimations(at: 10).map(\.beginTime)) == [1, 1, 2, 3, 0, 20]
-    expect(self.layer.sizeAnimations(at: 10)[0]) === layer.animation(forKey: "c")
-    expect(self.layer.sizeAnimations(at: 10)[1]) === layer.animation(forKey: "e")
-    expect(self.layer.frameAnimations(at: 10).map(\.beginTime)) == [1, 1, 2, 3, 0, 20]
+    expect(self.layer.frameAnimations().count) == 2
   }
 
   func test_sizeAnimations() {
@@ -89,21 +74,37 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     }
 
     // then: only the ones that animate its size are returned
-    expect(self.layer.sizeAnimations(at: 0).count) == 2
+    expect(self.layer.sizeAnimations().count) == 2
   }
 
-  func test_animations_order_relativeBeginTime() {
-    // given: an animation that began a while ago, and one that begins half a second before its commit
-    let first = basic("bounds.size.width", 0, 1)
-    first.beginTime = 5
-    layer.add(first, forKey: "first")
-    let uncommitted = basic("bounds.size.width", 0, 1)
-    uncommitted.beginTime = -0.5
-    uncommitted.setValue("relative", forKey: "beginTimeMode")
-    layer.add(uncommitted, forKey: "uncommitted")
+  func test_animatedSize_order() {
+    // given: an animation that waits for the commit, one that waits with a delay, and one that already runs
+    let uncommitted = basic("bounds.size.width", 100, 200)
+    uncommitted.beginTime = 0
+    let delayed = basic("bounds.size.width", 300, 400)
+    delayed.beginTime = 0.5
+    delayed.setValue("relative", forKey: "beginTimeMode")
+    let running = basic("bounds.size.width", 500, 600)
+    running.beginTime = 9.5
+    running.duration = 2
 
-    // then: the uncommitted one is the last to begin
-    expect(self.layer.sizeAnimations(at: 10).map(\.beginTime)) == [5, -0.5]
+    // then: the last one to begin shows, whatever the order they are in
+    for animations in [[uncommitted, delayed, running], [running, delayed, uncommitted]] {
+      expect(self.layer.animatedSize(at: 9.5, animations: animations, commitTime: 10)?.width) == 500
+      expect(self.layer.animatedSize(at: 10.25, animations: animations, commitTime: 10)?.width) == 125
+      expect(self.layer.animatedSize(at: 10.75, animations: animations, commitTime: 10)?.width) == 325
+    }
+  }
+
+  func test_animatedSizes_negative() {
+    // given: an animation that shrinks past zero
+    let animation = basic("bounds.size.width", 100, -100)
+    let time = Constants.beginTime + 0.75
+
+    // then: the sizes over time have the negative size, and the size that shows is positive
+    expect(self.layer.animatedSizes(animations: [animation], commitTime: 0)(time)) == CGSize(width: -50, height: 100)
+    expect(self.layer.animatedSize(at: time, animations: [animation], commitTime: 0)) == CGSize(width: 50, height: 100)
+    expect(self.frame([animation], at: 0.75)) == CGRect(x: 85, y: 20, width: 50, height: 100)
   }
 
   func test_animatedFrame_transformAnimated() {
@@ -204,12 +205,15 @@ class CALayer_AnimatedFrameTests: XCTestCase {
   }
 
   func test_additive_negativeSize() {
-    // given: an additive animation from a much smaller size
+    // given: additive animations from a much smaller size, of the size and of the bounds
+    let size = basic("bounds.size", CGSize(width: -150, height: 0), CGSize.zero)
+    size.isAdditive = true
     let bounds = basic("bounds", CGRect(x: 0, y: 0, width: -150, height: 0), CGRect.zero)
     bounds.isAdditive = true
 
-    // then: the size is smaller, not bigger
-    expect(self.frame([bounds], at: 0)?.width) == 50
+    // then: the size is smaller, and the bounds are bigger, since Core Animation draws a rect with a positive size
+    expect(self.frame([size], at: 0)?.width) == 50
+    expect(self.frame([bounds], at: 0)?.width) == 350
   }
 
   // MARK: - Timing
@@ -338,14 +342,14 @@ class CALayer_AnimatedFrameTests: XCTestCase {
   }
 
   func test_finished_noDuration() {
-    // given: an animation without a duration, which Core Animation chooses
+    // given: an animation without a duration
     let animation = basic("bounds.size.width", 10, 20)
     animation.duration = 0
 
-    // then: nothing tells when it ends
-    expect(self.frame([animation], at: 0.1)) == nil
+    // then: it's over at once
+    expect(self.frame([animation], at: 0.1)) == layer.frame
     animation.isRemovedOnCompletion = false
-    expect(animation.isAtRest(at: Constants.beginTime + 0.1)) == false
+    expect(animation.isAtRest(at: Constants.beginTime + 0.1)) == true
   }
 
   // MARK: - Not Supported
@@ -361,12 +365,13 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     let missingKeyTime = keyframes([0, 100, 50])
     missingKeyTime.keyTimes = [0, 1]
     let wrongValue = keyframes([0, CGPoint.zero])
+    let keyTimesInsideTheEnds = keyframes([0, 100, 50])
+    keyTimesInsideTheEnds.keyTimes = [0.2, 0.5, 0.8]
     let cumulative = basic("position.x", 0, 100)
     cumulative.isCumulative = true
-    let backwards = basic("position.x", 0, 100)
-    backwards.speed = -1
+    cumulative.repeatCount = 2
 
-    for (name, animation) in [("path", path), ("cubic", cubic), ("paced", paced), ("key time", missingKeyTime), ("value", wrongValue), ("cumulative", cumulative), ("backwards", backwards), ("in a group", group([path]))] as [(String, CAAnimation)] {
+    for (name, animation) in [("path", path), ("cubic", cubic), ("paced", paced), ("key time", missingKeyTime), ("value", wrongValue), ("key times inside the ends", keyTimesInsideTheEnds), ("cumulative", cumulative), ("in a group", group([path]))] as [(String, CAAnimation)] {
       expect(self.frame([animation], at: 0.5), name) == nil
     }
   }
@@ -465,7 +470,7 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     add("group, stays", group([basic("position.x", 0, 100)])) { $0.fillMode = .both
       $0.isRemovedOnCompletion = false
     }
-    add("keyframes, key times inside the ends", keyframes([0, 100, 50])) { ($0 as? CAKeyframeAnimation)?.keyTimes = [0.2, 0.5, 0.8] }
+    add("backwards", basic("position.x", 0, 100)) { $0.speed = -1 }
     add("reverses, before its start", basic("position.x", 0, 100)) { $0.autoreverses = true
       $0.speed = 0
       $0.timeOffset = -0.2
@@ -492,7 +497,7 @@ class CALayer_AnimatedFrameTests: XCTestCase {
       for (index, animation) in animations.enumerated() {
         layer.add(animation, forKey: "\(index)")
       }
-      let frameAnimations = layer.frameAnimations(at: Constants.beginTime)
+      let frameAnimations = layer.frameAnimations()
       for elapsedTime in [-0.1, 0.05, 0.3, 0.62, 0.95, 1.2, 1.45, 2.3] {
         // when: the time is set
         let time = Constants.beginTime + elapsedTime

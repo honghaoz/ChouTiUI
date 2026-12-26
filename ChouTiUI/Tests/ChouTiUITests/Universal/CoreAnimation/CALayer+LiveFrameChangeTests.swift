@@ -649,13 +649,13 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
       capturedFrames.append(frame)
     }
 
-    // when: an additive bounds animation is added, bounds: (0, 0, 100, 200) -> (10, 20, 110, 220)
+    // when: an additive bounds animation is added, bounds: (0, 0, 100, 200) -> (10, 20, 90, 180)
     layer.animate(
       keyPath: "bounds",
       timing: .easeInEaseOut(duration: Constants.manualAnimationDuration),
       from: {
         let fromRect = ($0.value(forKeyPath: "bounds") as! CGRect) // swiftlint:disable:this force_cast
-        let toRect = CGRect(x: 10, y: 20, width: 110, height: 220)
+        let toRect = CGRect(x: 10, y: 20, width: 90, height: 180)
         return CGRect(
           x: fromRect.x - toRect.x,
           y: fromRect.y - toRect.y,
@@ -664,7 +664,7 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
         )
       },
       to: { _ in CGRect.zero },
-      model: { _ in CGRect(x: 10, y: 20, width: 110, height: 220) },
+      model: { _ in CGRect(x: 10, y: 20, width: 90, height: 180) },
       updateAnimation: {
         $0.isAdditive = true
       }
@@ -680,13 +680,13 @@ class CALayer_LiveFrameChangeTests: XCTestCase {
     layer.test.tickLiveFrame(at: tickTime)
     let progress = expectedProgress(of: committedAnimation, tickTime: tickTime)
     expect(capturedFrames.count) == 1
-    try expectFrame(capturedFrames.last, toBe: CGRect(x: 10 - 5 * progress, y: 20 - 10 * progress, width: 100 + 10 * progress, height: 200 + 20 * progress))
+    try expectFrame(capturedFrames.last, toBe: CGRect(x: 10 + 5 * progress, y: 20 + 10 * progress, width: 100 - 10 * progress, height: 200 - 20 * progress))
 
     // then: when the animation is finished, a tick reports the final model frame
     layer.removeAllAnimations()
     layer.test.tickLiveFrame(at: tickTime)
     expect(capturedFrames.count) == 2
-    try expect(capturedFrames.last.unwrap()) == CGRect(x: 5, y: 10, width: 110, height: 220)
+    try expect(capturedFrames.last.unwrap()) == CGRect(x: 15, y: 30, width: 90, height: 180)
     expect(layer.sublayers?.count ?? 0) == 0 // should have no display layer
   }
 

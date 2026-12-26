@@ -44,7 +44,7 @@ struct SizedPathMorph {
   /// The animation that tells how far it is, from 0 to 1.
   let progressAnimation: CABasicAnimation
 
-  private let clock: AnimationClock
+  private let playback: AnimationPlayback
 
   /// Initialize a change.
   ///
@@ -52,32 +52,27 @@ struct SizedPathMorph {
   ///   - fromPath: Returns the path that it starts from, for a size, or `nil` when the path isn't known for that size.
   ///   - toPath: Returns the path that it ends at, for a size.
   ///   - progressAnimation: The animation that tells how far it is, from 0 to 1.
-  init(fromPath: @escaping (CGSize) -> CGPath?, toPath: @escaping (CGSize) -> CGPath, progressAnimation: CABasicAnimation) {
+  ///   - commitTime: The time of the commit if the animation isn't committed yet.
+  init(fromPath: @escaping (CGSize) -> CGPath?, toPath: @escaping (CGSize) -> CGPath, progressAnimation: CABasicAnimation, commitTime: TimeInterval) {
     self.fromPath = fromPath
     self.toPath = toPath
     self.progressAnimation = progressAnimation
-    self.clock = AnimationClock(progressAnimation)
+    self.playback = AnimationPlayback(progressAnimation, commitTime: commitTime)
   }
 
   /// Returns how far it is at a time.
   ///
-  /// - Parameters:
-  ///   - time: The time, in the layer's time space.
-  ///   - commitTime: The time of the commit if the animation isn't committed yet.
+  /// - Parameter time: The time, in the layer's time space.
   /// - Returns: The progress, below 0 or over 1 when a spring goes past an end.
-  func progress(at time: TimeInterval, commitTime: TimeInterval) -> CGFloat {
-    let elapsedTime = clock.elapsedTime(at: time, ifUncommitted: commitTime)
-    guard clock.isSupported, !(clock.isRemovedOnCompletion && clock.isFinished(elapsedTime: elapsedTime)) else {
-      return 1
-    }
-    return clock.progress(elapsedTime: elapsedTime) ?? 1
+  func progress(at time: TimeInterval) -> CGFloat {
+    playback.progress(at: time) ?? 1
   }
 
   /// Returns the path for a size, between the two paths.
   ///
   /// - Parameters:
   ///   - size: The size.
-  ///   - progress: How far the path is on its way, see `progress(at:commitTime:)`.
+  ///   - progress: How far the path is on its way, see `progress(at:)`.
   /// - Returns: The path, or `nil` when there is no path to start from, or when the two paths have different segments, so
   ///   there is no path between them.
   func path(for size: CGSize, progress: CGFloat) -> CGPath? {

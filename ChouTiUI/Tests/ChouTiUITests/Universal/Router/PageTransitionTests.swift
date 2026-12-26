@@ -807,6 +807,27 @@ class PageTransitionTests: XCTestCase {
     expect(layer.animationKeys()) == nil
   }
 
+  // MARK: - Sliding Position
+
+  func test_slidingPosition_caughtBeforeCommit() {
+    // given: a layer whose time is set by hand, with a slide that waits for its commit
+    let layer = CALayer()
+    layer.speed = 0
+    layer.timeOffset = 10
+    PageTransition.slide(layer, from: CGPoint(x: 100, y: 0))
+
+    // when: the slide is taken away before it's committed
+    let slidingPosition = PageTransition.slidingPosition(of: layer)
+    layer.removeAllAnimations()
+
+    // then: the position slides on
+    expect(slidingPosition().x) == 100
+    layer.timeOffset = 10.1
+    expect(slidingPosition().x) < 95
+    layer.timeOffset = 20
+    expect(slidingPosition()) == .zero
+  }
+
   // MARK: - Shown Opacity
 
   func test_shownOpacity_withoutFade() {

@@ -43,7 +43,7 @@ class SizedPathMorphTests: XCTestCase {
     let morph = makeMorph(to: Self.rect(scale: 2))
 
     // then: it's at the start before, and at the end after
-    let progress = [9, 10, 10.5, 11, 12, 13].map { morph.progress(at: $0, commitTime: 0) }
+    let progress = [9, 10, 10.5, 11, 12, 13].map { morph.progress(at: $0) }
     for (progress, expected) in zip(progress, [0, 0, 0.25, 0.5, 1, 1] as [CGFloat]) {
       expect(progress).to(beApproximatelyEqual(to: expected, within: 1e-5))
     }
@@ -51,10 +51,10 @@ class SizedPathMorphTests: XCTestCase {
 
   func test_progress_uncommitted() {
     // given: a morph that begins at the commit
-    let morph = makeMorph(to: Self.rect(scale: 2), beginTime: 0)
+    let morph = makeMorph(to: Self.rect(scale: 2), beginTime: 0, commitTime: 20)
 
     // then: it's counted from there
-    expect(morph.progress(at: 21, commitTime: 20)).to(beApproximatelyEqual(to: 0.5, within: 1e-5))
+    expect(morph.progress(at: 21)).to(beApproximatelyEqual(to: 0.5, within: 1e-5))
   }
 
   func test_path() {
@@ -83,15 +83,16 @@ class SizedPathMorphTests: XCTestCase {
   /// - Parameters:
   ///   - toPath: Returns the path to end at, for a size.
   ///   - beginTime: The time that it begins at.
+  ///   - commitTime: The time of the commit if it isn't committed yet.
   /// - Returns: The change.
-  private func makeMorph(to toPath: @escaping (CGSize) -> CGPath, beginTime: TimeInterval = 10) -> SizedPathMorph {
+  private func makeMorph(to toPath: @escaping (CGSize) -> CGPath, beginTime: TimeInterval = 10, commitTime: TimeInterval = 0) -> SizedPathMorph {
     let animation = CABasicAnimation(keyPath: "progress")
     animation.fromValue = CGFloat(0)
     animation.toValue = CGFloat(1)
     animation.beginTime = beginTime
     animation.duration = 2
     animation.fillMode = .both
-    return SizedPathMorph(fromPath: Self.rect(scale: 1), toPath: toPath, progressAnimation: animation)
+    return SizedPathMorph(fromPath: Self.rect(scale: 1), toPath: toPath, progressAnimation: animation, commitTime: commitTime)
   }
 
   /// Returns rectangles that are larger or smaller than the size.

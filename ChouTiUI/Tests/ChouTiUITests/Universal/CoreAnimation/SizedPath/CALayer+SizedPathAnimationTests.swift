@@ -201,6 +201,28 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
     expect(self.width(of: pathAnimation, at: 1000.23)).to(beApproximatelyEqual(to: size.width, within: 0.1))
   }
 
+  func test_keyframes_springPastZero_backwards() throws {
+    // given: a spring that shrinks to almost nothing and swings below zero, played backwards
+    let animation = CASpringAnimation(keyPath: "bounds.size.width")
+    animation.stiffness = 100
+    animation.damping = 4
+    animation.fromValue = 100
+    animation.toValue = 10
+    animation.duration = 2
+    animation.beginTime = 1000
+    animation.speed = -1
+
+    // when: the width is on the other side of zero
+    let sizes = layer.animatedSizes(animations: [animation], commitTime: 1000)
+    let time = try stride(from: 1000, through: 1002, by: 0.01).min { (sizes($0)?.width ?? 0) < (sizes($1)?.width ?? 0) }.unwrap()
+    let width = try sizes(time).unwrap().width
+    expect(width) < -10
+
+    // then: the path has the positive width that Core Animation shows, instead of a copy that goes negative
+    let pathAnimation = try (pathAnimation([animation], at: 1000) as? CAKeyframeAnimation).unwrap()
+    expect(self.width(of: pathAnimation, at: time)).to(beApproximatelyEqual(to: -width, within: 0.1))
+  }
+
   func test_keyframes_pathNotInProportion() throws {
     // given: a shape whose corners change with the size
     let animation = basic("bounds.size.width", 20, 200)
@@ -429,7 +451,7 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
     for (index, animation) in animations.enumerated() {
       layer.add(animation, forKey: "\(index)")
     }
-    return layer.sizedPathAnimation(of: layer.sizeAnimations(at: now), at: now, sizedPath: sizedPath ?? { CGPath(rect: CGRect(origin: .zero, size: $0), transform: nil) })
+    return layer.sizedPathAnimation(of: layer.sizeAnimations(), at: now, sizedPath: sizedPath ?? { CGPath(rect: CGRect(origin: .zero, size: $0), transform: nil) })
   }
 
   /// Returns a linear animation that takes 1 second.
