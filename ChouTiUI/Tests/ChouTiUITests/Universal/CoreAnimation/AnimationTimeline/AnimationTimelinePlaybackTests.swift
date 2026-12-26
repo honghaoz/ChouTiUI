@@ -234,6 +234,38 @@ class AnimationTimelinePlaybackTests: XCTestCase {
     playback.stop()
   }
 
+  func test_repeatedForever_blockSlowerThanItsPass_canBeStopped() {
+    // given: each pass is due before the block of the last one returns
+    var count = 0
+    let block = {
+      count += 1
+      // a playback that never returns fails the test instead of blocking it
+      if count < 20 {
+        Thread.sleep(forTimeInterval: 0.02)
+      }
+    }
+
+    // when:
+    let playback = AnimationTimeline.sequence(.execute(block), .delay(0.01)).repeated().play()
+
+    // then:
+    expect(count < 20) == true
+    expect(playback.isPlaying) == true
+
+    // when: the main thread gets its turn between the blocks
+    var countWhenStopped = 0
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+      playback.stop()
+      countWhenStopped = count
+    }
+
+    // then:
+    expect(playback.isPlaying).toEventually(beEqual(to: false))
+    expect(countWhenStopped < 20) == true
+    wait(timeout: 0.05)
+    expect(count) == countWhenStopped
+  }
+
   func test_repeatedForever_shortPasses_areLimited() {
     // when: a pass is shorter than a frame
     let playback = layer.sequence(.move(by: CGVector(dx: 1, dy: 0)).timing(.linear(duration: 0.005))).repeated().play()

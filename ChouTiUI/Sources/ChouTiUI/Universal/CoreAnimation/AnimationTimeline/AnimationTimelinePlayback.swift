@@ -107,8 +107,11 @@ public final class AnimationTimelinePlayback {
       reversals[stepIndex] = (layer, reversedChanges)
     }
 
-    // a step's change starts from where the ones before it end, so they're added in the order they begin
-    let indexedSteps = schedule.steps.enumerated().sorted { ($0.element.beginTime, $0.offset) < ($1.element.beginTime, $1.offset) }
+    // a step's change starts from where the ones before it end, so they're added in the order they begin. The times are
+    // compared in whole nanoseconds, since a rounding error can make equal ones differ
+    let indexedSteps = schedule.steps.enumerated().sorted {
+      (($0.element.beginTime * 1e9).rounded(), $0.offset) < (($1.element.beginTime * 1e9).rounded(), $1.offset)
+    }
     for (index, step) in indexedSteps {
       let beginTime = offset + step.beginTime
       switch step.action {
@@ -140,7 +143,9 @@ public final class AnimationTimelinePlayback {
     }
 
     var beginTime = beginTime
-    while beginTime <= elapsedTime + Constants.loopLookahead {
+    // reading the time again for each pass may never end, when adding a pass takes longer than playing it
+    let endTime = elapsedTime + Constants.loopLookahead
+    while beginTime <= endTime {
       add(pass, at: beginTime)
       beginTime += max(pass.duration, Constants.shortestPassDuration)
     }
@@ -158,7 +163,9 @@ public final class AnimationTimelinePlayback {
 
   /// Runs the blocks whose time has come, and waits for the next one.
   private func runDueEvents() {
-    while let event = events.first, event.time <= elapsedTime {
+    // the blocks that become due meanwhile run later, so that slow ones in a loop don't block the main thread forever
+    let dueTime = elapsedTime
+    while let event = events.first, event.time <= dueTime {
       events.removeFirst()
       event.block()
     }
@@ -170,7 +177,7 @@ public final class AnimationTimelinePlayback {
       end()
       return
     }
-    timer = ChouTi.delay(nextEvent.time - elapsedTime, leeway: .zero) {
+    timer = ChouTi.delay(max(nextEvent.time - elapsedTime, Constants.shortestWait), leeway: .zero) {
       self.runDueEvents()
     }
   }
@@ -184,5 +191,8 @@ public final class AnimationTimelinePlayback {
 
     /// The least time between the passes of a loop, so that adding them takes less time than playing them.
     static let shortestPassDuration: TimeInterval = 1 / 120
+
+    /// The least time to wait for the next block. Without a wait, a block that's already due would run right away.
+    static let shortestWait: TimeInterval = 0.001
   }
 }

@@ -763,6 +763,26 @@ class AnimationTimelineTests: XCTestCase {
     try expectShown({ $0.transform.m12 }, [0.45: 1, 1.05: -1, 1.35: 1])
   }
 
+  func test_autoreversed_jumpAfterAnimation_returnsToTheStart() throws {
+    // given:
+    layer.opacity = 0
+
+    // when: the times of the two changes back differ by a rounding error
+    layer.play(
+      .sequence(
+        .delay(0.3),
+        .opacity(to: 0.5).timing(.linear(duration: 0.4)),
+        .opacity(to: 1).timing(.linear(duration: 0)),
+        .delay(0.2)
+      )
+      .autoreversed()
+    )
+
+    // then:
+    expect(self.layer.opacity) == 0
+    try expectShown({ CGFloat($0.opacity) }, [0.2: 0, 0.5: 0.25, 0.8: 1, 1: 1, 1.3: 0.25, 1.6: 0])
+  }
+
   func test_play_inTransactionWithTiming_keepsItsTiming() throws {
     // when:
     CATransaction.begin()
