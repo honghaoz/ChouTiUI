@@ -154,7 +154,7 @@ public extension AnimationTimeline {
     geometry(.size, from: nil, to: .offset(CGVector(offset)), isAdditive: isAdditive)
   }
 
-  private static func geometry(_ property: LayerGeometryProperty, from: CGVector?, to: LayerPropertyChange.Target, isAdditive: Bool) -> AnimationTimeline {
+  private static func geometry(_ property: GeometryProperty, from: CGVector?, to: PropertyChange.Target, isAdditive: Bool) -> AnimationTimeline {
     AnimationTimeline(content: .change { _ in [.geometry(property, from: from, to: to, isAdditive: isAdditive)] })
   }
 
@@ -290,7 +290,7 @@ public extension AnimationTimeline {
       ("shadowPath", path),
     ]
     let changes = values.compactMap { keyPath, value in
-      value.map { LayerPropertyChange.value(keyPath: keyPath, from: nil, to: $0) }
+      value.map { PropertyChange.value(keyPath: keyPath, from: nil, to: $0) }
     }
     return AnimationTimeline(content: .change { _ in changes })
   }

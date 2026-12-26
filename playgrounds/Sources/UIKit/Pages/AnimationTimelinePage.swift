@@ -44,7 +44,7 @@ final class AnimationTimelinePage: BaseView, NavigationPageType {
   private let right = BaseCALayer()
   private let buttonGrid = UIStackView()
 
-  private var playback: AnimationTimelinePlayback?
+  private var playback: AnimationTimeline.Playback?
 
   init() {
     super.init(frame: .zero)

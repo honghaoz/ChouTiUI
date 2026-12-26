@@ -1,5 +1,5 @@
 //
-//  AnimationTimelineScheduleTests.swift
+//  AnimationTimeline+ScheduleTests.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/23/26.
@@ -37,7 +37,7 @@ import ChouTiTest
 
 @testable import ChouTiUI
 
-class AnimationTimelineScheduleTests: XCTestCase {
+class AnimationTimeline_ScheduleTests: XCTestCase {
 
   private let layer = CALayer()
 
@@ -47,12 +47,12 @@ class AnimationTimelineScheduleTests: XCTestCase {
   }
 
   private func beginTimes(_ timeline: AnimationTimeline) -> [TimeInterval] {
-    AnimationTimelineSchedule(timeline).steps.map(\.beginTime)
+    AnimationTimeline.Schedule(timeline).steps.map(\.beginTime)
   }
 
   /// The timings of the animations, in the order of the steps.
   private func timings(_ timeline: AnimationTimeline) -> [AnimationTiming.Timing] {
-    AnimationTimelineSchedule(timeline).steps.compactMap { step in
+    AnimationTimeline.Schedule(timeline).steps.compactMap { step in
       switch step.action {
       case .change(_, _, let timing),
            .revert(_, let timing):
@@ -341,7 +341,7 @@ class AnimationTimelineScheduleTests: XCTestCase {
       animation(4).repeated().speed(2),
       animation(1)
     )
-    let schedule = AnimationTimelineSchedule(timeline)
+    let schedule = AnimationTimeline.Schedule(timeline)
 
     // then: what comes after it isn't laid out
     expect(schedule.duration) == .infinity
@@ -377,7 +377,7 @@ class AnimationTimelineScheduleTests: XCTestCase {
       .delay(1)
     )
     .autoreversed()
-    let schedule = AnimationTimelineSchedule(timeline)
+    let schedule = AnimationTimeline.Schedule(timeline)
 
     // then: the way back mirrors the way forward
     expect(schedule.steps.map(\.beginTime)) == [0, 1, 1.5, 5.5, 8]
@@ -387,7 +387,7 @@ class AnimationTimelineScheduleTests: XCTestCase {
 
   func test_autoreversed_afterOtherSteps() {
     // given:
-    let schedule = AnimationTimelineSchedule(AnimationTimeline.sequence(
+    let schedule = AnimationTimeline.Schedule(AnimationTimeline.sequence(
       animation(1),
       animation(1).autoreversed().repeated(2)
     ))
@@ -445,7 +445,7 @@ class AnimationTimelineScheduleTests: XCTestCase {
 
     // then:
     func layers(_ timeline: AnimationTimeline) -> [CALayer?] {
-      AnimationTimelineSchedule(timeline).layers.map { $0?.object }
+      AnimationTimeline.Schedule(timeline).layers.map { $0?.object }
     }
     expect(layers(timeline)) == [nil, otherLayer, otherLayer, nil]
     expect(layers(self.layer.sequence(timeline))) == [layer, otherLayer, otherLayer, layer]
@@ -467,7 +467,7 @@ class AnimationTimelineScheduleTests: XCTestCase {
     // given:
     var layer: CALayer? = CALayer()
     let timeline = layer!.sequence(.opacity(to: 0)) // swiftlint:disable:this force_unwrapping
-    let schedules = [timeline, timeline.autoreversed(), timeline.repeated()].map { AnimationTimelineSchedule($0) }
+    let schedules = [timeline, timeline.autoreversed(), timeline.repeated()].map { AnimationTimeline.Schedule($0) }
     expect(schedules.map(\.isAbandoned)) == [false, false, false]
 
     // when:
@@ -479,7 +479,7 @@ class AnimationTimelineScheduleTests: XCTestCase {
       timeline,
       animation(1)
     )
-    expect(AnimationTimelineSchedule(timelineWithAnotherLayer).isAbandoned) == false
-    expect(AnimationTimelineSchedule(AnimationTimeline.execute {}).isAbandoned) == false
+    expect(AnimationTimeline.Schedule(timelineWithAnotherLayer).isAbandoned) == false
+    expect(AnimationTimeline.Schedule(AnimationTimeline.execute {}).isAbandoned) == false
   }
 }

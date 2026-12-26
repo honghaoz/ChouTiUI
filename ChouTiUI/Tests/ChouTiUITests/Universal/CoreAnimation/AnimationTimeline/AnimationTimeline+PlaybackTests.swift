@@ -1,5 +1,5 @@
 //
-//  AnimationTimelinePlaybackTests.swift
+//  AnimationTimeline+PlaybackTests.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/23/26.
@@ -37,7 +37,7 @@ import ChouTiTest
 
 @testable import ChouTiUI
 
-class AnimationTimelinePlaybackTests: XCTestCase {
+class AnimationTimeline_PlaybackTests: XCTestCase {
 
   private var window: TestWindow!
   private var layer: CALayer!
@@ -185,7 +185,7 @@ class AnimationTimelinePlaybackTests: XCTestCase {
 
   func test_blocks_afterTheStart_runAfterPlayReturns() {
     // when: the second block is already due when the first one ends
-    var playback: AnimationTimelinePlayback?
+    var playback: AnimationTimeline.Playback?
     playback = AnimationTimeline.sequence(
       .execute { Thread.sleep(forTimeInterval: 0.003) },
       .delay(0.001),
@@ -227,7 +227,7 @@ class AnimationTimelinePlaybackTests: XCTestCase {
     // given:
     weak var weakFirstObject: NSObject?
     weak var weakSecondObject: NSObject?
-    let playback = autoreleasepool { () -> AnimationTimelinePlayback in
+    let playback = autoreleasepool { () -> AnimationTimeline.Playback in
       let firstObject = NSObject()
       let secondObject = NSObject()
       weakFirstObject = firstObject
@@ -251,7 +251,7 @@ class AnimationTimelinePlaybackTests: XCTestCase {
 
   func test_end_rightAfterTheLastBlock() {
     // when: the times have a rounding error
-    var playback: AnimationTimelinePlayback?
+    var playback: AnimationTimeline.Playback?
     var isPlayingAfterwards: Bool?
     playback = AnimationTimeline.sequence(.delay(0.1), .delay(0.2))
       .onComplete {
@@ -267,7 +267,7 @@ class AnimationTimelinePlaybackTests: XCTestCase {
   func test_play_inBlock() {
     // given:
     let layer: CALayer = layer
-    var otherPlayback: AnimationTimelinePlayback?
+    var otherPlayback: AnimationTimeline.Playback?
     let playback = AnimationTimeline.sequence(
       .delay(0.01),
       .execute {
@@ -309,7 +309,7 @@ class AnimationTimelinePlaybackTests: XCTestCase {
 
   func test_stop_inBlock() {
     // given:
-    var playback: AnimationTimelinePlayback?
+    var playback: AnimationTimeline.Playback?
     playback = AnimationTimeline.sequence(
       .delay(0.01),
       .execute { playback?.stop() },
@@ -369,7 +369,7 @@ class AnimationTimelinePlaybackTests: XCTestCase {
 
   func test_repeatedForever_blockSlowerThanItsPass_letsTheMainThreadWork() {
     // given: several passes are due when the block returns
-    var playback: AnimationTimelinePlayback?
+    var playback: AnimationTimeline.Playback?
     var count = 0
     var mainThreadTurns = 0
     var turnsBeforeBlocks: [Int] = []
@@ -524,7 +524,7 @@ class AnimationTimelinePlaybackTests: XCTestCase {
 
   func test_repeatedForever_stop_inBlock() {
     // given:
-    var playback: AnimationTimelinePlayback?
+    var playback: AnimationTimeline.Playback?
     playback = AnimationTimeline.parallel(
       .sequence(.delay(0.05), .execute { playback?.stop() }).repeated(),
       .sequence(.delay(0.05), .execute(log("run"))).repeated()
@@ -549,7 +549,7 @@ class AnimationTimelinePlaybackTests: XCTestCase {
 
   func test_repeatedForever_endsWhenTheLayersAreGone() {
     // given:
-    weak var weakPlayback: AnimationTimelinePlayback?
+    weak var weakPlayback: AnimationTimeline.Playback?
     weak var weakLayer: CALayer?
     autoreleasepool {
       var otherLayer: CALayer? = CALayer()
@@ -583,7 +583,7 @@ class AnimationTimelinePlaybackTests: XCTestCase {
   func test_layersAreGone_onlyLoopsStopTheirBlocks() {
     // given:
     weak var weakLayer: CALayer?
-    let playback = autoreleasepool { () -> AnimationTimelinePlayback in
+    let playback = autoreleasepool { () -> AnimationTimeline.Playback in
       let otherLayer = CALayer()
       weakLayer = otherLayer
       let animation = otherLayer.sequence(.opacity(to: 0).timing(.linear(duration: 0.05)))
@@ -621,7 +621,7 @@ class AnimationTimelinePlaybackTests: XCTestCase {
   func test_loopLayerIsGone_stop_stopsTheOtherAnimations() {
     // given: the loop ended, and the other layer still moves
     weak var weakLoopObject: NSObject?
-    let playback = autoreleasepool { () -> AnimationTimelinePlayback in
+    let playback = autoreleasepool { () -> AnimationTimeline.Playback in
       let loopObject = NSObject()
       weakLoopObject = loopObject
       return playNextToLoopOfReleasedLayer(
@@ -646,9 +646,9 @@ class AnimationTimelinePlaybackTests: XCTestCase {
   ///   - timeline: The timeline.
   ///   - loopBlock: A block that the loop runs.
   /// - Returns: The playback.
-  private func playNextToLoopOfReleasedLayer(_ timeline: AnimationTimeline, loopBlock: @escaping () -> Void = {}) -> AnimationTimelinePlayback {
+  private func playNextToLoopOfReleasedLayer(_ timeline: AnimationTimeline, loopBlock: @escaping () -> Void = {}) -> AnimationTimeline.Playback {
     weak var weakLayer: CALayer?
-    let playback = autoreleasepool { () -> AnimationTimelinePlayback in
+    let playback = autoreleasepool { () -> AnimationTimeline.Playback in
       let otherLayer = CALayer()
       weakLayer = otherLayer
       let animation = otherLayer.sequence(.opacity(to: 0).timing(.linear(duration: 0.1)))

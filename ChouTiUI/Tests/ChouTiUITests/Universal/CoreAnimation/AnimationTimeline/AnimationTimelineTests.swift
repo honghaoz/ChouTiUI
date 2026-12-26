@@ -1079,7 +1079,7 @@ class AnimationTimelineTests: XCTestCase {
 
   func test_stop_withALayerThatIsGone() throws {
     // given:
-    var playback: AnimationTimelinePlayback?
+    var playback: AnimationTimeline.Playback?
     weak var weakLayer: CALayer?
     autoreleasepool {
       let otherLayer = CALayer()
