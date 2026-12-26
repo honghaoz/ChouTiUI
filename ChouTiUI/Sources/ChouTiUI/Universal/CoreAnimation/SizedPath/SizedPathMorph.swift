@@ -30,6 +30,8 @@
 
 import QuartzCore
 
+@_spi(Private) import ComposeUI
+
 /// A change of a sized path to another one over time, such as when a shape animates.
 struct SizedPathMorph {
 

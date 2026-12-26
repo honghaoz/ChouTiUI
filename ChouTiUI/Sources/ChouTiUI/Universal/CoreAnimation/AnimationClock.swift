@@ -30,6 +30,8 @@
 
 import QuartzCore
 
+@_spi(Private) import ComposeUI
+
 /// The timing of an animation, read once, since reading an animation's properties takes longer than evaluating them.
 struct AnimationClock {
 
@@ -39,7 +41,7 @@ struct AnimationClock {
   let isUncommitted: Bool
   let isRemovedOnCompletion: Bool
 
-  private let progress: AnimationProgress
+  private let curve: AnimationCurve
   private let duration: TimeInterval
   private let speed: TimeInterval
   private let timeOffset: TimeInterval
@@ -53,7 +55,7 @@ struct AnimationClock {
   ///
   /// - Parameter animation: The animation. It shouldn't change while the clock is used.
   init(_ animation: CAAnimation) {
-    progress = AnimationProgress(animation)
+    curve = AnimationCurve(animation)
     beginTime = animation.beginTime
     isUncommitted = animation.isUncommitted
     isRemovedOnCompletion = animation.isRemovedOnCompletion
@@ -125,8 +127,8 @@ struct AnimationClock {
   /// - Returns: The progress, or `nil` when the animation doesn't change its layer, before it begins or after it ends.
   func progress(elapsedTime: TimeInterval) -> CGFloat? {
     shownTime(elapsedTime: elapsedTime).map { time in
-      // there is no progress without a timing function, which is linear
-      CGFloat(progress.value(for: Float(time / duration)) ?? Float(time / duration))
+      // as precise as Core Animation, so that a time on a step of a discrete animation shows the same step
+      CGFloat(Float(curve.progress(atFraction: Double(Float(time / duration)))))
     }
   }
 
@@ -135,9 +137,12 @@ struct AnimationClock {
   /// - Parameter elapsedTime: The time since the group began.
   /// - Returns: The time since the group's start, or `nil` when the group doesn't change its layer.
   func groupTime(elapsedTime: TimeInterval) -> TimeInterval? {
-    shownTime(elapsedTime: elapsedTime).map { time in
+    guard duration.isFinite else {
+      return nil // Core Animation doesn't show the animations of a group that never ends
+    }
+    return shownTime(elapsedTime: elapsedTime).map { time in
       // the animations that end with the group still show at its end
-      min(progress.value(for: Float(time / duration)).map { TimeInterval($0) * duration } ?? time, duration - 2 * Constants.timeTolerance)
+      min(curve.progress(atFraction: time / duration) * duration, duration - 2 * Constants.timeTolerance)
     }
   }
 

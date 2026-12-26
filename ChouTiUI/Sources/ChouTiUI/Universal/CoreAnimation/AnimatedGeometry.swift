@@ -31,6 +31,7 @@
 import QuartzCore
 
 import ChouTi
+import ComposeUI
 
 /// The frame that a layer's animations give it over time.
 ///
@@ -302,7 +303,7 @@ private struct KeyframeValues {
     let segmentDuration = keyTimes[index + 1] - keyTimes[index]
     var segmentProgress = segmentDuration > 0 ? ((progress - keyTimes[index]) / segmentDuration).clamped(to: 0 ... 1) : 1
     if index < timingFunctions.count {
-      segmentProgress = timingFunctions[index].solveForInput(Float(segmentProgress)).map { CGFloat($0) } ?? segmentProgress
+      segmentProgress = CGFloat(timingFunctions[index].solveForInput(Double(segmentProgress)))
     }
     return Keyframe(index: index, progress: segmentProgress)
   }

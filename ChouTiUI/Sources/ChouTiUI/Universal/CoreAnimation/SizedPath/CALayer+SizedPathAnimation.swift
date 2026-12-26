@@ -30,6 +30,8 @@
 
 import QuartzCore
 
+@_spi(Private) import ComposeUI
+
 extension CALayer {
 
   /// Returns an animation of `path` that shows, at any time, the path for the size that the layer has on screen.
@@ -126,7 +128,7 @@ extension CALayer {
 
     let minSize = sizes.reduce(bounds.size) { CGSize(width: min($0.width, $1.width), height: min($0.height, $1.height)) }
     let maxSize = sizes.reduce(bounds.size) { CGSize(width: max($0.width, $1.width), height: max($0.height, $1.height)) }
-    return PathPoints.areProportional(from: minSize, to: maxSize, sizedPath: sizedPath) ? copy : nil
+    return SizedPathPoints.areProportional(from: minSize, to: maxSize, sizedPath: sizedPath) ? copy : nil
   }
 
   // MARK: - Keyframes
