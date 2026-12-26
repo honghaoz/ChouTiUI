@@ -79,7 +79,7 @@ public struct AnimationTimeline {
   /// What a timeline plays.
   indirect enum Content {
 
-    case change((CALayer) -> [LayerPropertyChange])
+    case change((CALayer) -> [PropertyChange])
 
     case delay(TimeInterval)
 
@@ -116,7 +116,7 @@ public struct AnimationTimeline {
 
   /// The time the timeline takes to play, in seconds. It's infinite for a timeline that repeats forever.
   public var duration: TimeInterval {
-    AnimationTimelineSchedule(self).duration
+    Schedule(self).duration
   }
 
   /// Plays the timeline.
@@ -129,10 +129,10 @@ public struct AnimationTimeline {
   ///
   /// - Returns: The playback, to stop the timeline. The timeline keeps playing without a reference to it.
   @discardableResult
-  public func play() -> AnimationTimelinePlayback {
-    let schedule = AnimationTimelineSchedule(self)
+  public func play() -> Playback {
+    let schedule = Schedule(self)
     ChouTi.assert(!schedule.layers.contains { $0 == nil }, "an animation needs a layer to play, use layer.play or layer.sequence")
-    let playback = AnimationTimelinePlayback()
+    let playback = Playback()
     playback.start(schedule)
     return playback
   }

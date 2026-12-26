@@ -46,7 +46,7 @@ public extension CALayer {
   /// - Parameter content: The timelines to play in order. The ones that already have a layer keep it.
   /// - Returns: The playback, to stop the animations. They keep playing without a reference to it.
   @discardableResult
-  func play(_ content: AnimationTimeline...) -> AnimationTimelinePlayback {
+  func play(_ content: AnimationTimeline...) -> AnimationTimeline.Playback {
     AnimationTimeline(content: .sequence(content)).layer(self).play()
   }
 
@@ -55,7 +55,7 @@ public extension CALayer {
   /// - Parameter content: Makes the timelines. Its argument is `AnimationTimeline`, as in `$0.opacity(to: 0)`.
   /// - Returns: The playback, to stop the animations. They keep playing without a reference to it.
   @discardableResult
-  func play(@ArrayBuilder<AnimationTimeline> _ content: (AnimationTimeline.Type) -> [AnimationTimeline]) -> AnimationTimelinePlayback {
+  func play(@ArrayBuilder<AnimationTimeline> _ content: (AnimationTimeline.Type) -> [AnimationTimeline]) -> AnimationTimeline.Playback {
     AnimationTimeline(content: .sequence(content(AnimationTimeline.self))).layer(self).play()
   }
 

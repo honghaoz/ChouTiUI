@@ -37,10 +37,10 @@ import ChouTiTest
 
 @testable import ChouTiUI
 
-class AnimationTimelineAnimationsTests: XCTestCase {
+class AnimationTimeline_AnimationsTests: XCTestCase {
 
   /// The property changes that a timeline makes on a layer.
-  private func propertyChanges(_ timeline: AnimationTimeline, on layer: CALayer = CALayer()) -> [LayerPropertyChange] {
+  private func propertyChanges(_ timeline: AnimationTimeline, on layer: CALayer = CALayer()) -> [AnimationTimeline.PropertyChange] {
     guard case .change(let propertyChanges) = timeline.content else {
       fail("expected a change")
       return []
@@ -168,7 +168,7 @@ class AnimationTimelineAnimationsTests: XCTestCase {
     let vector = CGVector(dx: 1, dy: 2)
 
     // then:
-    for property in [LayerGeometryProperty.position, .size] {
+    for property in [AnimationTimeline.GeometryProperty.position, .size] {
       expect(property.unboxed(property.boxed(vector))) == vector
       expect(property.unboxed("not a value")) == nil
       expect(property.unboxed(nil)) == nil
