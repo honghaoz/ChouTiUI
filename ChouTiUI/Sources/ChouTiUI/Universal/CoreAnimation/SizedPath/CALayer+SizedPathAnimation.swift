@@ -115,7 +115,7 @@ extension CALayer {
       return nil
     }
     let begin = animation.beginTime(ifUncommitted: now)
-    let cycleDuration = animation.speed > 0 ? animation.duration / TimeInterval(animation.speed) : 0
+    let cycleDuration = animation.speed == 0 ? 0 : animation.duration / TimeInterval(abs(animation.speed))
     let animatedSizes = animatedSizes(animations: [animation], commitTime: now)
     for index in 0 ... Constants.rangeSampleCount {
       let time = begin + cycleDuration * TimeInterval(index) / TimeInterval(Constants.rangeSampleCount)

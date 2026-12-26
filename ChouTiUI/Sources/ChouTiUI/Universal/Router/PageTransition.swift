@@ -357,12 +357,18 @@ enum PageTransition {
   /// - Returns: The block that returns the position.
   static func slidingPosition(of layer: CALayer) -> () -> CGPoint {
     let position = layer.position
-    let slides = transitionSlides(of: layer)
+    // the slides are read once, so a slide that a catch takes away before its commit counts as beginning now, and slides on
+    let slidingPosition = AnimatedValue(
+      keyPath: Constants.positionKeyPath,
+      modelValue: position,
+      animations: transitionSlides(of: layer).map(\.animation),
+      commitTime: currentTime(of: layer)
+    )
     return { [weak layer] in
-      guard let layer else {
+      guard let layer, case .value(let shownPosition as CGPoint) = slidingPosition.value(at: currentTime(of: layer)) else {
         return position
       }
-      return shownValue(forKeyPath: Constants.positionKeyPath, model: position, with: slides.map(\.animation), at: currentTime(of: layer))
+      return shownPosition
     }
   }
 
