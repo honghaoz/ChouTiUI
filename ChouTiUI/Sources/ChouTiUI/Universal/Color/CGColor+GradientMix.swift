@@ -1,5 +1,5 @@
 //
-//  RGBA+PremultipliedMix.swift
+//  CGColor+GradientMix.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 12/25/26.
@@ -31,40 +31,32 @@
 import CoreGraphics
 
 import ChouTi
+@_spi(Private) import ComposeUI
 
-extension RGBA {
+extension CGColor {
 
-  /// Returns the color between this color and another one, mixed with their opacity, as fading between two layers looks.
-  ///
-  /// A color with less opacity counts less.
+  /// Returns the color of a gradient on its way from this color to another one, mixed as an animated `backgroundColor` is
+  /// drawn.
   ///
   /// - Parameters:
   ///   - color: The other color.
   ///   - progress: 0 for this color, 1 for the other one. A spring can go past them.
-  /// - Returns: The color.
-  func premultipliedMix(with color: RGBA, progress: CGFloat) -> RGBA {
-    let mixedAlpha = alpha + (color.alpha - alpha) * progress
-    // when a spring goes past a color that is nearly clear, the other color would count many times over and flash in the
-    // gradient, so it counts at most as much as the progress
-    let weight = mixedAlpha > 0 ? (color.alpha * progress / mixedAlpha).clamped(to: min(progress, 0) ... max(progress, 1)) : progress
-    return RGBA(
-      red: red + (color.red - red) * weight,
-      green: green + (color.green - green) * weight,
-      blue: blue + (color.blue - blue) * weight,
-      alpha: mixedAlpha.clamped(to: 0 ... 1)
-    )
+  /// - Returns: The color, or `nil` if one of the colors can't be mixed, such as a pattern.
+  func gradientMix(with color: CGColor, progress: CGFloat) -> CGColor? {
+    let isPastFainterColor = (progress > 1 && color.alpha < alpha) || (progress < 0 && alpha < color.alpha)
+    guard isPastFainterColor, let opaqueColor = copy(alpha: 1), let otherOpaqueColor = color.copy(alpha: 1) else {
+      return AnimationInterpolation.color(from: self, to: color, progress: progress)
+    }
+    // the other color would count many times over there and flash in the gradient, so both count without their opacity
+    return AnimationInterpolation.color(from: opaqueColor, to: otherOpaqueColor, progress: progress)?
+      .copy(alpha: (alpha + (color.alpha - alpha) * progress).clamped(to: 0 ... 1))
   }
 
   /// Returns whether both the color and its opacity are different from another color's.
   ///
   /// - Parameter color: The other color.
   /// - Returns: `false` if only one of them is different, or none.
-  func differsInColorAndOpacity(from color: RGBA) -> Bool {
-    alpha != color.alpha && (red, green, blue) != (color.red, color.green, color.blue)
-  }
-
-  /// The color in extended sRGB, whose components can be below 0 or over 1.
-  var extendedSRGBColor: CGColor {
-    CGColor(colorSpace: .extendedSRGB(), components: [red, green, blue, alpha])! // swiftlint:disable:this force_unwrapping
+  func differsInColorAndOpacity(from color: CGColor) -> Bool {
+    alpha != color.alpha && copy(alpha: 1) != color.copy(alpha: 1)
   }
 }

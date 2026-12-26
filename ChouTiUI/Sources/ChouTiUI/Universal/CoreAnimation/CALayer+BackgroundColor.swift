@@ -448,19 +448,25 @@ private extension CAGradientLayer {
     guard duration <= Constants.maxKeyframesDuration else {
       return
     }
-    let from = fromColors.compactMap { $0.rgba() }
-    let to = toColors.compactMap { $0.rgba() }
-    guard from.count == to.count, zip(from, to).contains(where: { $0.differsInColorAndOpacity(from: $1) }) else {
+    let from = fromColors.map(\.cgColor)
+    let to = toColors.map(\.cgColor)
+    guard zip(from, to).contains(where: { $0.differsInColorAndOpacity(from: $1) }) else {
       return
     }
     let count = max(Int((duration * Constants.colorKeyframeRate).rounded()), 1)
-
     let curve = AnimationCurve(animation)
-    let keyframes = CAKeyframeAnimation(keyPath: Constants.colorsKeyPath)
-    keyframes.values = (0 ... count).map { index in
+    var values: [[CGColor]] = []
+    for index in 0 ... count {
       let progress = CGFloat(curve.progress(atFraction: Double(index) / Double(count)))
-      return zip(from, to).map { $0.premultipliedMix(with: $1, progress: progress).extendedSRGBColor }
+      let colors = zip(from, to).compactMap { $0.gradientMix(with: $1, progress: progress) }
+      guard colors.count == from.count else {
+        return // one of the colors can't be mixed
+      }
+      values.append(colors)
     }
+
+    let keyframes = CAKeyframeAnimation(keyPath: Constants.colorsKeyPath)
+    keyframes.values = values
     keyframes.beginTime = animation.beginTime
     keyframes.duration = animation.duration
     keyframes.speed = animation.speed
