@@ -34,13 +34,54 @@ import ChouTi
 import ComposeUI
 
 /// A playing `AnimationTimeline`. Use it on the main thread.
+///
+/// The animations are added ahead of time, so they stay on time when the main thread is busy. The blocks run in turns of the
+/// main thread, in the order of their times. In each turn the animations come first, so slow blocks can't delay them.
 public final class AnimationTimelinePlayback {
 
   /// A block to run at a time.
   private struct Event {
 
+    /// When the block runs.
     let time: TimeInterval
+
+    /// The index of the block's step in the timeline, or of its loop. It orders the blocks of one time.
+    let order: Int
+
+    /// The loop that the block is in.
+    let loop: Loop?
+
     let block: () -> Void
+  }
+
+  /// A part of the timeline that repeats forever.
+  private final class Loop {
+
+    /// What the loop repeats.
+    let pass: AnimationTimelineSchedule
+
+    /// The index of the loop's step in the timeline.
+    let order: Int
+
+    /// When the first pass without animations begins.
+    var nextPassTime: TimeInterval
+
+    /// When the passes begin that have animations, but whose blocks aren't in the events yet.
+    var passTimes: [TimeInterval] = []
+
+    /// The number of the loop's blocks in the events. They're all from one pass, so that slow blocks don't pile up.
+    var eventCount = 0
+
+    /// The time from one pass to the next.
+    var passDuration: TimeInterval {
+      max(pass.duration, Constants.shortestPassDuration)
+    }
+
+    init(pass: AnimationTimelineSchedule, order: Int, beginTime: TimeInterval) {
+      self.pass = pass
+      self.order = order
+      self.nextPassTime = beginTime
+    }
   }
 
   /// Whether the timeline is playing. It's `false` after the timeline ends or stops.
@@ -54,7 +95,12 @@ public final class AnimationTimelinePlayback {
   /// The blocks still to run, in order. The other times are, like theirs, in seconds since the start.
   private var events: [Event] = []
 
-  /// The timer for the first event. It keeps the playback alive.
+  private var loops: [Loop] = []
+
+  /// When the last animation or delay ends, not counting the loops.
+  private var endTime: TimeInterval = 0
+
+  /// The timer for the next turn. It keeps the playback alive.
   private var timer: DelayTaskType?
 
   private var elapsedTime: TimeInterval {
@@ -75,8 +121,12 @@ public final class AnimationTimelinePlayback {
     animator.takeOver(schedule.changes.flatMap { layer, propertyChanges in
       layer?.object.map { layer in propertyChanges(layer).map { (layer, $0) } } ?? []
     })
-    add(schedule, at: 0)
-    runDueEvents()
+    // a loop makes the duration infinite, but the steps next to it still end
+    let stepEndTimes = schedule.steps.map { $0.beginTime + $0.duration }.filter(\.isFinite)
+    endTime = Self.rounded(schedule.duration.isFinite ? schedule.duration : stepEndTimes.max() ?? 0)
+    addAnimations(of: schedule, at: 0)
+    addBlocks(of: schedule, at: 0)
+    runTurn()
   }
 
   /// Stops the timeline. The layers stay as they look now, and the remaining blocks don't run.
@@ -96,15 +146,15 @@ public final class AnimationTimelinePlayback {
     timer?.cancel()
     timer = nil
     events = []
+    loops = []
   }
 
-  /// Adds the animations and the blocks of a schedule.
+  /// Adds the animations of a schedule, and starts its loops.
   ///
   /// - Parameters:
   ///   - schedule: The schedule.
   ///   - offset: When the schedule begins.
-  ///   - isLoopPass: Whether it's a pass of a loop, whose blocks stop running when all of its layers are gone.
-  private func add(_ schedule: AnimationTimelineSchedule, at offset: TimeInterval, isLoopPass: Bool = false) {
+  private func addAnimations(of schedule: AnimationTimelineSchedule, at offset: TimeInterval) {
     // the changes back to where each step started
     var reversals: [Int: (layer: CALayer, changes: [LayerPropertyChange])] = [:]
 
@@ -113,10 +163,9 @@ public final class AnimationTimelinePlayback {
       reversals[stepIndex] = (layer, reversedChanges)
     }
 
-    // a step's change starts from where the ones before it end, so they're added in the order they begin. The times are in
-    // whole nanoseconds, since a rounding error can make equal ones differ
+    // a step's change starts from where the ones before it end, so they're added in the order they begin
     let orderedSteps = schedule.steps.enumerated()
-      .map { (index: $0.offset, step: $0.element, beginTime: ((offset + $0.element.beginTime) * 1e9).rounded() / 1e9) }
+      .map { (index: $0.offset, step: $0.element, beginTime: Self.rounded(offset + $0.element.beginTime)) }
       .sorted { ($0.beginTime, $0.index) < ($1.beginTime, $1.index) }
     for (index, step, beginTime) in orderedSteps {
       switch step.action {
@@ -128,68 +177,108 @@ public final class AnimationTimelinePlayback {
         if let reversal = reversals[stepIndex] {
           animate(reversal.changes, on: reversal.layer, timing: timing, at: beginTime, stepIndex: index)
         }
-      case .block(let block):
-        addEvent(at: beginTime) {
-          if !isLoopPass || !schedule.isAbandoned {
-            block()
-          }
-        }
       case .loop(let pass):
-        loop(pass, at: beginTime)
+        let loop = Loop(pass: pass, order: index, beginTime: beginTime)
+        loops.append(loop)
+        addPasses(of: loop)
+      case .block:
+        break
+      }
+    }
+  }
+
+  /// Adds the blocks of a schedule to the events.
+  ///
+  /// - Parameters:
+  ///   - schedule: The schedule.
+  ///   - offset: When the schedule begins.
+  ///   - loop: The loop that the schedule is a pass of.
+  private func addBlocks(of schedule: AnimationTimelineSchedule, at offset: TimeInterval, loop: Loop? = nil) {
+    for (index, step) in schedule.steps.enumerated() {
+      guard case .block(let block) = step.action else {
+        continue
+      }
+      let event = Event(time: Self.rounded(offset + step.beginTime), order: loop?.order ?? index, loop: loop, block: block)
+      let previousIndex = events.lastIndex { ($0.time, $0.order) <= (event.time, event.order) }
+      events.insert(event, at: previousIndex.map { $0 + 1 } ?? 0)
+      loop?.eventCount += 1
+    }
+  }
+
+  /// Adds the next passes of a loop, a bit ahead of time so that the main thread can be late.
+  private func addPasses(of loop: Loop) {
+    // reading the time again for each pass may never end, when adding a pass takes longer than playing it
+    let lastPassTime = elapsedTime + Constants.loopLookahead
+    while loop.nextPassTime <= lastPassTime {
+      addAnimations(of: loop.pass, at: loop.nextPassTime)
+      loop.passTimes.append(loop.nextPassTime)
+      loop.nextPassTime += loop.passDuration
+    }
+    addBlocksOfNextPass(of: loop)
+  }
+
+  /// Adds the blocks of a loop's next pass, after the ones of the last pass ran.
+  private func addBlocksOfNextPass(of loop: Loop) {
+    guard loop.eventCount == 0 else {
+      return
+    }
+    // blocks that take longer than the passes would get later and later, so they skip the passes that ended a while ago
+    let oldestEndTime = elapsedTime - Constants.longestPassDelay
+    loop.passTimes.removeAll { $0 + loop.passDuration < oldestEndTime }
+    if !loop.passTimes.isEmpty {
+      addBlocks(of: loop.pass, at: loop.passTimes.removeFirst(), loop: loop)
+    }
+  }
+
+  /// Adds the passes and runs the blocks whose time has come, and waits for the next ones.
+  private func runTurn() {
+    let turnEndTime = elapsedTime + Constants.longestTurn
+
+    for loop in loops where loop.nextPassTime <= elapsedTime + Constants.loopLookahead {
+      if loop.pass.isAbandoned {
+        loops.removeAll { $0 === loop }
+        events.removeAll { $0.loop === loop }
+      } else {
+        // the app can come back from the background long after the next pass was due
+        loop.nextPassTime = max(loop.nextPassTime, elapsedTime)
+        addPasses(of: loop)
       }
     }
 
-    if schedule.duration.isFinite {
-      // keeps the timeline playing until its last animation ends
-      addEvent(at: offset + schedule.duration) {}
-    }
-  }
+    while let event = events.first, event.time <= elapsedTime {
+      events.removeFirst()
+      if let loop = event.loop {
+        guard !loop.pass.isAbandoned else {
+          continue
+        }
+        loop.eventCount -= 1
+        addBlocksOfNextPass(of: loop)
+      }
+      event.block()
 
-  /// Adds the passes of a schedule that repeats forever, a bit ahead of time so that the main thread can be late.
-  private func loop(_ pass: AnimationTimelineSchedule, at beginTime: TimeInterval) {
-    guard !pass.isAbandoned else {
-      return
-    }
-
-    var beginTime = beginTime
-    // reading the time again for each pass may never end, when adding a pass takes longer than playing it
-    let endTime = elapsedTime + Constants.loopLookahead
-    while beginTime <= endTime {
-      add(pass, at: beginTime, isLoopPass: true)
-      beginTime += max(pass.duration, Constants.shortestPassDuration)
-    }
-    addEvent(at: beginTime - Constants.loopLookahead) {
-      // the app can come back from the background long after the next pass was due
-      self.loop(pass, at: max(beginTime, self.elapsedTime))
-    }
-  }
-
-  /// Adds an event after the ones at the same time.
-  private func addEvent(at time: TimeInterval, _ block: @escaping () -> Void) {
-    let index = events.firstIndex { $0.time > time } ?? events.endIndex
-    events.insert(Event(time: time, block: block), at: index)
-  }
-
-  /// Runs the next blocks if their time has come, and waits for the ones after them.
-  private func runDueEvents() {
-    // only the blocks of one time run at once, so that slow ones in a loop leave the main thread time for other work
-    if let dueTime = events.first?.time, dueTime <= elapsedTime {
-      while let event = events.first, event.time == dueTime {
-        events.removeFirst()
-        event.block()
+      // the blocks at the start all run in the first turn, the other ones leave the main thread time for other work
+      if let nextEvent = events.first, nextEvent.time > 0, elapsedTime >= turnEndTime {
+        break
       }
     }
 
     guard isPlaying else {
       return
     }
-    guard let nextEvent = events.first else {
+    let nextTimes = [events.first?.time].compactMap { $0 } + loops.map { $0.nextPassTime - Constants.loopLookahead }
+    let nextTime = nextTimes.min() ?? endTime
+    if nextTimes.isEmpty, nextTime <= elapsedTime {
       end()
       return
     }
-    timer = ChouTi.delay(max(nextEvent.time - elapsedTime, Constants.shortestWait), leeway: .zero) {
-      self.runDueEvents()
+    timer = ChouTi.delay(max(nextTime - elapsedTime, Constants.shortestWait), leeway: .zero) {
+      self.runTurn()
     }
+  }
+
+  /// Rounds a time to whole nanoseconds, since a rounding error can make equal times differ.
+  private static func rounded(_ time: TimeInterval) -> TimeInterval {
+    (time * 1e9).rounded() / 1e9
   }
 
   // MARK: - Constants
@@ -199,10 +288,16 @@ public final class AnimationTimelinePlayback {
     /// How long before a pass begins its animations are added.
     static let loopLookahead: TimeInterval = 1
 
+    /// How long after a pass ends its blocks can still begin to run.
+    static let longestPassDelay: TimeInterval = 1
+
     /// The least time between the passes of a loop, so that adding them takes less time than playing them.
     static let shortestPassDuration: TimeInterval = 1 / 120
 
-    /// The least time to wait for the next block. Without a wait, a block that's already due would run right away.
+    /// How long blocks run before the main thread gets a turn, about a frame. A slow block can take longer.
+    static let longestTurn: TimeInterval = 1 / 120
+
+    /// The least time to wait for the next turn. Without a wait, it would begin right away when a block is already due.
     static let shortestWait: TimeInterval = 0.001
   }
 }
