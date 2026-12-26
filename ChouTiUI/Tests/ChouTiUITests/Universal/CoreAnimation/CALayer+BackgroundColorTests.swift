@@ -585,6 +585,8 @@ class CALayer_BackgroundColorTests: XCTestCase {
     let gradients: [(from: LinearGradientColor, to: LinearGradientColor)] = [
       (LinearGradientColor([.red, .blue]), LinearGradientColor([.green, .yellow])),
       (LinearGradientColor([.red, .blue]), LinearGradientColor([Color.red.withAlphaComponent(0.2), Color.blue.withAlphaComponent(0.6)])),
+      // the same colors in another color space
+      (LinearGradientColor([Color(white: 0, alpha: 1), Color(white: 1, alpha: 1)]), LinearGradientColor([Color(red: 0, green: 0, blue: 0, alpha: 0.5), Color(red: 1, green: 1, blue: 1, alpha: 0.5)])),
     ]
     for (from, to) in gradients {
       // given: a layer with a gradient background
@@ -599,6 +601,21 @@ class CALayer_BackgroundColorTests: XCTestCase {
       expect(animation.to) == to.colors.map(\.cgColor)
       withExtendedLifetime(window) {}
     }
+  }
+
+  func test_animation_pattern() throws {
+    // given: a layer with a gradient background that has a pattern
+    let pattern = Color(patternImage: .imageWithColor(.red))
+    let (window, layer) = makeLayer(background: .linearGradient(LinearGradientColor([pattern, .red])))
+
+    // when: animating to translucent colors
+    let to = LinearGradientColor([Color.blue.withAlphaComponent(0.5), .blue])
+    layer.animateBackground(to: .linearGradient(to), timing: .linear(duration: 1))
+
+    // then: the pattern can't be mixed, so there are no keyframes
+    let animation = try colorsAnimation(of: layer.backgroundGradientLayer.unwrap())
+    expect(animation.to) == to.colors.map(\.cgColor)
+    withExtendedLifetime(window) {}
   }
 
   func test_inProgressAnimation_colorAndOpacity() throws {
