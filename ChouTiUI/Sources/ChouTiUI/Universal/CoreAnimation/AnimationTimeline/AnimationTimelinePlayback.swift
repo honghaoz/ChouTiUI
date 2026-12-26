@@ -126,7 +126,7 @@ public final class AnimationTimelinePlayback {
     endTime = Self.rounded(schedule.duration.isFinite ? schedule.duration : stepEndTimes.max() ?? 0)
     addAnimations(of: schedule, at: 0)
     addBlocks(of: schedule, at: 0)
-    runTurn()
+    runTurn(isFirst: true)
   }
 
   /// Stops the timeline. The layers stay as they look now, and the remaining blocks don't run.
@@ -178,7 +178,11 @@ public final class AnimationTimelinePlayback {
           animate(reversal.changes, on: reversal.layer, timing: timing, at: beginTime, stepIndex: index)
         }
       case .loop(let pass):
-        let loop = Loop(pass: pass, order: index, beginTime: beginTime)
+        guard !pass.isAbandoned else {
+          break
+        }
+        // the exact time, so that the times of the passes round like equal ones outside of the loop
+        let loop = Loop(pass: pass, order: index, beginTime: offset + step.beginTime)
         loops.append(loop)
         addPasses(of: loop)
       case .block:
@@ -231,7 +235,9 @@ public final class AnimationTimelinePlayback {
   }
 
   /// Adds the passes and runs the blocks whose time has come, and waits for the next ones.
-  private func runTurn() {
+  ///
+  /// - Parameter isFirst: Whether it's the turn that starts the timeline. It runs all blocks at the start, and no later ones.
+  private func runTurn(isFirst: Bool = false) {
     let turnEndTime = elapsedTime + Constants.longestTurn
 
     for loop in loops where loop.nextPassTime <= elapsedTime + Constants.loopLookahead {
@@ -245,7 +251,7 @@ public final class AnimationTimelinePlayback {
       }
     }
 
-    while let event = events.first, event.time <= elapsedTime {
+    while let event = events.first, event.time <= (isFirst ? 0 : elapsedTime) {
       events.removeFirst()
       if let loop = event.loop {
         guard !loop.pass.isAbandoned else {
@@ -256,8 +262,8 @@ public final class AnimationTimelinePlayback {
       }
       event.block()
 
-      // the blocks at the start all run in the first turn, the other ones leave the main thread time for other work
-      if let nextEvent = events.first, nextEvent.time > 0, elapsedTime >= turnEndTime {
+      // leaves the main thread time for other work
+      if !isFirst, elapsedTime >= turnEndTime {
         break
       }
     }
