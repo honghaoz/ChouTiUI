@@ -502,6 +502,7 @@ private extension Array {
 // MARK: - Constants
 
 private enum Constants {
+
   static let backgroundColorKeyPath = "backgroundColor"
   static let colorsKeyPath = "colors"
   static let locationsKeyPath = "locations"
