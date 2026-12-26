@@ -155,6 +155,19 @@ class AnimationTimelinePlaybackTests: XCTestCase {
     expect(animations?.allSatisfy(\.isRemovedOnCompletion)) == true
   }
 
+  func test_blocks_atTheSameTime_runInTheirOrder() {
+    // when: the times differ by a rounding error
+    let playback = AnimationTimeline.parallel(
+      .sequence(.delay(0.1), .delay(0.2), .execute(log("first"))),
+      .sequence(.delay(0.3), .execute(log("second")))
+    )
+    .play()
+
+    // then:
+    expect(playback.isPlaying).toEventually(beFalse())
+    expect(self.events) == ["first", "second"]
+  }
+
   func test_stop() {
     // given:
     let playback = AnimationTimeline.sequence(
@@ -234,36 +247,33 @@ class AnimationTimelinePlaybackTests: XCTestCase {
     playback.stop()
   }
 
-  func test_repeatedForever_blockSlowerThanItsPass_canBeStopped() {
-    // given: each pass is due before the block of the last one returns
+  func test_repeatedForever_blockSlowerThanItsPass_letsTheMainThreadWork() {
+    // given: several passes are due when the block returns
+    var playback: AnimationTimelinePlayback?
     var count = 0
+    var mainThreadTurns = 0
+    var turnsBeforeBlocks: [Int] = []
     let block = {
+      turnsBeforeBlocks.append(mainThreadTurns)
+      DispatchQueue.main.async { mainThreadTurns += 1 }
       count += 1
-      // a playback that never returns fails the test instead of blocking it
-      if count < 20 {
-        Thread.sleep(forTimeInterval: 0.02)
+      if count == 5 {
+        playback?.stop()
+      } else if count < 20 {
+        // a playback that never returns fails the test instead of blocking it
+        Thread.sleep(forTimeInterval: 0.03)
       }
     }
 
     // when:
-    let playback = AnimationTimeline.sequence(.execute(block), .delay(0.01)).repeated().play()
+    playback = AnimationTimeline.sequence(.execute(block), .delay(0.01)).repeated().play()
 
-    // then:
-    expect(count < 20) == true
-    expect(playback.isPlaying) == true
+    // then: only the block at the start runs right away
+    expect(count) == 1
 
-    // when: the main thread gets its turn between the blocks
-    var countWhenStopped = 0
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-      playback.stop()
-      countWhenStopped = count
-    }
-
-    // then:
-    expect(playback.isPlaying).toEventually(beEqual(to: false))
-    expect(countWhenStopped < 20) == true
-    wait(timeout: 0.05)
-    expect(count) == countWhenStopped
+    // then: the main thread does other work before each block, and a block can stop the playback
+    expect(playback?.isPlaying).toEventually(beEqual(to: false))
+    expect(turnsBeforeBlocks) == [0, 1, 2, 3, 4]
   }
 
   func test_repeatedForever_shortPasses_areLimited() {
@@ -293,5 +303,28 @@ class AnimationTimelinePlaybackTests: XCTestCase {
     expect(weakLayer) == nil
     expect(weakPlayback) != nil
     expect(weakPlayback).toEventually(beNil(), timeout: 5)
+  }
+
+  func test_layersAreGone_onlyLoopsStopTheirBlocks() {
+    // given:
+    weak var weakLayer: CALayer?
+    let playback = autoreleasepool { () -> AnimationTimelinePlayback in
+      let otherLayer = CALayer()
+      weakLayer = otherLayer
+      let animation = otherLayer.sequence(.opacity(to: 0).timing(.linear(duration: 0.05)))
+      let playback = AnimationTimeline.parallel(
+        .sequence(animation, .execute(log("loop"))).repeated(),
+        .sequence(animation, .execute(log("once")))
+      )
+      .play()
+      // the transaction keeps the layer until it commits
+      CATransaction.flush()
+      return playback
+    }
+
+    // then: the passes that were already added don't run their blocks either
+    expect(weakLayer) == nil
+    expect(playback.isPlaying).toEventually(beFalse(), timeout: 5)
+    expect(self.events) == ["once"]
   }
 }

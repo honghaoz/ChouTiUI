@@ -99,7 +99,12 @@ public final class AnimationTimelinePlayback {
   }
 
   /// Adds the animations and the blocks of a schedule.
-  private func add(_ schedule: AnimationTimelineSchedule, at offset: TimeInterval) {
+  ///
+  /// - Parameters:
+  ///   - schedule: The schedule.
+  ///   - offset: When the schedule begins.
+  ///   - isLoopPass: Whether it's a pass of a loop, whose blocks stop running when all of its layers are gone.
+  private func add(_ schedule: AnimationTimelineSchedule, at offset: TimeInterval, isLoopPass: Bool = false) {
     // the changes back to where each step started
     var reversals: [Int: (layer: CALayer, changes: [LayerPropertyChange])] = [:]
 
@@ -108,13 +113,12 @@ public final class AnimationTimelinePlayback {
       reversals[stepIndex] = (layer, reversedChanges)
     }
 
-    // a step's change starts from where the ones before it end, so they're added in the order they begin. The times are
-    // compared in whole nanoseconds, since a rounding error can make equal ones differ
-    let indexedSteps = schedule.steps.enumerated().sorted {
-      (($0.element.beginTime * 1e9).rounded(), $0.offset) < (($1.element.beginTime * 1e9).rounded(), $1.offset)
-    }
-    for (index, step) in indexedSteps {
-      let beginTime = offset + step.beginTime
+    // a step's change starts from where the ones before it end, so they're added in the order they begin. The times are in
+    // whole nanoseconds, since a rounding error can make equal ones differ
+    let orderedSteps = schedule.steps.enumerated()
+      .map { (index: $0.offset, step: $0.element, beginTime: ((offset + $0.element.beginTime) * 1e9).rounded() / 1e9) }
+      .sorted { ($0.beginTime, $0.index) < ($1.beginTime, $1.index) }
+    for (index, step, beginTime) in orderedSteps {
       switch step.action {
       case .change(let propertyChanges, let layer, let timing):
         if let layer = layer?.object {
@@ -125,7 +129,11 @@ public final class AnimationTimelinePlayback {
           animate(reversal.changes, on: reversal.layer, timing: timing, at: beginTime, stepIndex: index)
         }
       case .block(let block):
-        addEvent(at: beginTime, block)
+        addEvent(at: beginTime) {
+          if !isLoopPass || !schedule.isAbandoned {
+            block()
+          }
+        }
       case .loop(let pass):
         loop(pass, at: beginTime)
       }
@@ -147,7 +155,7 @@ public final class AnimationTimelinePlayback {
     // reading the time again for each pass may never end, when adding a pass takes longer than playing it
     let endTime = elapsedTime + Constants.loopLookahead
     while beginTime <= endTime {
-      add(pass, at: beginTime)
+      add(pass, at: beginTime, isLoopPass: true)
       beginTime += max(pass.duration, Constants.shortestPassDuration)
     }
     addEvent(at: beginTime - Constants.loopLookahead) {
@@ -162,13 +170,14 @@ public final class AnimationTimelinePlayback {
     events.insert(Event(time: time, block: block), at: index)
   }
 
-  /// Runs the blocks whose time has come, and waits for the next one.
+  /// Runs the next blocks if their time has come, and waits for the ones after them.
   private func runDueEvents() {
-    // the blocks that become due meanwhile run later, so that slow ones in a loop don't block the main thread forever
-    let dueTime = elapsedTime
-    while let event = events.first, event.time <= dueTime {
-      events.removeFirst()
-      event.block()
+    // only the blocks of one time run at once, so that slow ones in a loop leave the main thread time for other work
+    if let dueTime = events.first?.time, dueTime <= elapsedTime {
+      while let event = events.first, event.time == dueTime {
+        events.removeFirst()
+        event.block()
+      }
     }
 
     guard isPlaying else {

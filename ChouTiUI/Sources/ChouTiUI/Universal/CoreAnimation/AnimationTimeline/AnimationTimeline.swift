@@ -150,7 +150,7 @@ public extension AnimationTimeline {
   /// - Returns: A new timeline.
   func timing(_ timing: AnimationTiming) -> AnimationTimeline {
     var copy = self
-    copy.defaultTiming = timing
+    copy.defaultTiming = defaultTiming ?? timing
     return copy
   }
 

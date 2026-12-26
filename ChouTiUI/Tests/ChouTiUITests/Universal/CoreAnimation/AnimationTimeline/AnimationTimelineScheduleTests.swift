@@ -229,6 +229,21 @@ class AnimationTimelineScheduleTests: XCTestCase {
     ]
   }
 
+  func test_timing_setTwice_innermostWins() {
+    // given:
+    let timeline = layer.sequence(.opacity(to: 0)).timing(.linear(duration: 2))
+
+    // then: also with other modifiers in between, which keep adding up
+    for (timeline, beginTime, duration) in [
+      (timeline.timing(.easeIn(duration: 4)), 0, 2),
+      (timeline.onComplete {}.timing(.easeIn(duration: 4)), 0, 2),
+      (timeline.delay(1).speed(2).timing(.easeIn(duration: 4)).offset(1).speed(2), 0.75, 0.5),
+    ] as [(AnimationTimeline, TimeInterval, TimeInterval)] {
+      expect(self.timings(timeline)) == [AnimationTiming.linear(duration: duration).timing]
+      expect(self.beginTimes(timeline).first) == beginTime
+    }
+  }
+
   func test_timing_default() {
     expect(self.timings(layer.sequence(.opacity(to: 0)))) == [AnimationTiming.spring().timing.scaled(by: 1)]
   }
