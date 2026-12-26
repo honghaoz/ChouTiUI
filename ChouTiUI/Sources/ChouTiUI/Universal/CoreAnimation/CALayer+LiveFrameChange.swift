@@ -117,7 +117,7 @@ public extension CALayer {
   /// - Parameter block: The block to be called with the layer and its new frame.
   /// - Returns: A cancellable token that can be used to remove the block.
   private func _onLiveFrameChange(_ block: @escaping (CALayer, CGRect) -> Void) -> CancellableToken {
-    let isAnimating = !frameAnimations(at: currentTime).isEmpty
+    let isAnimating = !frameAnimations().isEmpty
 
     // callbacks are added at different times, so each keeps its own last frame
     var lastFrame = isAnimating ? nil : frame
@@ -172,7 +172,7 @@ public extension CALayer {
       return
     }
 
-    if frameAnimations(at: currentTime).isEmpty {
+    if frameAnimations().isEmpty {
       // a callback can start the ticker again, so stop it first
       stopTicker()
       callLiveFrameCallbacks(with: self.frame)
@@ -200,8 +200,7 @@ public extension CALayer {
   ///
   /// - Parameter time: The time, in the layer's time space.
   private func tick(at time: TimeInterval) {
-    let now = currentTime
-    let frameAnimations = frameAnimations(at: now)
+    let frameAnimations = frameAnimations()
     guard !frameAnimations.isEmpty else {
       // the animations are finished
       updateTicker()
@@ -209,7 +208,7 @@ public extension CALayer {
     }
 
     // the presentation layer has the frame on screen, which is late when the change shows
-    let frame = animatedFrame(at: time, animations: frameAnimations, commitTime: now)
+    let frame = animatedFrame(at: time, animations: frameAnimations, commitTime: currentTime)
     callLiveFrameCallbacks(with: frame ?? presentation()?.frame ?? self.frame)
 
     guard frameAnimations.allSatisfy({ $0.isAtRest(at: time) }) else {

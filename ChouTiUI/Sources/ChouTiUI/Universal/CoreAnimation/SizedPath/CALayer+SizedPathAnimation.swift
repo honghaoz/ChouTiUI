@@ -43,7 +43,7 @@ extension CALayer {
   ///   the layer can be paused and scrubbed back.
   ///
   /// - Parameters:
-  ///   - sizeAnimations: The layer's animations that change its size, see `sizeAnimations(at:)`.
+  ///   - sizeAnimations: The layer's animations that change its size, see `sizeAnimations()`.
   ///   - now: The current time, in the layer's time space.
   ///   - morph: The change to the path from another one, if it's on its way.
   ///   - sizedPath: Returns the path for a size.
@@ -82,8 +82,8 @@ extension CALayer {
       from: begin,
       duration: duration,
       state: { time in
-        sizes.size(at: time).map { size in
-          PathState(size: size, progress: morph?.progress(at: time, commitTime: now) ?? 1)
+        sizes(time).map { size in
+          PathState(size: size.magnitude, progress: morph?.progress(at: time) ?? 1)
         }
       },
       path: { state in
@@ -120,7 +120,7 @@ extension CALayer {
     for index in 0 ... Constants.rangeSampleCount {
       let time = begin + cycleDuration * TimeInterval(index) / TimeInterval(Constants.rangeSampleCount)
       // the copy would go through the paths of negative sizes, while the layer shows positive ones
-      guard let size = animatedSizes.size(at: time, allowsNegativeSize: false) else {
+      guard let size = animatedSizes(time), !size.isNegative else {
         return nil
       }
       sizes.append(size)

@@ -356,18 +356,17 @@ enum PageTransition {
   /// - Parameter layer: The layer.
   /// - Returns: The block that returns the position.
   static func slidingPosition(of layer: CALayer) -> () -> CGPoint {
-    // a layer of its own drops the slides once a transaction commits, as it isn't on screen, so each call makes one
     let position = layer.position
     let slides = transitionSlides(of: layer)
     return { [weak layer] in
       guard let layer else {
         return position
       }
-      return shownValue(forKeyPath: Constants.positionKeyPath, model: position, with: slides, at: currentTime(of: layer))
+      return shownValue(forKeyPath: Constants.positionKeyPath, model: position, with: slides.map(\.animation), at: currentTime(of: layer))
     }
   }
 
-  /// The keys and the animations of a layer's transition slides, in the order that they apply.
+  /// The keys and the animations of a layer's transition slides.
   ///
   /// - Parameter layer: The layer.
   /// - Returns: The keys and the slides.
@@ -382,10 +381,10 @@ enum PageTransition {
   ///
   /// - Parameters:
   ///   - layer: The layer.
-  ///   - slides: The keys and the animations of the transition's slides, in the order that they apply.
+  ///   - slides: The keys and the animations of the transition's slides.
   /// - Returns: The position.
   private static func shownPosition(of layer: CALayer, with slides: [(key: String, animation: CAPropertyAnimation)]) -> CGPoint {
-    shownValue(forKeyPath: Constants.positionKeyPath, model: layer.position, with: slides, at: currentTime(of: layer))
+    shownValue(forKeyPath: Constants.positionKeyPath, model: layer.position, with: slides.map(\.animation), at: currentTime(of: layer))
   }
 
   /// The opacity that a layer shows with its fade, at this moment, which is the layer's opacity without a fade. The
@@ -397,36 +396,23 @@ enum PageTransition {
     guard let fade = layer.animation(forKey: Constants.opacityKeyPath) as? CAPropertyAnimation else {
       return layer.opacity
     }
-    return shownValue(forKeyPath: Constants.opacityKeyPath, model: layer.opacity, with: [(Constants.opacityKeyPath, fade)], at: currentTime(of: layer))
+    return shownValue(forKeyPath: Constants.opacityKeyPath, model: layer.opacity, with: [fade], at: currentTime(of: layer))
   }
 
-  /// The value that a model value and a transition's animations show at a time, without the layer's other animations,
-  /// computed on a layer of its own.
+  /// The value that a model value and a transition's animations show at a time, without the layer's other animations.
   ///
   /// - Parameters:
   ///   - keyPath: The key path of the value.
   ///   - model: The model value.
-  ///   - animations: The keys and the transition's animations, in the order that they apply.
+  ///   - animations: The transition's animations.
   ///   - time: The time in the layer's timeline.
   /// - Returns: The value.
-  private static func shownValue<Value>(forKeyPath keyPath: String,
-                                        model: Value,
-                                        with animations: [(key: String, animation: CAPropertyAnimation)],
-                                        at time: CFTimeInterval) -> Value
-  {
-    guard !animations.isEmpty else {
+  private static func shownValue<Value>(forKeyPath keyPath: String, model: Value, with animations: [CAAnimation], at time: CFTimeInterval) -> Value {
+    let animatedValue = AnimatedValue(keyPath: keyPath, modelValue: model, animations: animations, commitTime: time)
+    guard case .value(let value as Value) = animatedValue.value(at: time) else {
       return model
     }
-    let animationsLayer = CALayer()
-    animationsLayer.setValue(model, forKeyPath: keyPath)
-    for (key, animation) in animations {
-      // the layer drops its animations once a transaction commits, which their delegates would take for the end of the
-      // transition's animations, so it gets copies without delegates
-      let copy = animation.copy() as? CAPropertyAnimation ?? animation
-      copy.delegate = nil
-      animationsLayer.add(copy, forKey: key)
-    }
-    return animationsLayer.shownValue(forKeyPath: keyPath, at: time) as? Value ?? model
+    return value
   }
 
   /// The time in a layer's timeline, at this moment.

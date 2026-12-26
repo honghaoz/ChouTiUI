@@ -429,7 +429,7 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
     for (index, animation) in animations.enumerated() {
       layer.add(animation, forKey: "\(index)")
     }
-    return layer.sizedPathAnimation(of: layer.sizeAnimations(at: now), at: now, sizedPath: sizedPath ?? { CGPath(rect: CGRect(origin: .zero, size: $0), transform: nil) })
+    return layer.sizedPathAnimation(of: layer.sizeAnimations(), at: now, sizedPath: sizedPath ?? { CGPath(rect: CGRect(origin: .zero, size: $0), transform: nil) })
   }
 
   /// Returns a linear animation that takes 1 second.

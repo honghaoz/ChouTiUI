@@ -133,12 +133,15 @@ final class SizedPathTracker {
     sizedPath = toPath
   }
 
-  /// The change from another path, while it's on its way.
-  private var morph: SizedPathMorph? {
+  /// Returns the change from another path, while it's on its way.
+  ///
+  /// - Parameter now: The current time, in the layer's time space.
+  /// - Returns: The change, or `nil` when there is none.
+  private func morph(at now: TimeInterval) -> SizedPathMorph? {
     guard let fromPath, let progressAnimation = layer?.animation(forKey: Constants.progressKey) as? CABasicAnimation else {
       return nil
     }
-    return SizedPathMorph(fromPath: fromPath, toPath: sizedPath, progressAnimation: progressAnimation)
+    return SizedPathMorph(fromPath: fromPath, toPath: sizedPath, progressAnimation: progressAnimation, commitTime: now)
   }
 
   private func endMorph() {
@@ -150,13 +153,12 @@ final class SizedPathTracker {
   ///
   /// - Returns: The path for a size, or `nil` for the sizes that it isn't known for.
   private func shownPath() -> (CGSize) -> CGPath? {
-    guard let layer, let morph else {
+    guard let layer else {
       interruptedCount = 0
       return sizedPath
     }
     let now = layer.currentTime
-    let progress = morph.progress(at: now, commitTime: now)
-    guard progress != 1 else {
+    guard let morph = morph(at: now), case let progress = morph.progress(at: now), progress != 1 else {
       interruptedCount = 0
       return sizedPath
     }
@@ -209,14 +211,14 @@ final class SizedPathTracker {
     isUpdatingAnimation = true
     defer { isUpdatingAnimation = false }
 
-    let morph = morph
+    let now = layer.currentTime
+    let morph = morph(at: now)
     if morph == nil {
       fromPath = nil
     }
 
-    let now = layer.currentTime
     // a layer that only moves can have size animations too
-    let sizeAnimations = layer.sizeAnimations(at: now).filter { !$0.keepsSize }
+    let sizeAnimations = layer.sizeAnimations().filter { !$0.keepsSize }
     guard !sizeAnimations.isEmpty else {
       if let morph {
         layer.addWithOwnTiming(morph.pathAnimation(for: layer.bounds.size), forKey: Constants.animationKey)
@@ -303,6 +305,6 @@ private extension CAShapeLayer {
   /// The size that the layer has on screen.
   var sizeOnScreen: CGSize {
     let now = currentTime
-    return animatedSize(at: now, animations: sizeAnimations(at: now), commitTime: now) ?? presentation()?.bounds.size ?? bounds.size
+    return animatedSize(at: now, animations: sizeAnimations(), commitTime: now) ?? presentation()?.bounds.size ?? bounds.size
   }
 }
