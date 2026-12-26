@@ -829,7 +829,7 @@ private class ComposeViewContentLayer: CALayer {
     super.init()
 
     if let contentLayer = view.documentView?.unsafeLayer {
-      addSublayer(contentLayer)
+      addFullSizeSublayer(contentLayer)
     }
   }
 
@@ -841,20 +841,9 @@ private class ComposeViewContentLayer: CALayer {
   override func layoutSublayers() {
     super.layoutSublayers()
 
-    let oldBounds = bounds
-
     view.frame = bounds
     view.setNeedsLayout()
     view.layoutIfNeeded()
-
-    if let sizeAnimation = self.sizeAnimation() {
-      view.documentView?.unsafeLayer.addFrameAnimation(
-        from: oldBounds,
-        to: bounds,
-        presentationBounds: self.presentation()?.bounds,
-        with: sizeAnimation
-      )
-    }
   }
 }
 
