@@ -15,6 +15,7 @@
 - Add callbacks for the events of an `NSWindow`, such as `onWillClose(block:)` and `onKeyChanged(callImmediately:block:)` (macOS).
 - Fix a memory leak when a callback of `CALayer.onBoundsChange(block:)` cancels itself.
 - Add `WindowsManager` to show windows and keep them until they close (macOS).
+- Add `AnimationTimeline` to play layer animations, delays and blocks in sequence, in parallel or on repeat.
 
 ## [0.0.1](https://github.com/honghaoz/ChouTiUI/releases/tag/0.0.1) (2025-04-17)
 
