@@ -449,8 +449,8 @@ private extension CAGradientLayer {
       return
     }
     // converted once, since each keyframe would convert a color in another color space again
-    let from = fromColors.compactMap { $0.cgColor.converted(to: .extendedSRGB(), intent: .defaultIntent, options: nil) }
-    let to = toColors.compactMap { $0.cgColor.converted(to: .extendedSRGB(), intent: .defaultIntent, options: nil) }
+    let from = fromColors.compactMap { $0.cgColor.usingColorSpace(.extendedSRGB()) }
+    let to = toColors.compactMap { $0.cgColor.usingColorSpace(.extendedSRGB()) }
     guard from.count == fromColors.count, to.count == toColors.count else {
       return // one of the colors can't be mixed, such as a pattern
     }
