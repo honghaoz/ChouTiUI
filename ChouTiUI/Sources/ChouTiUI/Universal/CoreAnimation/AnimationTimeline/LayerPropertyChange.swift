@@ -37,6 +37,7 @@ enum LayerPropertyChange {
 
   /// Where a geometry change ends.
   enum Target {
+
     case value(CGVector)
     case offset(CGVector)
   }
@@ -65,6 +66,7 @@ enum LayerPropertyChange {
 
 /// A layer property whose animations can add up.
 enum LayerGeometryProperty: String {
+
   case position
   case size = "bounds.size"
 

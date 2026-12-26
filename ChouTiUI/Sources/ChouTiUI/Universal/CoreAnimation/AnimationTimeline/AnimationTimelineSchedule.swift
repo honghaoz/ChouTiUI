@@ -106,7 +106,10 @@ struct AnimationTimelineSchedule {
   ///   - inheritedTiming: The timing of the animations when the timeline doesn't set one.
   ///   - inheritedLayer: The layer of the animations when the timeline doesn't set one.
   init(_ timeline: AnimationTimeline, inheritedTiming: AnimationTiming = .spring(), inheritedLayer: WeakBox<CALayer>? = nil) {
-    append(AnimationTimelineSchedule(contentOf: timeline, inheritedTiming: inheritedTiming, inheritedLayer: inheritedLayer), at: max(0, timeline.beginOffset))
+    append(
+      AnimationTimelineSchedule(contentOf: timeline, inheritedTiming: inheritedTiming, inheritedLayer: inheritedLayer),
+      at: max(0, timeline.beginOffset)
+    )
   }
 
   /// Lays out a timeline without its offset, which is up to the enclosing timeline.
@@ -122,7 +125,11 @@ struct AnimationTimelineSchedule {
     switch timeline.content {
     case .change(let propertyChanges):
       let timing = defaultTiming.timing.scaled(by: defaultTiming.speed)
-      append(.change(propertyChanges, layer: defaultLayer, timing: timing), at: max(0, defaultTiming.delay), duration: timing.duration)
+      append(
+        .change(propertyChanges, layer: defaultLayer, timing: timing),
+        at: max(0, defaultTiming.delay),
+        duration: timing.duration
+      )
 
     case .delay(let delayDuration):
       duration = delayDuration
@@ -141,7 +148,10 @@ struct AnimationTimelineSchedule {
 
     case .parallel(let timelines):
       for timeline in timelines {
-        append(AnimationTimelineSchedule(contentOf: timeline, inheritedTiming: defaultTiming, inheritedLayer: defaultLayer), at: max(0, timeline.beginOffset))
+        append(
+          AnimationTimelineSchedule(contentOf: timeline, inheritedTiming: defaultTiming, inheritedLayer: defaultLayer),
+          at: max(0, timeline.beginOffset)
+        )
       }
 
     case .repeated(let timeline, let count?):

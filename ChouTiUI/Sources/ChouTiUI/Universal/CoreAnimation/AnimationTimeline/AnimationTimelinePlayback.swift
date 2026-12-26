@@ -38,6 +38,7 @@ public final class AnimationTimelinePlayback {
 
   /// A block to run at a time.
   private struct Event {
+
     let time: TimeInterval
     let block: () -> Void
   }

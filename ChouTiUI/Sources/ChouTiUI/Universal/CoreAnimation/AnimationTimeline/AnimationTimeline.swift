@@ -78,13 +78,20 @@ public struct AnimationTimeline {
 
   /// What a timeline plays.
   indirect enum Content {
+
     case change((CALayer) -> [LayerPropertyChange])
+
     case delay(TimeInterval)
+
     case block(() -> Void)
+
     case sequence([AnimationTimeline])
+
     case parallel([AnimationTimeline])
+
     /// A timeline without a count repeats forever.
     case repeated(AnimationTimeline, count: Int?)
+
     case autoreversed(AnimationTimeline)
   }
 
