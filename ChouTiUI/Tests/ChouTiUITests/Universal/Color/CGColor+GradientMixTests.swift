@@ -96,6 +96,9 @@ class CGColor_GradientMixTests: XCTestCase {
     expect(color.differsInColorAndOpacity(from: CGColor(srgbRed: 0.2, green: 0.4, blue: 0.6, alpha: 1))) == false
     expect(color.differsInColorAndOpacity(from: CGColor(srgbRed: 0.3, green: 0.4, blue: 0.6, alpha: 0.5))) == false
     expect(color.differsInColorAndOpacity(from: CGColor(srgbRed: 0.3, green: 0.4, blue: 0.6, alpha: 1))) == true
+
+    // then: a rounding error isn't another color
+    expect(color.differsInColorAndOpacity(from: CGColor(srgbRed: 0.2000001, green: 0.4, blue: 0.6, alpha: 1))) == false
   }
 
   // MARK: - Helpers

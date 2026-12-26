@@ -54,9 +54,21 @@ extension CGColor {
 
   /// Returns whether both the color and its opacity are different from another color's.
   ///
-  /// - Parameter color: The other color.
+  /// - Parameter color: The other color, in the same color space.
   /// - Returns: `false` if only one of them is different, or none.
   func differsInColorAndOpacity(from color: CGColor) -> Bool {
-    alpha != color.alpha && copy(alpha: 1) != color.copy(alpha: 1)
+    guard alpha != color.alpha, let components, let otherComponents = color.components else {
+      return false
+    }
+    // the last component is the opacity
+    return zip(components, otherComponents).dropLast().contains { abs($0 - $1) > Constants.componentTolerance }
   }
+}
+
+// MARK: - Constants
+
+private enum Constants {
+
+  /// The rounding error of a color component from a conversion to another color space, too small to be seen.
+  static let componentTolerance: CGFloat = 1e-5
 }
