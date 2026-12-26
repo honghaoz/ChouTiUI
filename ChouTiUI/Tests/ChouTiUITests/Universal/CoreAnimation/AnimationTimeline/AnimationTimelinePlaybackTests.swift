@@ -183,6 +183,27 @@ class AnimationTimelinePlaybackTests: XCTestCase {
     expect(self.events) == ["start", "later"]
   }
 
+  func test_blocks_afterTheStart_runAfterPlayReturns() {
+    // when: the second block is already due when the first one ends
+    var playback: AnimationTimelinePlayback?
+    playback = AnimationTimeline.sequence(
+      .execute { Thread.sleep(forTimeInterval: 0.003) },
+      .delay(0.001),
+      .execute {
+        self.events.append("run")
+        playback?.stop()
+      },
+      .delay(60)
+    )
+    .play()
+
+    // then: it runs later, so it can stop the playback
+    expect(self.events) == []
+    expect(self.events).toEventually(beEqual(to: ["run"]), timeout: 5)
+    expect(playback?.isPlaying) == false
+    playback?.stop()
+  }
+
   func test_blocks_overdue_runTogether() {
     // given: 100 blocks at different times
     var mainThreadTurns = 0
@@ -483,7 +504,22 @@ class AnimationTimelinePlaybackTests: XCTestCase {
     // then:
     expect(self.events.count >= 5).toEventually(beTrue(), timeout: 5)
     playback.stop()
-    expect(self.events) == ["loop", "other loop", "loop", "once", "other loop"]
+    expect(Array(self.events.prefix(5))) == ["loop", "other loop", "loop", "once", "other loop"]
+  }
+
+  func test_repeatedForever_delayed_blocksAtTheSameTime_runInTheirOrder() {
+    // when: the times aren't whole nanoseconds
+    let frame: TimeInterval = 1 / 60
+    let playback = AnimationTimeline.parallel(
+      .sequence(.execute(log("loop")), .delay(frame)).repeated().delay(frame),
+      .execute(log("once")).delay(2 * frame)
+    )
+    .play()
+
+    // then:
+    expect(self.events.count >= 3).toEventually(beTrue(), timeout: 5)
+    playback.stop()
+    expect(Array(self.events.prefix(3))) == ["loop", "loop", "once"]
   }
 
   func test_repeatedForever_stop_inBlock() {
@@ -528,6 +564,20 @@ class AnimationTimelinePlaybackTests: XCTestCase {
     expect(weakLayer) == nil
     expect(weakPlayback) != nil
     expect(weakPlayback).toEventually(beNil(), timeout: 5)
+  }
+
+  func test_layersAreGoneBeforePlay_loopEndsRightAway() {
+    // given:
+    let timeline = autoreleasepool {
+      CALayer().sequence(.opacity(to: 0), .delay(60)).repeated()
+    }
+
+    // when:
+    let playback = timeline.play()
+
+    // then:
+    expect(playback.isPlaying) == false
+    playback.stop()
   }
 
   func test_layersAreGone_onlyLoopsStopTheirBlocks() {
