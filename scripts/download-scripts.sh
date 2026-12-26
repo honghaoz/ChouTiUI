@@ -73,123 +73,91 @@ CURL_RETRY=(
   --speed-time 30
 )
 
-# Gets the file and directory listing of a path on GitHub.
-function get_contents() {
-  if [ -z "$1" ]; then
-    echo "Error: No path provided to get_contents" >&2
-    return 1
+# the EXIT trap removes the temp directory, and a copy in progress, on success,
+# failure and interruption
+tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/download-scripts.XXXXXX")
+copy_tmp=""
+trap 'rm -rf "$tmp_dir"; if [ -n "$copy_tmp" ]; then rm -f "$copy_tmp"; fi' EXIT
+
+# one archive download replaces a request per script, which avoids the burst of
+# requests that gets rate limited. a token uses the API, whose rate limit is
+# higher, and without one the public archive is used
+token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
+if [ -n "$token" ]; then
+  # a stale or rejected token would otherwise fail bootstrap, so fall back to the
+  # public archive, which serves the same public repository
+  if ! curl "${CURL_RETRY[@]}" \
+    -H "Authorization: Bearer $token" \
+    -H "Accept: application/vnd.github+json" \
+    "https://api.github.com/repos/honghaoz/ChouTi/tarball/$BRANCH" \
+    -o "$tmp_dir/chouti.tar.gz"; then
+    echo "Warning: authenticated download of ChouTi failed, falling back to the public archive." >&2
+    curl "${CURL_RETRY[@]}" \
+      "https://github.com/honghaoz/ChouTi/archive/refs/heads/$BRANCH.tar.gz" \
+      -o "$tmp_dir/chouti.tar.gz"
   fi
+else
+  curl "${CURL_RETRY[@]}" \
+    "https://github.com/honghaoz/ChouTi/archive/refs/heads/$BRANCH.tar.gz" \
+    -o "$tmp_dir/chouti.tar.gz"
+fi
+
+mkdir "$tmp_dir/archive"
+# extract only scripts, the rest of ChouTi is not needed
+tar -xzf "$tmp_dir/chouti.tar.gz" -C "$tmp_dir/archive" '*/scripts'
+
+# the archive wraps everything in one top-level directory, named differently by
+# the API and the public archive, so find it instead of assuming its name
+archive_root=""
+for entry in "$tmp_dir/archive"/*/; do
+  if [ -d "$entry" ]; then
+    archive_root="${entry%/}"
+  fi
+done
+if [ -z "$archive_root" ]; then
+  echo "Error: unexpected layout in the ChouTi archive." >&2
+  exit 1
+fi
+
+# Copies a file from the extracted archive into the repo.
+function copy_file() {
   local script_path="$1"
-
-  # remove trailing slash if it exists
-  script_path="${script_path%/}"
-
-  # curl only discards a failed attempt's body when writing to a file, not when
-  # stdout is captured, so a retried drop would otherwise concatenate JSON
-  local tmp files_list dirs_list ok
-  tmp=$(mktemp)
-  trap 'rm -f "$tmp"' EXIT
-
-  # this function only runs inside $(...), where set -e is off, so a failed
-  # curl or jq must be checked explicitly or the empty listing looks successful
-  ok=0
-  if curl "${CURL_RETRY[@]}" \
-      "https://api.github.com/repos/honghaoz/ChouTi/contents/$script_path?ref=$BRANCH" \
-      -o "$tmp" \
-    && files_list=$(jq -r '.[] | select(.type == "file") | .path' "$tmp") \
-    && dirs_list=$(jq -r '.[] | select(.type == "dir") | .path' "$tmp"); then
-    ok=1
-  fi
-  trap - EXIT
-  rm -f "$tmp"
-  [ "$ok" -eq 1 ] || return 1
-
-  echo "FILESSTART"
-  echo "$files_list"
-  echo "FILESEND"
-  echo "DIRSSTART"
-  echo "$dirs_list"
-  echo "DIRSEND"
-}
-
-# Downloads an executable file from GitHub.
-function download_file() {
-  if [ -z "$1" ]; then
-    echo "Error: No path provided to download_file" >&2
-    return 1
-  fi
-  local script_path="$1"
-  echo "Downloading $script_path"
+  echo "Copying $script_path"
   mkdir -p "$(dirname "$script_path")"
 
-  # write to a temp file so a failed or truncated response can't replace a
-  # previously downloaded script
-  local tmp
-  tmp=$(mktemp "$script_path.XXXXXX")
-  trap 'rm -f "$tmp"' EXIT
-  if ! curl "${CURL_RETRY[@]}" \
-    "https://raw.githubusercontent.com/honghaoz/ChouTi/$BRANCH/$script_path" \
-    -o "$tmp"; then
-    trap - EXIT
-    rm -f "$tmp"
-    return 1
-  fi
+  # write to a temp file so a failed copy can't replace a previously
+  # downloaded script
+  copy_tmp=$(mktemp "$script_path.XXXXXX")
+  cp "$archive_root/$script_path" "$copy_tmp"
 
   # mktemp creates 0600, so chmod +x would leave 0711, and a script can't run
   # without the read bit if another user executes it
-  chmod 755 "$tmp"
+  chmod 755 "$copy_tmp"
 
-  mv "$tmp" "$script_path"
-  trap - EXIT
-}
-
-# Downloads a list of executable files from GitHub.
-function download_files() {
-  if [ -z "$1" ]; then
-    echo "Error: No files provided to download_files" >&2
-    return 1
-  fi
-  local files="$1"
-  for file in $files; do
-    download_file "$file"
-  done
-}
-
-# Downloads a list of directories from GitHub.
-function download_dirs() {
-  if [ -z "$1" ]; then
-    echo "Error: No dirs provided to download_dirs" >&2
-    return 1
-  fi
-
-  local dirs="$1"
-  for dir in $dirs; do
-    # set -e is off inside $(...), so a failed listing must be checked here
-    output=$(get_contents "$dir") || return 1
-    files_list=$(echo "$output" | sed -n '/FILESSTART/,/FILESEND/p' | grep -av "FILESSTART" | grep -av "FILESEND" || true)
-    dirs_list=$(echo "$output" | sed -n '/DIRSSTART/,/DIRSEND/p' | grep -av "DIRSSTART" | grep -av "DIRSEND" || true)
-
-    # create local directory if it doesn't exist
-    folder=$(basename "$dir")
-    mkdir -p "$folder"
-
-    CDPATH= cd -- "$folder" >/dev/null
-    if [ -n "$files_list" ]; then
-      download_files "$files_list"
-    fi
-    if [ -n "$dirs_list" ]; then
-      download_dirs "$dirs_list"
-    fi
-    CDPATH= cd -- ".." >/dev/null
-  done
+  mv "$copy_tmp" "$script_path"
+  copy_tmp=""
 }
 
 # download each script
 for script_path in "${scripts[@]}"; do
   if [[ "$script_path" == */ ]]; then
-    download_dirs "$script_path"
+    dir_path="${script_path%/}"
+    if [ ! -d "$archive_root/$dir_path" ]; then
+      echo "Error: $script_path is missing from the ChouTi archive." >&2
+      exit 1
+    fi
+    # list into a file first, so a failed listing stops the script instead of
+    # looking like an empty directory
+    find "$archive_root/$dir_path" -type f > "$tmp_dir/files"
+    while IFS= read -r file; do
+      copy_file "${file#"$archive_root"/}"
+    done < "$tmp_dir/files"
   else
     # path is a file
-    download_file "$script_path"
+    if [ ! -f "$archive_root/$script_path" ]; then
+      echo "Error: $script_path is missing from the ChouTi archive." >&2
+      exit 1
+    fi
+    copy_file "$script_path"
   fi
 done

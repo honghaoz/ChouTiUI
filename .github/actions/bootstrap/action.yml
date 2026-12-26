@@ -9,6 +9,8 @@ runs:
     #     xcode-version: latest-stable
     - name: Bootstrap
       shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
       run: make bootstrap
 
 # https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#example-using-an-action-in-the-same-repository-as-the-workflow
