@@ -654,16 +654,16 @@ class CALayer_BackgroundColorTests: XCTestCase {
     let (window, layer) = makeLayer(background: .linearGradient(from))
     layer.speed = 0
 
-    // when: animating in a transaction with a timing function, which replaces the one of the timing
+    // when: animating in a transaction with another timing function than the timing's
     CATransaction.begin()
     CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
     layer.animateBackground(to: .linearGradient(to), timing: .easeIn(duration: 1))
     CATransaction.commit()
 
-    // then: the colors follow it once
+    // then: the colors follow the timing's own curve once
     var keyframes = try (layer.backgroundGradientLayer?.animation(forKey: "colors") as? CAKeyframeAnimation).unwrap()
     let middle = try (keyframes.values?[30] as? [CGColor]).unwrap()
-    expect(middle[0].alpha).to(beApproximatelyEqual(to: 0.2 + 0.6 * 0.6846, within: 1e-3)) // ease out is at 0.6846 halfway
+    expect(middle[0].alpha).to(beApproximatelyEqual(to: 0.2 + 0.6 * 0.3154, within: 1e-3)) // ease in is at 0.3154 halfway
     expect(keyframes.timingFunction) == nil
 
     // when: a slow animation takes a second
