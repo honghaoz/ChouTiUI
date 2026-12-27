@@ -68,7 +68,7 @@ class AnimationTimeline_AnimationsTests: XCTestCase {
       let propertyChanges = propertyChanges(change)
       expect(propertyChanges.count) == 1
       switch try propertyChanges.first.unwrap() {
-      case .value(let keyPath, let from, let to, _):
+      case .value(let keyPath, let from, let to):
         expect(keyPath) == expectedKeyPath
         expect(from as? AnyHashable) == (expectedFrom as? AnyHashable)
         expect(to as? AnyHashable) == (expectedTo as? AnyHashable)
@@ -78,7 +78,7 @@ class AnimationTimeline_AnimationsTests: XCTestCase {
     }
 
     switch try propertyChanges(.transform(to: transform)).first.unwrap() {
-    case .value(let keyPath, let from, let to, _):
+    case .value(let keyPath, let from, let to):
       expect(keyPath) == "transform"
       expect(from == nil) == true
       expect((to as? CATransform3D).map { CATransform3DEqualToTransform($0, transform) }) == true
@@ -93,7 +93,7 @@ class AnimationTimeline_AnimationsTests: XCTestCase {
 
     func values(_ timeline: AnimationTimeline) -> [String: AnyHashable] {
       propertyChanges(timeline).reduce(into: [:]) { values, change in
-        if case .value(let keyPath, _, let to, _) = change {
+        if case .value(let keyPath, _, let to) = change {
           values[keyPath] = to as? AnyHashable
         }
       }

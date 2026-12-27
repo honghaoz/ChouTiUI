@@ -464,6 +464,24 @@ class AnimationTimelineTests: XCTestCase {
     try expectShown({ CGFloat($0.opacity) }, [0: 0.5, 0.999: 0.5, 1.5: 0.25, 2: 0, 5: 0])
   }
 
+  func test_backgroundColor_takesOverAnimationThatWaits_withoutColor() throws {
+    // given: a group, which stays, and an animation that doesn't show yet
+    layer.add(CAAnimationGroup(), forKey: "group")
+    let animation = CABasicAnimation(keyPath: "backgroundColor")
+    animation.fromValue = Color.blue.cgColor
+    animation.toValue = Color.blue.cgColor
+    animation.duration = 4
+    animation.beginTime = Constants.startTime + 1
+    layer.add(animation, forKey: "backgroundColor")
+
+    // when:
+    layer.play(.color(to: .red).timing(.linear(duration: 2)))
+
+    // then:
+    expect(self.layer.animation(forKey: "backgroundColor")) == nil
+    try expectShown({ $0.backgroundColor?.alpha ?? 0 }, [0: 0, 1: 0.5, 1.5: 0.75, 2: 1, 3: 1])
+  }
+
   func test_backgroundColor_fadesInFromNoColor() throws {
     // when:
     layer.sequence(.color(to: .red).timing(.linear(duration: 1))).delay(1).play()
@@ -616,6 +634,19 @@ class AnimationTimelineTests: XCTestCase {
     try expectShown(\.transform.m11, [0: 3, 0.5: 2, 1.5: 1, 2.5: 1, 3.5: 1, 4.5: 1])
     wait(timeout: 0.05)
     expect(delegate.stopCount) == 0
+  }
+
+  func test_scales_duringTransformOfAnotherPlayback() throws {
+    // given:
+    layer.play(.transform(to: Constants.movedTransform).timing(.linear(duration: 4)))
+    _ = try shown(\.transform, at: 1)
+
+    // when:
+    layer.play(.sequence(.scale(to: 1), .scale(to: 2)).timing(.linear(duration: 1)))
+
+    // then:
+    try expectShown(\.transform.m11, [1: 1.5, 1.5: 1.25, 2: 1, 2.5: 1.5, 3: 2, 5: 2])
+    try expectShown(\.transform.m41, [1: 25, 2: 50, 3: 75, 4: 100, 5: 100])
   }
 
   func test_scale_duringTransform_inTransactionWithTiming() throws {
@@ -800,6 +831,356 @@ class AnimationTimelineTests: XCTestCase {
 
     // then:
     try expectShown({ CGFloat($0.opacity) }, [0: 0, 1: 0.5, 1.5: 0.25, 2: 0])
+  }
+
+  func test_autoreversed_explicitFromThatJumps_jumpsBack() throws {
+    // when: each second animation jumps to another start
+    layer.parallel(
+      .sequence(.opacity(from: 0, to: 1), .opacity(from: 0.5, to: 0)),
+      .sequence(.move(to: CGPoint(x: 100, y: 50)), .move(from: CGPoint(x: 200, y: 50), to: CGPoint(x: 300, y: 50))),
+      .sequence(
+        .resize(to: CGSize(width: 110, height: 100)),
+        .resize(from: CGSize(width: 104, height: 100), to: CGSize(width: 106, height: 100), isAdditive: false)
+      ),
+      .sequence(.rotate(from: 0, to: 2 * .pi), .rotate(from: 1, to: 0))
+    )
+    .timing(.linear(duration: 1))
+    .autoreversed()
+    .play()
+
+    // then: the way back is a mirror
+    try expectShown({ CGFloat($0.opacity) }, [0.5: 0.5, 0.999: 0.999, 1.001: 0.4995, 2: 0, 2.999: 0.4995, 3.001: 0.999, 3.5: 0.5, 4: 0, 5: 0])
+    try expectShown({ $0.position.x }, [0: 50, 0.5: 75, 0.999: 99.95, 1.001: 200.1, 2: 300, 2.999: 200.1, 3.001: 99.95, 3.5: 75, 4: 50, 5: 50])
+    try expectShown({ $0.bounds.width }, [0: 100, 0.5: 105, 0.999: 109.99, 1.001: 104, 2: 106, 2.999: 104, 3.001: 109.99, 3.5: 105, 4: 100, 5: 100])
+    try expectShown({ $0.transform.m12 }, [0.25: 1, 1.5: sin(0.5), 2.5: sin(0.5), 3.25: -1, 3.75: 1, 5: 0])
+    expect(self.layer.position.x).to(beApproximatelyEqual(to: 50, within: 1e-9))
+  }
+
+  func test_autoreversed_repeatedMoveThatJumps_jumpsBackEveryTime() throws {
+    // when: every pass but the first one begins with a jump
+    layer.play(.move(from: .zero, to: CGPoint(x: 100, y: 0)).timing(.linear(duration: 1)).repeated(3).autoreversed())
+
+    // then:
+    try expectShown({ $0.position.x }, [0.5: 50, 0.999: 99.9, 1.001: 0.1, 2.5: 50, 3: 100, 3.999: 0.1, 4.001: 99.9, 4.5: 50, 5.001: 99.9, 6: 0, 7: 0])
+  }
+
+  func test_autoreversed_explicitFromAfterMoveWithoutDuration_jumpsBack() throws {
+    // when: the first move doesn't take time
+    layer.play(
+      .sequence(
+        .move(to: CGPoint(x: 100, y: 50)).timing(.linear(duration: 0)),
+        .move(from: CGPoint(x: 200, y: 50), to: CGPoint(x: 300, y: 50)).timing(.linear(duration: 1))
+      )
+      .autoreversed()
+    )
+
+    // then:
+    try expectShown({ $0.position.x }, [0.5: 250, 1: 300, 1.5: 250, 1.999: 200.1, 2.001: 50, 3: 50])
+  }
+
+  func test_autoreversed_twice_explicitFromThatJumps_jumpsEveryTime() throws {
+    // when:
+    layer.parallel(
+      .sequence(.move(from: .zero, to: CGPoint(x: 10, y: 0)), .move(from: CGPoint(x: 20, y: 0), to: CGPoint(x: 30, y: 0))),
+      .sequence(.opacity(from: 0, to: 1), .opacity(from: 0.5, to: 0))
+    )
+    .timing(.linear(duration: 1))
+    .autoreversed()
+    .autoreversed()
+    .play()
+
+    // then:
+    try expectShown({ $0.position.x }, [0.5: 5, 1.5: 25, 2.5: 25, 3.5: 5, 4: 0, 4.5: 5, 5.5: 25, 6.5: 25, 7.5: 5, 8: 0, 9: 0])
+    try expectShown({ CGFloat($0.opacity) }, [0.5: 0.5, 1.5: 0.25, 2.5: 0.25, 3.5: 0.5, 4: 0, 4.5: 0.5, 5.5: 0.25, 6.5: 0.25, 7.5: 0.5, 8: 0, 9: 0])
+  }
+
+  func test_autoreversed_explicitFromWhereTheLastOneEnded_returnsToTheStart() throws {
+    // when: each animation starts explicitly where the one before it ended
+    layer.parallel(
+      .sequence(
+        .move(from: .zero, to: CGPoint(x: 0.1 + 0.2, y: 0)),
+        .move(from: CGPoint(x: 0.3, y: 0), to: CGPoint(x: 30, y: 0))
+      ),
+      .sequence(
+        .opacity(from: 0, to: 0.3),
+        .opacity(from: 0.3, to: 0.5)
+      ),
+      .sequence(
+        .rotate(from: 0, to: 2 * .pi),
+        .rotate(from: 2 * .pi, to: 0)
+      )
+    )
+    .timing(.linear(duration: 1))
+    .autoreversed()
+    .play()
+
+    // then:
+    try expectShown({ $0.position.x }, [0: 0, 1: 0.3, 2: 30, 3: 0.3, 4: 0])
+    try expectShown({ CGFloat($0.opacity) }, [0: 0, 1: 0.3, 2: 0.5, 3: 0.3, 4: 0])
+    try expectShown({ $0.transform.m12 }, [0.25: 1, 1.25: -1, 2.75: -1, 3.75: 1])
+  }
+
+  func test_autoreversed_explicitFromAfterOtherMoves_returnsToTheFromValue() throws {
+    // when:
+    layer.play(
+      .sequence(
+        .move(to: CGPoint(x: 50, y: 0)),
+        .move(from: CGPoint(x: 20, y: 0), to: CGPoint(x: 100, y: 0)).autoreversed()
+      )
+      .timing(.linear(duration: 1))
+    )
+
+    // then: the reversed part starts there
+    try expectShown({ $0.position.x }, [1: 50, 1.001: 20.08, 1.5: 60, 2: 100, 2.5: 60, 3: 20, 4: 20])
+  }
+
+  func test_autoreversed_explicitFromAfterMoveOfAnotherLayer_returnsToTheFromValue() throws {
+    // given: another layer with the same time
+    let otherLayer = CALayer()
+    layer.addSublayer(otherLayer)
+
+    // when: it moves first
+    layer.parallel(
+      otherLayer.sequence(.move(by: CGVector(dx: 100, dy: 0))),
+      .move(from: CGPoint(x: 200, y: 50), to: CGPoint(x: 300, y: 50)).delay(1)
+    )
+    .timing(.linear(duration: 1))
+    .autoreversed()
+    .play()
+
+    // then:
+    try expectShown({ $0.position.x }, [1.001: 200.1, 1.5: 250, 2: 300, 2.5: 250, 3: 200, 5: 200])
+  }
+
+  func test_autoreversed_explicitFromAfterChangeThatNeverShows_returnsToTheFromValue() throws {
+    // when: the second change replaces the first one right away
+    layer.parallel(
+      .opacity(to: 0).timing(.linear(duration: 4)),
+      .opacity(from: 0.2, to: 0.3).timing(.linear(duration: 1))
+    )
+    .autoreversed()
+    .play()
+
+    // then:
+    try expectShown({ CGFloat($0.opacity) }, [0: 0.2, 1: 0.3, 4: 0.3, 7: 0.3, 8: 0.2, 9: 0.2])
+  }
+
+  func test_autoreversed_explicitFromOfTwoChangesAtTheStart_returnsToTheOneThatShows() throws {
+    // when: the second change replaces the first one right away
+    layer.parallel(
+      .opacity(from: 0, to: 0.1).timing(.linear(duration: 4)),
+      .opacity(from: 0.2, to: 0.3).timing(.linear(duration: 1))
+    )
+    .autoreversed()
+    .play()
+
+    // then:
+    expect(self.layer.opacity) == 0.2
+    try expectShown({ CGFloat($0.opacity) }, [0: 0.2, 1: 0.3, 7: 0.3, 8: 0.2, 9: 0.2])
+  }
+
+  func test_autoreversed_explicitFromInSequence_atOtherSpeeds_returnsToTheStart() throws {
+    // the durations aren't whole nanoseconds at most of the speeds
+    for speed in [0.7, 1, 1.5, 3] {
+      // when:
+      layer.removeAllAnimations()
+      layer.opacity = 1
+      layer.timeOffset = Constants.startTime
+      layer.sequence(
+        .opacity(to: 0).timing(.linear(duration: 0.3)),
+        .opacity(from: 0, to: 1).timing(.linear(duration: 0.1))
+      )
+      .autoreversed()
+      .speed(speed)
+      .play()
+
+      // then:
+      expect(self.layer.opacity) == 1
+      try expectShown({ CGFloat($0.opacity) }, [0.15 / speed: 0.5, 0.35 / speed: 0.5, 0.45 / speed: 0.5, 0.65 / speed: 0.5, 0.8 / speed: 1])
+    }
+  }
+
+  func test_autoreversed_scaleDuringTransform_transformGoesBackAllTheWay() throws {
+    // when:
+    layer.parallel(
+      .transform(to: Constants.movedTransform).timing(.linear(duration: 4)),
+      .scale(to: 3).timing(.linear(duration: 1)).delay(1)
+    )
+    .autoreversed()
+    .play()
+
+    // then: the scale doesn't end the rest of the transform
+    try expectShown(\.transform.m41, [1: 25, 2: 50, 4: 100, 5: 75, 6: 50, 7: 25, 8: 0, 9: 0])
+  }
+
+  func test_autoreversed_explicitFromOfTwoProperties_returnsToBoth() throws {
+    // when: one of them begins first
+    layer.parallel(
+      .scale(from: 2, to: 1),
+      .rotate(from: 1, to: 0).delay(1)
+    )
+    .timing(.linear(duration: 1))
+    .autoreversed()
+    .play()
+
+    // then:
+    try expectShown(value("transform.scale"), [0: 2, 1: 1, 3: 1, 4: 2, 5: 2])
+    try expectShown(value("transform.rotation.z"), [0: 0, 1.001: 1, 2: 0, 3: 1, 5: 1])
+  }
+
+  func test_autoreversed_twice_repeatsBothWays() throws {
+    // when:
+    layer.play(
+      .sequence(
+        .move(from: .zero, to: CGPoint(x: 10, y: 0)),
+        .move(to: CGPoint(x: 30, y: 0))
+      )
+      .timing(.linear(duration: 1))
+      .autoreversed()
+      .autoreversed()
+    )
+
+    // then:
+    try expectShown({ $0.position.x }, [0.5: 5, 1.5: 20, 2.5: 20, 3.5: 5, 4: 0, 4.5: 5, 5.5: 20, 6.5: 20, 7.5: 5, 8: 0, 9: 0])
+  }
+
+  // MARK: - Playing Again
+
+  func test_play_againWhileItPlays_returnsToTheStart() throws {
+    // given: a timeline that goes back on its own, with a full turn
+    let timeline = AnimationTimeline.parallel(
+      .move(by: CGVector(dx: 100, dy: 0)),
+      .resize(to: CGSize(width: 150, height: 100)),
+      .rotate(from: 0, to: 2 * .pi)
+    )
+    .timing(.linear(duration: 2))
+    .autoreversed()
+    layer.play(timeline)
+
+    /// Reads the position, the width and the sine of the angle.
+    func shownValues(at time: TimeInterval) throws -> [CGFloat] {
+      try shown({ [$0.position.x, $0.bounds.width, $0.transform.m12] }, at: time)[0]
+    }
+    expect(try shownValues(at: 0.5)[2]).to(beApproximatelyEqual(to: 1, within: 0.01))
+    expect(try shownValues(at: 1)[0]).to(beApproximatelyEqual(to: 100, within: 0.01))
+
+    // when: it's played again, as by a second tap
+    layer.play(timeline)
+
+    // then: the moves add up without a jump, and everything ends where it started
+    for (time, expected) in [
+      (1, [100, 125, 0]), (1.5, [150, 150, 1]), (2.5, [200, 175, -1]), (3.5, [150, 150, -1]), (4.5, [75, 112.5, 1]), (5, [50, 100, 0]), (9, [50, 100, 0]),
+    ] as [(TimeInterval, [CGFloat])] {
+      for (value, expectedValue) in try zip(shownValues(at: time), expected) {
+        expect(value, "\(time)").to(beApproximatelyEqual(to: expectedValue, within: 0.01))
+      }
+    }
+    expect(self.layer.position.x).to(beApproximatelyEqual(to: 50, within: 1e-9))
+    expect(self.layer.bounds.width).to(beApproximatelyEqual(to: 100, within: 1e-9))
+  }
+
+  func test_play_repeatedAgainWhileItPlays_endsAtTheEnd() throws {
+    // given:
+    let timeline = AnimationTimeline.sequence(.move(to: CGPoint(x: 150, y: 50)), .move(to: CGPoint(x: 50, y: 50))).timing(.linear(duration: 1)).repeated(2)
+    layer.play(timeline)
+    let positionBefore = try shown({ $0.position.x }, at: 0.5)[0]
+
+    // when:
+    layer.play(timeline)
+
+    // then:
+    try expectShown({ $0.position.x }, [0.5: positionBefore, 4.5: 50, 5: 50])
+    expect(self.layer.position.x) == 50
+  }
+
+  func test_autoreversed_overlappingMoves_returnToTheStart() throws {
+    // when: a move over 4 s, and one from 1 to 3 s
+    for isAdditive in [true, false] {
+      layer.removeAllAnimations()
+      layer.position = CGPoint(x: 0, y: 50)
+      layer.timeOffset = Constants.startTime
+      layer.parallel(
+        .move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4)),
+        .move(by: CGVector(dx: 50, dy: 0), isAdditive: isAdditive).timing(.linear(duration: 2)).delay(1)
+      )
+      .autoreversed()
+      .play()
+
+      // then: the way back mirrors the way forward, where the second move can end the first one
+      expect(self.layer.position.x).to(beApproximatelyEqual(to: 0, within: 1e-9))
+      if isAdditive {
+        try expectShown({ $0.position.x }, [0.5: 12.5, 1: 25, 2: 75, 3: 125, 4: 150, 5: 125, 6: 75, 7: 25, 8: 0, 9: 0])
+      } else {
+        try expectShown({ $0.position.x }, [0.5: 12.5, 1: 25, 2: 50, 3: 75, 4: 75, 5: 75, 6: 50, 7: 25, 7.5: 12.5, 8: 0, 9: 0])
+      }
+    }
+  }
+
+  func test_autoreversed_overlappingOpacities_returnToTheStart() throws {
+    // when: the second change begins while the first one runs, and ends before or after it
+    for duration in [2, 4] as [TimeInterval] {
+      layer.removeAllAnimations()
+      layer.opacity = 1
+      layer.timeOffset = Constants.startTime
+      layer.parallel(
+        .opacity(to: 0).timing(.linear(duration: 4)),
+        .opacity(to: 0.25).timing(.linear(duration: duration)).delay(1)
+      )
+      .autoreversed()
+      .play()
+
+      // then:
+      let end = max(4, 1 + duration)
+      let middle = 1 + duration / 2
+      expect(self.layer.opacity) == 1
+      try expectShown({ CGFloat($0.opacity) }, [0.5: 0.875, 1: 0.75, middle: 0.5, 1 + duration: 0.25, end: 0.25])
+      try expectShown({ CGFloat($0.opacity) }, [2 * end - middle: 0.5, 2 * end - 1: 0.75, 2 * end - 0.5: 0.875, 2 * end: 1, 2 * end + 1: 1])
+    }
+  }
+
+  func test_autoreversed_changeThatNeverShows_isNotUndone() throws {
+    // when: another change begins with it
+    layer.parallel(
+      .opacity(to: 0).timing(.linear(duration: 4)),
+      .opacity(to: 0.5).timing(.linear(duration: 1)),
+      .move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4)),
+      .move(by: CGVector(dx: 50, dy: 0), isAdditive: false).timing(.linear(duration: 1))
+    )
+    .autoreversed()
+    .play()
+
+    // then:
+    try expectShown({ CGFloat($0.opacity) }, [0: 1, 0.5: 0.75, 1: 0.5, 7: 0.5, 7.5: 0.75, 8: 1, 9: 1])
+    try expectShown({ $0.position.x }, [0: 50, 0.5: 75, 1: 100, 7: 100, 7.5: 75, 8: 50, 9: 50])
+  }
+
+  func test_autoreversed_repeatedRotation_turnsBackEveryTime() throws {
+    // when:
+    layer.play(.rotate(from: 0, to: 2 * .pi).timing(.linear(duration: 4)).repeated(2).autoreversed())
+
+    // then:
+    try expectShown({ $0.transform.m12 }, [1: 1, 5: 1, 9: -1, 11: 1, 13: -1, 15: 1])
+  }
+
+  func test_autoreversed_rotationDuringAnotherOne_startsFromWhereItEnded() throws {
+    // when: another rotation begins between the way forward and the way back
+    layer.parallel(
+      .sequence(.rotate(to: 1), .delay(1)).autoreversed(),
+      .rotate(to: 3).delay(1)
+    )
+    .timing(.linear(duration: 1))
+    .play()
+
+    // then:
+    try expectShown(value("transform.rotation.z"), [0.5: 0.5, 1: 1, 1.5: 2, 2: 3, 2.999: 3, 3.001: 0.999, 3.5: 0.5, 4: 0])
+  }
+
+  func test_rotate_withoutFrom_startsFromTheAngleOfTheTransform() throws {
+    // when: the first turn ends where it starts
+    layer.play(.rotate(to: 2 * .pi).timing(.linear(duration: 4)).repeated(2))
+
+    // then: the second one turns again
+    try expectShown({ $0.transform.m12 }, [1: 1, 3: -1, 5: 1, 7: -1])
   }
 
   func test_repeatedForever_afterAnIntro() throws {
@@ -1075,6 +1456,140 @@ class AnimationTimelineTests: XCTestCase {
       expect(self.layer.transform.m22).to(beApproximatelyEqual(to: expected.1, within: 0.001))
       expect(self.layer.transform.m33).to(beApproximatelyEqual(to: 1, within: 0.001))
     }
+  }
+
+  func test_stop_moveBeforeAnotherPlayback_leavesTheOtherChange() throws {
+    for (timeline, end) in [(.move(to: CGPoint(x: 200, y: 0)), 150), (.move(by: CGVector(dx: 100, dy: 0)), 150)] as [(AnimationTimeline, CGFloat)] {
+      // given: a move over 4 s, and one of another playback from 1 to 3 s
+      layer.removeAllAnimations()
+      layer.position = .zero
+      layer.timeOffset = Constants.startTime
+      let playback = layer.play(.move(to: CGPoint(x: 100, y: 0)).timing(.linear(duration: 4)))
+      let otherPlayback = layer.play(timeline.timing(.linear(duration: 2)).delay(1))
+
+      // when: the first one stops halfway
+      let positionBefore = try shown({ $0.position.x }, at: 2)[0]
+      playback.stop()
+
+      // then: the layer doesn't jump, and the other one moves on as before, so it ends short by the 50 that were left
+      expect(positionBefore).to(beApproximatelyEqual(to: 100, within: 0.01))
+      try expectShown({ $0.position.x }, [2: 100, 2.5: 125, 3: end, 5: end])
+
+      // when: the other one stops too
+      _ = try shown({ $0.position.x }, at: 2.5)
+      otherPlayback.stop()
+
+      // then:
+      expect(self.layer.animationKeys()) == nil
+      expect(self.layer.position.x).to(beApproximatelyEqual(to: 125, within: 0.01))
+    }
+  }
+
+  func test_stop_moveAfterAnotherPlaybackEnded_staysWhereItIs() throws {
+    // given: the other move, to a fixed value, ended before the stop
+    let playback = layer.play(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4)))
+    layer.play(.move(to: CGPoint(x: 250, y: 50)).timing(.linear(duration: 1)))
+
+    // when:
+    let positionBefore = try shown({ $0.position.x }, at: 2)[0]
+    playback.stop()
+
+    // then:
+    expect(positionBefore).to(beApproximatelyEqual(to: 200, within: 0.01))
+    expect(self.layer.position.x).to(beApproximatelyEqual(to: 200, within: 0.01))
+  }
+
+  func test_stop_transformBeforeScaleOfAnotherPlayback_keepsTheScale() throws {
+    // given: the scale begins while the transform runs
+    let playback = layer.play(.transform(to: Constants.movedTransform).timing(.linear(duration: 4)))
+    _ = try shown(\.transform, at: 1)
+    layer.play(.scale(to: 5).timing(.linear(duration: 2)))
+    try expect(self.shown(\.transform.m11, at: 2)[0]).to(beApproximatelyEqual(to: 3.25, within: 0.01))
+
+    // when:
+    playback.stop()
+
+    // then: the scale goes on to its end
+    try expectShown(\.transform.m11, [2: 3.25, 2.9: 4.825, 3.1: 5, 5: 5])
+    try expectShown(\.transform.m41, [2: 50, 5: 50])
+  }
+
+  func test_ended_forgetsItsChanges() throws {
+    // given: a timeline that ended, one that waits, and one that stopped
+    layer.play(.parallel(.move(by: CGVector(dx: 100, dy: 0)), .opacity(to: 0)).timing(.linear(duration: 1)))
+    _ = try shown(\.position, at: 2)
+    let playback = layer.play(.cornerRadius(to: 10).timing(.linear(duration: 1)).delay(1))
+
+    // then: only what can still show stays
+    expect(self.layer.timelineChanges.changes.map(\.keyPath)) == ["cornerRadius"]
+    playback.stop()
+    expect(self.layer.timelineChanges.changes.count) == 0
+  }
+
+  func test_stop_afterItsAnimationsWereRemoved_leavesTheLayer() throws {
+    // given: a timeline whose animations the app removed
+    let playback = layer.play(.parallel(.move(by: CGVector(dx: 100, dy: 0)), .opacity(to: 0.5)).timing(.linear(duration: 4)))
+    _ = try shown(\.position, at: 1)
+    layer.removeAllAnimations()
+
+    // when:
+    playback.stop()
+
+    // then:
+    expect(self.layer.position) == CGPoint(x: 150, y: 50)
+    expect(self.layer.opacity) == 0.5
+  }
+
+  func test_stop_afterAnotherAnimationTookOver_leavesTheLayer() throws {
+    // given: a timeline whose property ComposeUI animates now
+    let playback = layer.play(.cornerRadius(to: 10).timing(.linear(duration: 4)))
+    _ = try shown(\.cornerRadius, at: 1)
+    layer.animate(keyPath: "cornerRadius", to: 20, timing: .linear(duration: 4))
+
+    // when:
+    playback.stop()
+
+    // then:
+    try expectShown(\.cornerRadius, [1: 2.5, 3: 12.5, 5: 20])
+  }
+
+  func test_stop_moveBeforeAutoreversedMoveOfAnotherPlayback_goesBackToWhereItStopped() throws {
+    // given:
+    let playback = layer.play(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4)))
+    layer.play(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 2)).autoreversed().repeated(2))
+
+    // when:
+    try expectShown({ $0.position.x }, [1: 125])
+    playback.stop()
+
+    // then: every pass goes back to where the first move stopped
+    try expectShown({ $0.position.x }, [1: 125, 2: 175, 3: 125, 4: 75, 5: 125, 6: 175, 8: 75, 9: 75])
+  }
+
+  func test_stop_moveBeforeExplicitFromOfAnotherPlayback_leavesTheOtherChange() throws {
+    // given:
+    let playback = layer.play(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4)))
+    layer.play(.move(from: CGPoint(x: 250, y: 50), to: CGPoint(x: 350, y: 50)).timing(.linear(duration: 1)).delay(3))
+    try expectShown({ $0.position.x }, [2: 100])
+
+    // when:
+    playback.stop()
+
+    // then: it doesn't jump at the stop, and the other move is as long as before, 50 short
+    try expectShown({ $0.position.x }, [2: 100, 2.999: 100, 3.001: 200.1, 3.5: 250, 4: 300, 5: 300])
+  }
+
+  func test_stop_rotation_keepsScaleWithoutDurationThatWaits() throws {
+    // given:
+    layer.play(.sequence(.scale(to: 2).timing(.linear(duration: 2)), .scale(to: 5).timing(.linear(duration: 0))))
+    let playback = layer.play(.rotate(to: 2).timing(.linear(duration: 4)))
+    try expectShown(value("transform.scale.x"), [1: 1.5])
+
+    // when:
+    playback.stop()
+
+    // then:
+    try expectShown(value("transform.scale.x"), [1.5: 1.75, 1.999: 2, 2.001: 5, 3: 5])
   }
 
   func test_stop_withALayerThatIsGone() throws {
