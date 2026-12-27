@@ -942,6 +942,19 @@ class AnimationTimelineTests: XCTestCase {
     try expectShown({ CGFloat($0.opacity) }, [0.2: 1, 0.8: 0.3, 1.8: 0.3, 2.4: 1])
   }
 
+  func test_autoreversed_explicitFromRightAfterJump_returnsToTheStart() throws {
+    // when: a move without a duration, and one with an explicit start at the same time
+    layer.sequence(
+      .move(to: CGPoint(x: 100, y: 50)).timing(.linear(duration: 0)),
+      .move(from: CGPoint(x: 200, y: 50), to: CGPoint(x: 300, y: 50)).timing(.linear(duration: 1))
+    )
+    .autoreversed()
+    .play()
+
+    // then:
+    try expectShown({ $0.position.x }, [0: 200, 1: 300, 1.5: 250, 2.001: 50, 3: 50])
+  }
+
   func test_autoreversed_explicitFromDuringEarlierChangeListedLater_returnsToTheStart() throws {
     // when: the later change comes first in the list
     layer.parallel(

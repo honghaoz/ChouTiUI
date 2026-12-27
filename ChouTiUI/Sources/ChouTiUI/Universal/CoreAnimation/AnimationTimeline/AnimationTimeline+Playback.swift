@@ -213,15 +213,17 @@ public extension AnimationTimeline {
         case .revert(let undoneStepIndex, let group):
           for undoneChange in (stepChanges[undoneStepIndex] ?? []).reversed() where !undoneChange.change.isHidden {
             let change = undoneChange.change
-            // the way back ends at the first value that the group showed, so a jump that it began with isn't undone
-            func hasEarlierChange() -> Bool {
+            // the way back ends at the first explicit start that shows, so its jump isn't undone
+            func isAfterOthers() -> Bool {
               group.contains { stepIndex in
                 (stepChanges[stepIndex] ?? []).contains {
-                  $0.layer === undoneChange.layer && $0.change.keyPath.changesSameProperty(as: change.keyPath) && $0.change.beginTime < change.beginTime
+                  !$0.change.isJump && !$0.change.isHidden && $0.layer === undoneChange.layer &&
+                    $0.change.keyPath.changesSameProperty(as: change.keyPath) &&
+                    ($0.change.beginTime, stepIndex) < (change.beginTime, undoneStepIndex)
                 }
               }
             }
-            guard !change.isJump || hasEarlierChange() else {
+            guard !change.isJump || isAfterOthers() else {
               continue
             }
             // the way back mirrors what showed, so a change that ended early is undone later
