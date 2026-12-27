@@ -942,6 +942,27 @@ class AnimationTimelineTests: XCTestCase {
     try expectShown({ CGFloat($0.opacity) }, [0.2: 1, 0.8: 0.3, 1.8: 0.3, 2.4: 1])
   }
 
+  func test_autoreversed_explicitFromInSequence_atOtherSpeeds_returnsToTheStart() throws {
+    // the durations aren't whole nanoseconds at most of the speeds
+    for speed in [0.7, 1, 1.5, 3] {
+      // when:
+      layer.removeAllAnimations()
+      layer.opacity = 1
+      layer.timeOffset = Constants.startTime
+      layer.sequence(
+        .opacity(to: 0).timing(.linear(duration: 0.3)),
+        .opacity(from: 0.5, to: 1).timing(.linear(duration: 0.1))
+      )
+      .autoreversed()
+      .speed(speed)
+      .play()
+
+      // then:
+      expect(self.layer.opacity) == 1
+      try expectShown({ CGFloat($0.opacity) }, [0.15 / speed: 0.5, 0.35 / speed: 0.75, 0.45 / speed: 0.75, 0.65 / speed: 0.5, 0.8 / speed: 1])
+    }
+  }
+
   func test_autoreversed_explicitFromRightAfterJump_returnsToTheStart() throws {
     // when: a move without a duration, and one with an explicit start at the same time
     layer.sequence(
@@ -1541,6 +1562,19 @@ class AnimationTimelineTests: XCTestCase {
       // then:
       try expectShown({ $0.position.x }, [2: 100, 2.999: 100, 3.25: from + (350 - from) / 4, 3.5: (from + 350) / 2, 4: 350, 5: 350])
     }
+  }
+
+  func test_stop_rotation_keepsScaleWithoutDurationThatWaits() throws {
+    // given:
+    layer.play(.sequence(.scale(to: 2).timing(.linear(duration: 2)), .scale(to: 5).timing(.linear(duration: 0))))
+    let playback = layer.play(.rotate(to: 2).timing(.linear(duration: 4)))
+    try expectShown(value("transform.scale.x"), [1: 1.5])
+
+    // when:
+    playback.stop()
+
+    // then:
+    try expectShown(value("transform.scale.x"), [1.5: 1.75, 1.999: 2, 2.001: 5, 3: 5])
   }
 
   func test_stop_withALayerThatIsGone() throws {

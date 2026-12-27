@@ -227,7 +227,9 @@ public extension AnimationTimeline {
               continue
             }
             // the way back mirrors what showed, so a change that ended early is undone later
-            let beginTime = Self.rounded(stepBeginTime + step.duration - undoneChange.delay - change.shownDuration)
+            let mirroredTime = Self.rounded(stepBeginTime + step.duration - undoneChange.delay - change.shownDuration)
+            // the rounding errors of both ways add up, and changes that begin together have to keep their order
+            let beginTime = tasks[(taskIndex - 1)...].map(\.beginTime).first { abs($0 - mirroredTime) < Constants.timeTolerance } ?? mirroredTime
             let nextIndex = tasks[taskIndex...].firstIndex { ($0.beginTime, $0.stepIndex) > (beginTime, task.stepIndex) }
             tasks.insert(Task(beginTime: beginTime, stepIndex: task.stepIndex, undoneChange: undoneChange), at: nextIndex ?? tasks.endIndex)
           }
@@ -345,6 +347,9 @@ public extension AnimationTimeline {
     // MARK: - Constants
 
     private enum Constants {
+
+      /// How far apart times can be that are the same, for rounding errors.
+      static let timeTolerance: TimeInterval = 1e-7
 
       /// How long before a pass begins its animations are added.
       static let loopLookahead: TimeInterval = 1

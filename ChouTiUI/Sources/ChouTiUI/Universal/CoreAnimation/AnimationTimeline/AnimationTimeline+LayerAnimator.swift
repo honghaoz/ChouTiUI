@@ -198,8 +198,10 @@ extension AnimationTimeline {
 
     private func removeEndedChanges(of layer: CALayer, at layerTime: TimeInterval) {
       layer.timelineChanges.changes.removeAll { change in
-        // other code can remove the animations, for example to animate the property itself
-        guard change.coveredTime <= layerTime || change.animations.allSatisfy({ layer.animation(forKey: $0.key) == nil }) else {
+        // other code can remove the animations, for example to animate the property itself. A change without a duration can
+        // have none
+        let isReplaced = !change.animations.isEmpty && change.animations.allSatisfy { layer.animation(forKey: $0.key) == nil }
+        guard change.coveredTime <= layerTime || isReplaced else {
           return false
         }
         // Core Animation keeps them when the layer isn't on screen
