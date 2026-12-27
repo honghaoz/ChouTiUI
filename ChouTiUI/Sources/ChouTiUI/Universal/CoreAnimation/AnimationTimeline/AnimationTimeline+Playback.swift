@@ -41,6 +41,29 @@ public extension AnimationTimeline {
   /// main thread, in the order of their times. In each turn the animations come first, so slow blocks can't delay them.
   final class Playback {
 
+    /// What to animate at a time.
+    private struct Task {
+
+      let beginTime: TimeInterval
+
+      /// The index of the step to animate.
+      let stepIndex: Int
+
+      /// The change to undo, or `nil` for all of the step.
+      let undoneChange: StepChange?
+    }
+
+    /// A change that a step made.
+    private struct StepChange {
+
+      let change: LayerChange
+
+      let layer: CALayer
+
+      /// The time from the beginning of the step to the beginning of the change.
+      let delay: TimeInterval
+    }
+
     /// A block to run at a time.
     private struct Event {
 
@@ -157,34 +180,62 @@ public extension AnimationTimeline {
     ///   - schedule: The schedule.
     ///   - offset: When the schedule begins.
     private func addAnimations(of schedule: Schedule, at offset: TimeInterval) {
-      // the changes back to where each step started
-      var reversals: [Int: (layer: CALayer, changes: [PropertyChange])] = [:]
+      animator.removeEndedChanges()
 
-      func animate(_ changes: [PropertyChange], on layer: CALayer, timing: AnimationTiming.Timing, at beginTime: TimeInterval, stepIndex: Int) {
-        let reversedChanges = changes.compactMap { animator.animate($0, on: layer, timing: timing, at: beginTime) }
-        reversals[stepIndex] = (layer, reversedChanges)
-      }
+      // a change starts from where the ones before it end, so they're made in the order they begin
+      var tasks = schedule.steps.enumerated()
+        .map { Task(beginTime: Self.rounded(offset + $0.element.beginTime), stepIndex: $0.offset, undoneChange: nil) }
+        .sorted { ($0.beginTime, $0.stepIndex) < ($1.beginTime, $1.stepIndex) }
+      // the changes that each step made, in order
+      var stepChanges: [Int: [StepChange]] = [:]
 
-      // a step's change starts from where the ones before it end, so they're added in the order they begin
-      let orderedSteps = schedule.steps.enumerated()
-        .map { (index: $0.offset, step: $0.element, beginTime: Self.rounded(offset + $0.element.beginTime)) }
-        .sorted { ($0.beginTime, $0.index) < ($1.beginTime, $1.index) }
-      for (index, step, beginTime) in orderedSteps {
+      var taskIndex = 0
+      while taskIndex < tasks.count {
+        let task = tasks[taskIndex]
+        let step = schedule.steps[task.stepIndex]
+        let stepBeginTime = Self.rounded(offset + step.beginTime)
+        taskIndex += 1
+
+        if let undoneChange = task.undoneChange {
+          if let change = animator.undo(undoneChange.change, on: undoneChange.layer, at: task.beginTime) {
+            stepChanges[task.stepIndex, default: []].append(StepChange(change: change, layer: undoneChange.layer, delay: task.beginTime - stepBeginTime))
+          }
+          continue
+        }
+
         switch step.action {
         case .change(let propertyChanges, let layer, let timing):
           if let layer = layer?.object {
-            animate(propertyChanges(layer), on: layer, timing: timing, at: beginTime, stepIndex: index)
+            stepChanges[task.stepIndex] = propertyChanges(layer)
+              .flatMap { animator.animate($0, on: layer, timing: timing, at: task.beginTime) }
+              .map { StepChange(change: $0, layer: layer, delay: 0) }
           }
-        case .revert(let stepIndex, let timing):
-          if let reversal = reversals[stepIndex] {
-            animate(reversal.changes, on: reversal.layer, timing: timing, at: beginTime, stepIndex: index)
+        case .revert(let undoneStepIndex, let group):
+          for undoneChange in (stepChanges[undoneStepIndex] ?? []).reversed() where !undoneChange.change.isHidden {
+            let change = undoneChange.change
+            // the way back ends where the group started, which is at the first explicit start
+            func isAfterOthers() -> Bool {
+              group.contains { stepIndex in
+                (stepChanges[stepIndex] ?? []).contains {
+                  $0.layer === undoneChange.layer && $0.change.keyPath.changesSameProperty(as: change.keyPath) &&
+                    ($0.change.beginTime, stepIndex) < (change.beginTime, undoneStepIndex)
+                }
+              }
+            }
+            guard !change.isJump || isAfterOthers() else {
+              continue
+            }
+            // the way back mirrors what showed, so a change that ended early is undone later
+            let beginTime = Self.rounded(stepBeginTime + step.duration - undoneChange.delay - change.shownDuration)
+            let nextIndex = tasks[taskIndex...].firstIndex { ($0.beginTime, $0.stepIndex) > (beginTime, task.stepIndex) }
+            tasks.insert(Task(beginTime: beginTime, stepIndex: task.stepIndex, undoneChange: undoneChange), at: nextIndex ?? tasks.endIndex)
           }
         case .loop(let pass):
           guard !pass.isAbandoned else {
             break
           }
           // the exact time, so that the times of the passes round like equal ones outside of the loop
-          let loop = Loop(pass: pass, order: index, beginTime: offset + step.beginTime)
+          let loop = Loop(pass: pass, order: task.stepIndex, beginTime: offset + step.beginTime)
           loops.append(loop)
           addPasses(of: loop)
         case .block:
@@ -277,6 +328,7 @@ public extension AnimationTimeline {
       let nextTime = nextTimes.min() ?? endTime
       if nextTimes.isEmpty, nextTime <= elapsedTime {
         end()
+        animator.removeEndedChanges()
         return
       }
       timer = ChouTi.delay(max(nextTime - elapsedTime, Constants.shortestWait), leeway: .zero) {

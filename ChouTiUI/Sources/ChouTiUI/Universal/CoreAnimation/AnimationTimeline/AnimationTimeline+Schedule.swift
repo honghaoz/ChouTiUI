@@ -49,8 +49,8 @@ extension AnimationTimeline {
         /// Animates a change of a layer.
         case change((CALayer) -> [PropertyChange], layer: WeakBox<CALayer>?, timing: AnimationTiming.Timing)
 
-        /// Animates the changes of an earlier step back to where they started.
-        case revert(stepIndex: Int, timing: AnimationTiming.Timing)
+        /// Undoes the changes of an earlier step. The group is the steps that are undone together with it.
+        case revert(stepIndex: Int, group: Range<Int>)
 
         /// Runs a block.
         case block(() -> Void)
@@ -204,8 +204,9 @@ extension AnimationTimeline {
       for var step in schedule.steps {
         step.beginTime += beginTime
         switch step.action {
-        case .revert(let stepIndex, let timing):
-          step.action = .revert(stepIndex: stepIndex + indexOffset, timing: timing)
+        case .revert(let stepIndex, let group):
+          let group = (group.lowerBound + indexOffset) ..< (group.upperBound + indexOffset)
+          step.action = .revert(stepIndex: stepIndex + indexOffset, group: group)
         case .change,
              .block,
              .loop:
@@ -223,12 +224,13 @@ extension AnimationTimeline {
         return
       }
 
+      let group = steps.indices
       for (index, step) in steps.enumerated().reversed() {
         let beginTime = turnTime + (turnTime - step.beginTime - step.duration)
         switch step.action {
-        case .change(_, _, let timing),
-             .revert(_, let timing):
-          append(.revert(stepIndex: index, timing: timing), at: beginTime, duration: step.duration)
+        case .change,
+             .revert:
+          append(.revert(stepIndex: index, group: group), at: beginTime, duration: step.duration)
         case .block,
              .loop:
           break
@@ -253,12 +255,11 @@ extension AnimationTimeline {
         switch step.action {
         case .change(let propertyChanges, let layer, let timing):
           step.action = .change(propertyChanges, layer: layer, timing: timing.scaled(by: speed))
-        case .revert(let stepIndex, let timing):
-          step.action = .revert(stepIndex: stepIndex, timing: timing.scaled(by: speed))
         case .loop(var pass):
           pass.scale(by: speed)
           step.action = .loop(pass)
-        case .block:
+        case .revert,
+             .block:
           break
         }
         return step

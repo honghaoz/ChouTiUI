@@ -50,24 +50,21 @@ extension AnimationTimeline {
 
     /// A change of any other property. It replaces the property's other animations, since Core Animation can't add values
     /// such as colors, and clamps opacities after each animation it adds.
-    ///
-    /// The last angle is where the change back from a rotation starts. The layer doesn't tell, since a transform's matrix
-    /// doesn't keep full turns.
-    case value(keyPath: String, from: Any?, to: Any, lastAngle: Double? = nil)
+    case value(keyPath: String, from: Any?, to: Any)
 
     /// The key path of the property whose other animations the change replaces, or `nil` when it adds to them.
     var replacedKeyPath: String? {
       switch self {
       case .geometry(let property, _, _, let isAdditive):
         return isAdditive ? nil : property.rawValue
-      case .value(let keyPath, _, _, _):
+      case .value(let keyPath, _, _):
         return keyPath
       }
     }
   }
 
   /// A layer property whose animations can add up.
-  enum GeometryProperty: String {
+  enum GeometryProperty: String, CaseIterable {
 
     case position
     case size = "bounds.size"
@@ -125,5 +122,13 @@ extension CGVector {
 
   static func - (lhs: CGVector, rhs: CGVector) -> CGVector {
     CGVector(dx: lhs.dx - rhs.dx, dy: lhs.dy - rhs.dy)
+  }
+
+  static func += (lhs: inout CGVector, rhs: CGVector) {
+    lhs = lhs + rhs
+  }
+
+  static func * (lhs: CGVector, rhs: Double) -> CGVector {
+    CGVector(dx: lhs.dx * rhs, dy: lhs.dy * rhs)
   }
 }

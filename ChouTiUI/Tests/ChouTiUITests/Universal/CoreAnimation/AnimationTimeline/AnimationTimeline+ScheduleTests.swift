@@ -54,10 +54,10 @@ class AnimationTimeline_ScheduleTests: XCTestCase {
   private func timings(_ timeline: AnimationTimeline) -> [AnimationTiming.Timing] {
     AnimationTimeline.Schedule(timeline).steps.compactMap { step in
       switch step.action {
-      case .change(_, _, let timing),
-           .revert(_, let timing):
+      case .change(_, _, let timing):
         return timing
-      case .block,
+      case .revert,
+           .block,
            .loop:
         return nil
       }
@@ -284,7 +284,7 @@ class AnimationTimeline_ScheduleTests: XCTestCase {
 
     // then:
     expect(self.beginTimes(timeline)) == [0, 1, 1]
-    expect(self.timings(timeline).map(\.duration)) == [1, 1]
+    expect(AnimationTimeline.Schedule(timeline).steps.map(\.duration)) == [1, 0, 1]
     expect(timeline.duration) == 2
   }
 
