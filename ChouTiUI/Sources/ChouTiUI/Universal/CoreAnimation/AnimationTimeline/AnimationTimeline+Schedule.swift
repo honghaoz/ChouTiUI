@@ -225,7 +225,8 @@ extension AnimationTimeline {
       }
 
       let group = steps.indices
-      for (index, step) in steps.enumerated().reversed() {
+      // the last one to begin is undone first
+      for (index, step) in steps.enumerated().sorted(by: { ($0.element.beginTime, $0.offset) > ($1.element.beginTime, $1.offset) }) {
         let beginTime = turnTime + (turnTime - step.beginTime - step.duration)
         switch step.action {
         case .change,

@@ -217,7 +217,7 @@ public extension AnimationTimeline {
             func isAfterOthers() -> Bool {
               group.contains { stepIndex in
                 (stepChanges[stepIndex] ?? []).contains {
-                  $0.layer === undoneChange.layer && $0.change.keyPath.changesSameProperty(as: change.keyPath) &&
+                  !$0.change.isHidden && $0.layer === undoneChange.layer && $0.change.keyPath.changesSameProperty(as: change.keyPath) &&
                     ($0.change.beginTime, stepIndex) < (change.beginTime, undoneStepIndex)
                 }
               }

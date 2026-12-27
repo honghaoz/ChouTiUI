@@ -68,6 +68,9 @@ extension AnimationTimeline {
     /// When the change begins, in the layer's time space.
     let beginTime: TimeInterval
 
+    /// The change that this one undoes.
+    weak var undoneChange: LayerChange?
+
     /// How long the change shows. It's shorter than the timing's duration when another change ends it early.
     private(set) var shownDuration: TimeInterval
 
@@ -178,14 +181,15 @@ extension AnimationTimeline {
     ///
     /// - Parameters:
     ///   - distance: The distance to move.
+    ///   - isToFixedValue: Whether the move still ends at a fixed value when an earlier playback stops halfway.
     ///   - time: The current time, in the layer's time space.
     /// - Returns: The move, of the same playback.
-    func makeMove(_ property: GeometryProperty, by distance: CGVector, at time: TimeInterval) -> LayerChange {
+    func makeMove(_ property: GeometryProperty, by distance: CGVector, isToFixedValue: Bool, at time: TimeInterval) -> LayerChange {
       let isWaiting = beginTime >= time
       return LayerChange(
         playbackID: playbackID,
         keyPath: keyPath,
-        effect: .move(property, by: distance, isToFixedValue: true),
+        effect: .move(property, by: distance, isToFixedValue: isToFixedValue),
         isJump: false,
         timing: isWaiting ? timing : timing.scaled(by: timing.duration / (endTime - time)),
         beginTime: isWaiting ? beginTime : time

@@ -901,6 +901,33 @@ class AnimationTimelineTests: XCTestCase {
     try expectShown({ $0.position.x }, [1.001: 200.1, 1.5: 250, 2: 300, 2.5: 250, 3: 200, 5: 200])
   }
 
+  func test_autoreversed_explicitFromAfterChangeThatNeverShows_returnsToTheFromValue() throws {
+    // when: the second change replaces the first one right away
+    layer.parallel(
+      .opacity(to: 0).timing(.linear(duration: 4)),
+      .opacity(from: 0.2, to: 0.3).timing(.linear(duration: 1))
+    )
+    .autoreversed()
+    .play()
+
+    // then:
+    try expectShown({ CGFloat($0.opacity) }, [0: 0.2, 1: 0.3, 4: 0.3, 7: 0.3, 8: 0.2, 9: 0.2])
+  }
+
+  func test_autoreversed_explicitFromDuringEarlierChangeListedLater_returnsToTheStart() throws {
+    // when: the later change comes first in the list
+    layer.parallel(
+      .opacity(from: 0.2, to: 0.4).timing(.linear(duration: 2)).delay(1),
+      .opacity(to: 0).timing(.linear(duration: 4))
+    )
+    .autoreversed()
+    .play()
+
+    // then: the way back undoes the jump to the from value before the earlier change
+    expect(self.layer.opacity) == 1
+    try expectShown({ CGFloat($0.opacity) }, [0.5: 0.5 + 0.375, 1.001: 0.2, 2: 0.3, 3: 0.4, 5: 0.4, 6: 0.3, 6.999: 0.2, 7.001: 0.75, 7.5: 0.875, 8: 1])
+  }
+
   func test_autoreversed_scaleDuringTransform_transformGoesBackAllTheWay() throws {
     // when:
     layer.parallel(
@@ -1414,6 +1441,65 @@ class AnimationTimelineTests: XCTestCase {
     expect(self.layer.timelineChanges.changes.map(\.keyPath)) == ["cornerRadius"]
     playback.stop()
     expect(self.layer.timelineChanges.changes.count) == 0
+  }
+
+  func test_stop_afterItsAnimationsWereRemoved_leavesTheLayer() throws {
+    // given: a timeline whose animations the app removed
+    let playback = layer.play(.parallel(.move(by: CGVector(dx: 100, dy: 0)), .opacity(to: 0.5)).timing(.linear(duration: 4)))
+    _ = try shown(\.position, at: 1)
+    layer.removeAllAnimations()
+
+    // when:
+    playback.stop()
+
+    // then:
+    expect(self.layer.position) == CGPoint(x: 150, y: 50)
+    expect(self.layer.opacity) == 0.5
+  }
+
+  func test_stop_afterAnotherAnimationTookOver_leavesTheLayer() throws {
+    // given: a timeline whose property ComposeUI animates now
+    let playback = layer.play(.cornerRadius(to: 10).timing(.linear(duration: 4)))
+    _ = try shown(\.cornerRadius, at: 1)
+    layer.animate(keyPath: "cornerRadius", to: 20, timing: .linear(duration: 4))
+
+    // when:
+    playback.stop()
+
+    // then:
+    try expectShown(\.cornerRadius, [1: 2.5, 3: 12.5, 5: 20])
+  }
+
+  func test_stop_moveBeforeAutoreversedMoveOfAnotherPlayback_goesBackToWhereItStopped() throws {
+    // given:
+    let playback = layer.play(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4)))
+    layer.play(.move(to: CGPoint(x: 250, y: 50)).timing(.linear(duration: 2)).autoreversed().repeated(2))
+
+    // when:
+    try expectShown({ $0.position.x }, [1: 125])
+    playback.stop()
+
+    // then: every pass reaches the fixed value, and goes back to where the first move stopped
+    try expectShown({ $0.position.x }, [1: 125, 2: 250, 3: 162.5, 4: 75, 5: 162.5, 6: 250, 8: 75, 9: 75])
+  }
+
+  func test_stop_moveBeforeExplicitFromOfAnotherPlayback_startsThere() throws {
+    // the first move ends at 150, which is one of the from values
+    for from in [150, 250] as [CGFloat] {
+      // given:
+      layer.removeAllAnimations()
+      layer.position = CGPoint(x: 50, y: 50)
+      layer.timeOffset = Constants.startTime
+      let playback = layer.play(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4)))
+      layer.play(.move(from: CGPoint(x: from, y: 50), to: CGPoint(x: 350, y: 50)).timing(.linear(duration: 1)).delay(3))
+      try expectShown({ $0.position.x }, [2: 100])
+
+      // when:
+      playback.stop()
+
+      // then:
+      try expectShown({ $0.position.x }, [2: 100, 2.999: 100, 3.25: from + (350 - from) / 4, 3.5: (from + 350) / 2, 4: 350, 5: 350])
+    }
   }
 
   func test_stop_withALayerThatIsGone() throws {

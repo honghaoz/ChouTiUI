@@ -127,7 +127,7 @@ class AnimationTimeline_LayerChangeTests: XCTestCase {
 
     // when: the move waits, or runs
     for (time, beginTime, duration) in [(5, 10, 4), (10, 10, 4), (11, 11, 3)] as [(TimeInterval, TimeInterval, TimeInterval)] {
-      let rest = move.makeMove(.position, by: CGVector(dx: 5, dy: 0), at: time)
+      let rest = move.makeMove(.position, by: CGVector(dx: 5, dy: 0), isToFixedValue: true, at: time)
 
       // then:
       expect(rest.playbackID) == move.playbackID

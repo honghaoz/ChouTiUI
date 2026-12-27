@@ -108,8 +108,8 @@ extension AnimationTimeline {
         if !isAdditive {
           endMoves(of: property, on: layer, at: layerTime)
         }
-        if let from, from != property.value(of: layer) {
-          changes.append(move(property, to: from, isJump: true, on: layer, timing: .hold(0), at: layerTime))
+        if let from {
+          changes.append(move(property, to: from, isToFixedValue: true, isJump: true, on: layer, timing: .hold(0), at: layerTime))
         }
         switch to {
         case .value(let end):
@@ -137,14 +137,17 @@ extension AnimationTimeline {
     func undo(_ change: LayerChange, on layer: CALayer, at beginTime: TimeInterval) -> LayerChange? {
       let layerTime = layerTime(beginTime, of: layer)
 
+      let undoingChange: LayerChange?
       switch change.effect {
       case .move(let property, let distance, _):
-        return move(property, to: property.value(of: layer) - distance, isJump: change.isJump, on: layer, timing: change.shownTiming, at: layerTime)
+        undoingChange = move(property, to: property.value(of: layer) - distance, isJump: change.isJump, on: layer, timing: change.shownTiming, at: layerTime)
       case .value(let start, let end):
-        return start.map {
+        undoingChange = start.map {
           changeValue(of: change.keyPath, to: $0, undoing: end, isJump: change.isJump, on: layer, timing: change.shownTiming, at: layerTime)
         }
       }
+      undoingChange?.undoneChange = change
+      return undoingChange
     }
 
     /// Removes the playback's animations and leaves the layers as they look now.
@@ -156,7 +159,7 @@ extension AnimationTimeline {
       layerStates = [:]
     }
 
-    /// Forgets the changes of the playback's layers that have ended.
+    /// Forgets the changes of the playback's layers that have ended or that something else replaced.
     func removeEndedChanges() {
       for layer in layerStates.values.compactMap(\.layer) {
         removeEndedChanges(of: layer, at: layer.currentMediaTime)
@@ -195,7 +198,8 @@ extension AnimationTimeline {
 
     private func removeEndedChanges(of layer: CALayer, at layerTime: TimeInterval) {
       layer.timelineChanges.changes.removeAll { change in
-        guard change.coveredTime <= layerTime else {
+        // other code can remove the animations, for example to animate the property itself
+        guard change.coveredTime <= layerTime || change.animations.allSatisfy({ layer.animation(forKey: $0.key) == nil }) else {
           return false
         }
         // Core Animation keeps them when the layer isn't on screen
@@ -205,6 +209,7 @@ extension AnimationTimeline {
     }
 
     private func stop(_ layer: CALayer, at layerTime: TimeInterval) {
+      removeEndedChanges(of: layer, at: layerTime)
       let changes = ownChanges(of: layer)
       let animations = changes.flatMap(\.animations)
 
@@ -216,7 +221,6 @@ extension AnimationTimeline {
       animations.forEach { layer.removeAnimation(forKey: $0.key) }
       GeometryProperty.allCases.forEach { stopMoves(of: $0, on: layer, at: layerTime) }
       layer.timelineChanges.changes.removeAll { $0.playbackID == playbackID }
-      removeEndedChanges(of: layer, at: layerTime)
 
       for case (let keyPath, let value?) in values {
         layer.setModelValue(value, forKeyPath: keyPath)
@@ -295,18 +299,29 @@ extension AnimationTimeline {
 
     /// Takes back what is left of the playback's moves.
     ///
-    /// A later move of another playback to a fixed value still ends there, so it moves the rest too.
+    /// A later move of another playback to a fixed value still ends there, so it moves the rest too, and the way back undoes it.
     private func stopMoves(of property: GeometryProperty, on layer: CALayer, at layerTime: TimeInterval) {
       var remainingDistance = CGVector.zero
-      for change in layer.timelineChanges.changes where change.keyPath == property.rawValue {
-        if change.playbackID == playbackID {
+      // the distances that moves of other playbacks take over
+      var addedDistances: [ObjectIdentifier: CGVector] = [:]
+      for change in layer.timelineChanges.changes where change.keyPath == property.rawValue && !change.hasEnded(at: layerTime) {
+        guard change.playbackID != playbackID else {
           remainingDistance += change.remainingDistance(at: layerTime)
-        } else if case .move(_, _, isToFixedValue: true) = change.effect, !change.hasEnded(at: layerTime), remainingDistance != .zero {
-          let rest = change.makeMove(property, by: remainingDistance, at: layerTime)
-          addAnimation(of: rest, moving: property, by: remainingDistance, on: layer, holdingFrom: layerTime)
-          layer.timelineChanges.insert(rest, after: change)
-          remainingDistance = .zero
+          continue
         }
+        guard case .move(_, _, let isToFixedValue) = change.effect else {
+          continue
+        }
+        let undoneDistance = change.undoneChange.flatMap { addedDistances[ObjectIdentifier($0)] } ?? .zero
+        let distance = isToFixedValue ? remainingDistance : .zero - undoneDistance
+        guard distance != .zero else {
+          continue
+        }
+        let rest = change.makeMove(property, by: distance, isToFixedValue: isToFixedValue, at: layerTime)
+        addAnimation(of: rest, moving: property, by: distance, on: layer, holdingFrom: layerTime)
+        layer.timelineChanges.insert(rest, after: change)
+        addedDistances[ObjectIdentifier(change)] = distance
+        remainingDistance -= distance
       }
       if remainingDistance != .zero {
         layer.setModelValue(property.boxed(property.value(of: layer) - remainingDistance), forKeyPath: property.rawValue)
