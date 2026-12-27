@@ -44,9 +44,8 @@ extension AnimationTimeline {
     /// What a change does.
     enum Effect {
 
-      /// Moves the position or the size by a distance, which adds to the other changes. A move to a fixed value still ends
-      /// there when an earlier playback stops halfway.
-      case move(GeometryProperty, by: CGVector, isToFixedValue: Bool)
+      /// Moves the position or the size by a distance, which adds to the other changes.
+      case move(GeometryProperty, by: CGVector)
 
       /// Shows other values, from one to another. The first one is `nil` when the property had no value.
       case value(from: Any?, to: Any)
@@ -60,16 +59,13 @@ extension AnimationTimeline {
     /// What the change does. Ending the change early limits it to what the layer has shown.
     private(set) var effect: Effect
 
-    /// Whether the change is the jump to the value that an animation starts from.
-    let isJump: Bool
-
     let timing: AnimationTiming.Timing
 
     /// When the change begins, in the layer's time space.
     let beginTime: TimeInterval
 
-    /// The change that this one undoes.
-    weak var undoneChange: LayerChange?
+    /// The distance from a move to the explicit start of the playback's next move of the property.
+    var nextJump: CGVector = .zero
 
     /// How long the change shows. It's shorter than the timing's duration when another change ends it early.
     private(set) var shownDuration: TimeInterval
@@ -83,17 +79,16 @@ extension AnimationTimeline {
     /// The distance of a move that isn't ended early.
     private let fullDistance: CGVector
 
-    init(playbackID: UUID, keyPath: String, effect: Effect, isJump: Bool, timing: AnimationTiming.Timing, beginTime: TimeInterval) {
+    init(playbackID: UUID, keyPath: String, effect: Effect, timing: AnimationTiming.Timing, beginTime: TimeInterval) {
       self.playbackID = playbackID
       self.keyPath = keyPath
       self.effect = effect
-      self.isJump = isJump
       self.timing = timing
       self.beginTime = beginTime
       shownDuration = timing.duration
       coveredTime = beginTime + timing.duration
       switch effect {
-      case .move(_, let distance, _):
+      case .move(_, let distance):
         fullDistance = distance
       case .value:
         fullDistance = .zero
@@ -147,7 +142,7 @@ extension AnimationTimeline {
     /// - Returns: The distance, zero for another change.
     func remainingDistance(at time: TimeInterval) -> CGVector {
       switch effect {
-      case .move(_, let distance, _):
+      case .move(_, let distance):
         guard !hasEnded(at: time) else {
           return .zero
         }
@@ -169,31 +164,12 @@ extension AnimationTimeline {
       let remainingDistance = remainingDistance(at: time)
       shownDuration = time - beginTime > Constants.timeTolerance ? time - beginTime : 0
       switch effect {
-      case .move(let property, let distance, _):
-        effect = .move(property, by: distance - remainingDistance, isToFixedValue: false)
+      case .move(let property, let distance):
+        effect = .move(property, by: distance - remainingDistance)
         coveredTime = endTime
       case .value(let from, let to):
         effect = .value(from: from, to: value ?? to)
       }
-    }
-
-    /// Makes a move that also ends when this one ends, and begins when it begins, or right away when it already runs.
-    ///
-    /// - Parameters:
-    ///   - distance: The distance to move.
-    ///   - isToFixedValue: Whether the move still ends at a fixed value when an earlier playback stops halfway.
-    ///   - time: The current time, in the layer's time space.
-    /// - Returns: The move, of the same playback.
-    func makeMove(_ property: GeometryProperty, by distance: CGVector, isToFixedValue: Bool, at time: TimeInterval) -> LayerChange {
-      let isWaiting = beginTime >= time
-      return LayerChange(
-        playbackID: playbackID,
-        keyPath: keyPath,
-        effect: .move(property, by: distance, isToFixedValue: isToFixedValue),
-        isJump: false,
-        timing: isWaiting ? shownTiming : timing.scaled(by: timing.duration / (endTime - time)),
-        beginTime: isWaiting ? beginTime : time
-      )
     }
 
     // MARK: - Constants
@@ -213,12 +189,6 @@ extension AnimationTimeline {
 
     /// The number of animations that were ever added.
     private var animationCount = 0
-
-    /// Adds a change to the order as if it was made right after another one.
-    func insert(_ change: LayerChange, after otherChange: LayerChange) {
-      let index = changes.firstIndex { $0 === otherChange } ?? changes.endIndex - 1
-      changes.insert(change, at: index + 1)
-    }
 
     /// Makes the key for a new animation.
     func makeKey() -> String {

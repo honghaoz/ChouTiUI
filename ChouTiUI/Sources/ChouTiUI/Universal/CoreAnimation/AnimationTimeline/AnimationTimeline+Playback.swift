@@ -155,6 +155,8 @@ public extension AnimationTimeline {
     }
 
     /// Stops the timeline. The layers stay as they look now, and the remaining blocks don't run.
+    ///
+    /// Other timelines go on. A move of theirs that was added on top ends short by what this timeline's moves had left.
     public func stop() {
       assertOnMainThread()
       guard isPlaying else {
@@ -206,28 +208,14 @@ public extension AnimationTimeline {
         switch step.action {
         case .change(let propertyChanges, let layer, let timing):
           if let layer = layer?.object {
-            stepChanges[task.stepIndex] = propertyChanges(layer)
-              .flatMap { animator.animate($0, on: layer, timing: timing, at: task.beginTime) }
-              .map { StepChange(change: $0, layer: layer, delay: 0) }
+            stepChanges[task.stepIndex] = propertyChanges(layer).map {
+              StepChange(change: animator.animate($0, on: layer, timing: timing, at: task.beginTime), layer: layer, delay: 0)
+            }
           }
-        case .revert(let undoneStepIndex, let group):
+        case .revert(let undoneStepIndex):
           for undoneChange in (stepChanges[undoneStepIndex] ?? []).reversed() where !undoneChange.change.isHidden {
-            let change = undoneChange.change
-            // the way back ends at the first explicit start that shows, so its jump isn't undone
-            func isAfterOthers() -> Bool {
-              group.contains { stepIndex in
-                (stepChanges[stepIndex] ?? []).contains {
-                  !$0.change.isJump && !$0.change.isHidden && $0.layer === undoneChange.layer &&
-                    $0.change.keyPath.changesSameProperty(as: change.keyPath) &&
-                    ($0.change.beginTime, stepIndex) < (change.beginTime, undoneStepIndex)
-                }
-              }
-            }
-            guard !change.isJump || isAfterOthers() else {
-              continue
-            }
             // the way back mirrors what showed, so a change that ended early is undone later
-            let mirroredTime = Self.rounded(stepBeginTime + step.duration - undoneChange.delay - change.shownDuration)
+            let mirroredTime = Self.rounded(stepBeginTime + step.duration - undoneChange.delay - undoneChange.change.shownDuration)
             // the rounding errors of both ways add up, and changes that begin together have to keep their order
             let beginTime = tasks[(taskIndex - 1)...].map(\.beginTime).first { abs($0 - mirroredTime) < Constants.timeTolerance } ?? mirroredTime
             let nextIndex = tasks[taskIndex...].firstIndex { ($0.beginTime, $0.stepIndex) > (beginTime, task.stepIndex) }

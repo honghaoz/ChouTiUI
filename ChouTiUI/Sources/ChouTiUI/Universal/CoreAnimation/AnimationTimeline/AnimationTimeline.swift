@@ -217,10 +217,12 @@ public extension AnimationTimeline {
     AnimationTimeline(content: .repeated(self, count: nil))
   }
 
-  /// Plays the timeline, then plays its animations in reverse order, back to the values they started from.
+  /// Plays the timeline, then plays its animations in reverse order, each from where it ended back to where it started.
   ///
   /// An animation keeps its timing on the way back. When another one ended it early, only the part that showed plays back.
   /// Blocks run only on the way forward.
+  ///
+  /// Where a `from:` value makes an animation jump, the way back jumps too.
   ///
   /// - Returns: A new timeline.
   func autoreversed() -> AnimationTimeline {

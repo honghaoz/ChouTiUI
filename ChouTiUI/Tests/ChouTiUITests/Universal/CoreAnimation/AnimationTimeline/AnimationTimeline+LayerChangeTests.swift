@@ -44,13 +44,13 @@ class AnimationTimeline_LayerChangeTests: XCTestCase {
   /// Makes a change that begins at 10.
   private func makeChange(_ effect: AnimationTimeline.LayerChange.Effect, keyPath: String = "position", duration: TimeInterval = 4) -> AnimationTimeline.LayerChange {
     let timing = AnimationTiming.Timing.timingFunction(duration, CAMediaTimingFunction(name: .linear))
-    let change = AnimationTimeline.LayerChange(playbackID: UUID(), keyPath: keyPath, effect: effect, isJump: false, timing: timing, beginTime: 10)
+    let change = AnimationTimeline.LayerChange(playbackID: UUID(), keyPath: keyPath, effect: effect, timing: timing, beginTime: 10)
     change.animations = [("key", CABasicAnimation.makeAnimation(AnimationTiming(timing: timing)))]
     return change
   }
 
   private func makeMove(by distance: CGFloat = 100, duration: TimeInterval = 4) -> AnimationTimeline.LayerChange {
-    makeChange(.move(.position, by: CGVector(dx: distance, dy: 0), isToFixedValue: true), duration: duration)
+    makeChange(.move(.position, by: CGVector(dx: distance, dy: 0)), duration: duration)
   }
 
   func test_remainingDistance() {
@@ -100,19 +100,6 @@ class AnimationTimeline_LayerChangeTests: XCTestCase {
     expect(move.remainingDistance(at: 9)) == .zero
   }
 
-  func test_makeMove_waitingForAMoveThatEndsEarly_endsWithIt() {
-    // given:
-    let move = makeMove()
-    move.end(at: 11)
-
-    // when:
-    let rest = move.makeMove(.position, by: CGVector(dx: 5, dy: 0), isToFixedValue: false, at: 9)
-
-    // then:
-    expect(rest.beginTime) == 10
-    expect(rest.endTime) == 11
-  }
-
   func test_end_value() {
     for (value, expectedEnd) in [(0.25, 0.25), (nil, 1)] as [(Double?, Double)] {
       // given:
@@ -134,42 +121,12 @@ class AnimationTimeline_LayerChangeTests: XCTestCase {
     }
   }
 
-  func test_makeMove_endsWithTheMove() {
-    // given:
-    let move = makeMove()
-
-    // when: the move waits, or runs
-    for (time, beginTime, duration) in [(5, 10, 4), (10, 10, 4), (11, 11, 3)] as [(TimeInterval, TimeInterval, TimeInterval)] {
-      let rest = move.makeMove(.position, by: CGVector(dx: 5, dy: 0), isToFixedValue: true, at: time)
-
-      // then:
-      expect(rest.playbackID) == move.playbackID
-      expect(rest.beginTime) == beginTime
-      expect(rest.timing.duration).to(beApproximatelyEqual(to: duration, within: 1e-9))
-      expect(rest.endTime).to(beApproximatelyEqual(to: 14, within: 1e-9))
-    }
-  }
-
   func test_keyPath_changesSameProperty() {
     expect("transform.scale".changesSameProperty(as: "transform.scale")) == true
     expect("transform.scale".changesSameProperty(as: "transform")) == true
     expect("transform".changesSameProperty(as: "transform.scale")) == true
     expect("transform.scale".changesSameProperty(as: "transform.rotation.z")) == false
     expect("position".changesSameProperty(as: "positionX")) == false
-  }
-
-  func test_insert() {
-    // given:
-    let changes = layer.timelineChanges
-    let moves = (0 ..< 4).map { _ in makeMove() }
-    changes.changes = [moves[0], moves[1]]
-
-    // when: one comes after a change, and one after a change that's gone
-    changes.insert(moves[2], after: moves[0])
-    changes.insert(moves[3], after: makeMove())
-
-    // then:
-    expect(changes.changes.map { change in moves.firstIndex { $0 === change } }) == [0, 2, 1, 3]
   }
 
   func test_timelineChanges() {

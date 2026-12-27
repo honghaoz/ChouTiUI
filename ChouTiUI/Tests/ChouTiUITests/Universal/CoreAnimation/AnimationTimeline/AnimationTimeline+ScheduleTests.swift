@@ -395,7 +395,7 @@ class AnimationTimeline_ScheduleTests: XCTestCase {
     // then: each way back refers to its own way forward
     let revertedIndexes: [Int] = schedule.steps.compactMap { step in
       switch step.action {
-      case .revert(let stepIndex, _):
+      case .revert(let stepIndex):
         return stepIndex
       default:
         return nil
