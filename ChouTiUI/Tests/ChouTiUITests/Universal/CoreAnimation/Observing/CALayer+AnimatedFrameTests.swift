@@ -77,6 +77,21 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     expect(self.layer.sizeAnimations().count) == 2
   }
 
+  func test_currentMediaTime() {
+    // given: a layer with a time space of its own
+    layer.speed = 2
+    layer.timeOffset = 5
+
+    // when: its time is read between two reads of the media time
+    let timeBefore = CACurrentMediaTime()
+    let layerTime = layer.currentMediaTime
+    let timeAfter = CACurrentMediaTime()
+
+    // then: it's the media time in the layer's time space
+    expect(layerTime) >= timeBefore * 2 + 5 - 1e-6
+    expect(layerTime) <= timeAfter * 2 + 5 + 1e-6
+  }
+
   func test_animatedSize_order() {
     // given: an animation that waits for the commit, one that waits with a delay, and one that already runs
     let uncommitted = basic("bounds.size.width", 100, 200)

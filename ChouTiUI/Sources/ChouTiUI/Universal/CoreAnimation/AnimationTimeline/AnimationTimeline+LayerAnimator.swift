@@ -296,7 +296,7 @@ extension AnimationTimeline {
         return
       }
 
-      let layerTime = layer.currentTime
+      let layerTime = layer.currentMediaTime
       var keys: [String] = []
       var wholeEndTime: TimeInterval = 0
       for (key, animatedKeyPath, animation) in layer.propertyAnimations where animatedKeyPath.changesSameProperty(as: keyPath) {

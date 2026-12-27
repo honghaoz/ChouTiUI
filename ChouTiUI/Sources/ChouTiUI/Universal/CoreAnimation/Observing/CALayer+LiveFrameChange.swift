@@ -208,7 +208,7 @@ public extension CALayer {
     }
 
     // the presentation layer has the frame on screen, which is late when the change shows
-    let frame = animatedFrame(at: time, animations: frameAnimations, commitTime: currentTime)
+    let frame = animatedFrame(at: time, animations: frameAnimations, commitTime: currentMediaTime)
     callLiveFrameCallbacks(with: frame ?? presentation()?.frame ?? self.frame)
 
     guard frameAnimations.allSatisfy({ $0.isAtRest(at: time) }) else {

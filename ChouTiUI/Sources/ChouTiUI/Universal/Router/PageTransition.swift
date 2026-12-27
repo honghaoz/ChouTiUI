@@ -362,10 +362,10 @@ enum PageTransition {
       keyPath: Constants.positionKeyPath,
       modelValue: position,
       animations: transitionSlides(of: layer).map(\.animation),
-      commitTime: currentTime(of: layer)
+      commitTime: layer.currentMediaTime
     )
     return { [weak layer] in
-      guard let layer, case .value(let shownPosition as CGPoint) = slidingPosition.value(at: currentTime(of: layer)) else {
+      guard let layer, case .value(let shownPosition as CGPoint) = slidingPosition.value(at: layer.currentMediaTime) else {
         return position
       }
       return shownPosition
@@ -390,7 +390,9 @@ enum PageTransition {
   ///   - slides: The keys and the animations of the transition's slides.
   /// - Returns: The position.
   private static func shownPosition(of layer: CALayer, with slides: [(key: String, animation: CAPropertyAnimation)]) -> CGPoint {
-    shownValue(forKeyPath: Constants.positionKeyPath, model: layer.position, with: slides.map(\.animation), at: currentTime(of: layer))
+    // a catch needs this moment: the animation clock is pinned at its first read in this turn, such as by the pop that a
+    // swipe starts, and the presentation layer has none of this turn's animations
+    shownValue(forKeyPath: Constants.positionKeyPath, model: layer.position, with: slides.map(\.animation), at: layer.currentMediaTime)
   }
 
   /// The opacity that a layer shows with its fade, at this moment, which is the layer's opacity without a fade. The
@@ -402,7 +404,7 @@ enum PageTransition {
     guard let fade = layer.animation(forKey: Constants.opacityKeyPath) as? CAPropertyAnimation else {
       return layer.opacity
     }
-    return shownValue(forKeyPath: Constants.opacityKeyPath, model: layer.opacity, with: [fade], at: currentTime(of: layer))
+    return shownValue(forKeyPath: Constants.opacityKeyPath, model: layer.opacity, with: [fade], at: layer.currentMediaTime)
   }
 
   /// The value that a model value and a transition's animations show at a time, without the layer's other animations.
@@ -419,17 +421,6 @@ enum PageTransition {
       return model
     }
     return value
-  }
-
-  /// The time in a layer's timeline, at this moment.
-  ///
-  /// - Parameter layer: The layer.
-  /// - Returns: The time.
-  private static func currentTime(of layer: CALayer) -> CFTimeInterval {
-    // the shown values are computed for this moment: the presentation layer can be a run loop turn away and has none of
-    // this turn's animations, and the animation clock is pinned at its first read in this turn, such as by the pop that
-    // a swipe starts
-    layer.convertTime(CACurrentMediaTime(), from: nil)
   }
 
   // MARK: - Spring

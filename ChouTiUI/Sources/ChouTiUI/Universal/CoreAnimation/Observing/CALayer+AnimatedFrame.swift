@@ -44,8 +44,10 @@ extension CALayer {
     animations().filter(\.animatesSize)
   }
 
-  /// The current time, in the layer's time space.
-  var currentTime: TimeInterval {
+  /// The current media time, in the layer's time space.
+  ///
+  /// Unlike ComposeUI's animation clock, it doesn't hold still during a run loop turn.
+  var currentMediaTime: TimeInterval {
     convertTime(CACurrentMediaTime(), from: nil)
   }
 

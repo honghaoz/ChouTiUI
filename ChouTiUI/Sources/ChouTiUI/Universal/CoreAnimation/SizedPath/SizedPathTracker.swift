@@ -157,7 +157,7 @@ final class SizedPathTracker {
       interruptedCount = 0
       return sizedPath
     }
-    let now = layer.currentTime
+    let now = layer.currentMediaTime
     guard let morph = morph(at: now), case let progress = morph.progress(at: now), progress != 1 else {
       interruptedCount = 0
       return sizedPath
@@ -211,7 +211,7 @@ final class SizedPathTracker {
     isUpdatingAnimation = true
     defer { isUpdatingAnimation = false }
 
-    let now = layer.currentTime
+    let now = layer.currentMediaTime
     let morph = morph(at: now)
     if morph == nil {
       fromPath = nil
@@ -304,7 +304,7 @@ private extension CAShapeLayer {
 
   /// The size that the layer has on screen.
   var sizeOnScreen: CGSize {
-    let now = currentTime
+    let now = currentMediaTime
     return animatedSize(at: now, animations: sizeAnimations(), commitTime: now) ?? presentation()?.bounds.size ?? bounds.size
   }
 }
