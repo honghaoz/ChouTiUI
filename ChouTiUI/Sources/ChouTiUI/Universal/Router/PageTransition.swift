@@ -182,7 +182,7 @@ enum PageTransition {
     animation.timingFunctions = [CAMediaTimingFunction(name: .linear), CAMediaTimingFunction(name: curve)]
     animation.duration = delay + duration
     animation.beginTime = Constants.beginTime
-    layer.add(animation, forKey: Constants.opacityKeyPath)
+    layer.addWithOwnTiming(animation, forKey: Constants.opacityKeyPath)
   }
 
   /// Stops the fade of a layer, and ends its catch, so it shows its opacity: where the fade ends, or where a swipe that

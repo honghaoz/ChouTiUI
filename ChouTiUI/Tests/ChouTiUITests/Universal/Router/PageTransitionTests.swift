@@ -233,6 +233,22 @@ class PageTransitionTests: XCTestCase {
     expect(layer.animationKeys()) == nil
   }
 
+  func test_fade_inTransactionWithTimingFunction() throws {
+    // given: a transaction that has a timing function
+    let layer = CALayer()
+    CATransaction.begin()
+    defer { CATransaction.commit() }
+    CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeIn))
+
+    // when: fade a layer out
+    PageTransition.fade(layer, to: 0, duration: 1, curve: .easeOut)
+
+    // then: the fade only has its own curve
+    let fade = try (layer.animation(forKey: "opacity") as? CAKeyframeAnimation).unwrap()
+    expect(fade.timingFunction) == nil
+    expect(fade.timingFunctions) == [CAMediaTimingFunction(name: .linear), CAMediaTimingFunction(name: .easeOut)]
+  }
+
   func test_fade_turnsAround() throws {
     // given: a view in a window that is partly faded in
     let (view, window) = makeView()
