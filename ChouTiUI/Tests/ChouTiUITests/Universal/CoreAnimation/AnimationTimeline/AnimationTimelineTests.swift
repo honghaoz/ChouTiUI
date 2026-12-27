@@ -914,6 +914,34 @@ class AnimationTimelineTests: XCTestCase {
     try expectShown({ CGFloat($0.opacity) }, [0: 0.2, 1: 0.3, 4: 0.3, 7: 0.3, 8: 0.2, 9: 0.2])
   }
 
+  func test_autoreversed_explicitFromOfTwoChangesAtTheStart_returnsToTheOneThatShows() throws {
+    // when: the second change replaces the first one right away
+    layer.parallel(
+      .opacity(from: 0, to: 0.1).timing(.linear(duration: 4)),
+      .opacity(from: 0.2, to: 0.3).timing(.linear(duration: 1))
+    )
+    .autoreversed()
+    .play()
+
+    // then:
+    expect(self.layer.opacity) == 0.2
+    try expectShown({ CGFloat($0.opacity) }, [0: 0.2, 1: 0.3, 7: 0.3, 8: 0.2, 9: 0.2])
+  }
+
+  func test_autoreversed_changesAtEqualTimesWithRoundingError_returnToTheStart() throws {
+    // when: 0.1 + 0.2 is a bit more than 0.3
+    layer.parallel(
+      .sequence(.delay(0.1), .delay(0.2), .opacity(to: 0.5).timing(.linear(duration: 0))),
+      .sequence(.delay(0.3), .opacity(from: 0.2, to: 0.4).timing(.linear(duration: 1)))
+    )
+    .autoreversed()
+    .play()
+
+    // then:
+    expect(self.layer.opacity) == 1
+    try expectShown({ CGFloat($0.opacity) }, [0.2: 1, 0.8: 0.3, 1.8: 0.3, 2.4: 1])
+  }
+
   func test_autoreversed_explicitFromDuringEarlierChangeListedLater_returnsToTheStart() throws {
     // when: the later change comes first in the list
     layer.parallel(

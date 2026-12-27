@@ -100,6 +100,19 @@ class AnimationTimeline_LayerChangeTests: XCTestCase {
     expect(move.remainingDistance(at: 9)) == .zero
   }
 
+  func test_makeMove_waitingForAMoveThatEndsEarly_endsWithIt() {
+    // given:
+    let move = makeMove()
+    move.end(at: 11)
+
+    // when:
+    let rest = move.makeMove(.position, by: CGVector(dx: 5, dy: 0), isToFixedValue: false, at: 9)
+
+    // then:
+    expect(rest.beginTime) == 10
+    expect(rest.endTime) == 11
+  }
+
   func test_end_value() {
     for (value, expectedEnd) in [(0.25, 0.25), (nil, 1)] as [(Double?, Double)] {
       // given:

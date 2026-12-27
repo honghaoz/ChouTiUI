@@ -213,16 +213,15 @@ public extension AnimationTimeline {
         case .revert(let undoneStepIndex, let group):
           for undoneChange in (stepChanges[undoneStepIndex] ?? []).reversed() where !undoneChange.change.isHidden {
             let change = undoneChange.change
-            // the way back ends where the group started, which is at the first explicit start
-            func isAfterOthers() -> Bool {
+            // the way back ends at the first value that the group showed, so a jump that it began with isn't undone
+            func hasEarlierChange() -> Bool {
               group.contains { stepIndex in
                 (stepChanges[stepIndex] ?? []).contains {
-                  !$0.change.isHidden && $0.layer === undoneChange.layer && $0.change.keyPath.changesSameProperty(as: change.keyPath) &&
-                    ($0.change.beginTime, stepIndex) < (change.beginTime, undoneStepIndex)
+                  $0.layer === undoneChange.layer && $0.change.keyPath.changesSameProperty(as: change.keyPath) && $0.change.beginTime < change.beginTime
                 }
               }
             }
-            guard !change.isJump || isAfterOthers() else {
+            guard !change.isJump || hasEarlierChange() else {
               continue
             }
             // the way back mirrors what showed, so a change that ended early is undone later
@@ -337,7 +336,7 @@ public extension AnimationTimeline {
     }
 
     /// Rounds a time to whole nanoseconds, since a rounding error can make equal times differ.
-    private static func rounded(_ time: TimeInterval) -> TimeInterval {
+    static func rounded(_ time: TimeInterval) -> TimeInterval {
       (time * 1e9).rounded() / 1e9
     }
 

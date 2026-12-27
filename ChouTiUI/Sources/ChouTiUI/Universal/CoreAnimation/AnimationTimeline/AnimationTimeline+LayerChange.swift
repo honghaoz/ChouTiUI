@@ -191,7 +191,7 @@ extension AnimationTimeline {
         keyPath: keyPath,
         effect: .move(property, by: distance, isToFixedValue: isToFixedValue),
         isJump: false,
-        timing: isWaiting ? timing : timing.scaled(by: timing.duration / (endTime - time)),
+        timing: isWaiting ? shownTiming : timing.scaled(by: timing.duration / (endTime - time)),
         beginTime: isWaiting ? beginTime : time
       )
     }
