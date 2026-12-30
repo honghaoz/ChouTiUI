@@ -620,6 +620,136 @@ class ListViewTests: XCTestCase {
   }
   #endif
 
+  // MARK: - Reuse
+
+  func test_reuse_scroll() {
+    // given: a list longer than its view
+    var tapped: [String] = []
+    let listView = ListView(rows: (0 ..< 100).map { index in
+      ListRow(id: "\(index)", title: "\(index)") { tapped.append("\(index)") }
+    })
+    listView.renderablePool = RenderablePool()
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+    let buttons = Set(listView.listButtons)
+
+    // when: other rows scroll in
+    listView.contentOffset.y = 20 * 48
+    listView.layoutIfNeeded()
+
+    // then: they show in the views of the rows that scrolled out
+    let rowCount = listView.listButtons.count
+    let expectedTitles = (20 ..< 20 + rowCount).map { "\($0)" }
+    expect(Set(listView.listButtons).subtracting(buttons)) == []
+    expect(self.titles(in: listView)) == expectedTitles
+    expect(listView.listButtons.map { $0.labels.first?.attributedString.string }).toEventually(beEqual(to: expectedTitles))
+
+    #if canImport(AppKit)
+    // when: tap one
+    listView.listButtons[1].buttonTest.handlePress(with: .began)
+    listView.listButtons[1].buttonTest.handlePress(with: .ended)
+
+    // then: its own action is called
+    expect(tapped) == ["21"]
+    #endif
+  }
+
+  func test_reuse_releasesRows() {
+    // given: a list of rows whose actions keep an object each
+    var aliveCount = 0
+    let listView = ListView()
+    listView.renderablePool = RenderablePool()
+    autoreleasepool {
+      listView.rows = (0 ..< 5).map { index in
+        let object = ReleaseCounter { aliveCount -= 1 }
+        aliveCount += 1
+        return ListRow(id: "\(index)", title: "\(index)") { _ = object }
+      }
+    }
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    autoreleasepool { listView.refresh(animated: false) }
+    weak var button = listView.listButtons.first
+    expect(aliveCount) == 5
+
+    // when: the rows are removed
+    autoreleasepool {
+      listView.setRows([], animated: false)
+      listView.refresh(animated: false)
+    }
+
+    // then: their views wait for other rows, without keeping the removed ones
+    expect(aliveCount).toEventually(beEqual(to: 0))
+    expect(button) != nil
+    expect(button?.superview) == nil
+  }
+
+  #if canImport(AppKit)
+  func test_reuse_highlightedRow() {
+    // given: a list whose first row is highlighted
+    let listView = ListView(rows: ["a", "b"].map(row))
+    listView.renderablePool = RenderablePool()
+    listView.rowTransition = .none
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+    let button = listView.listButtons[0]
+    button.buttonTest.handlePress(with: .began)
+    button.buttonTest.handlePress(with: .ended)
+    expect(button.buttonTest.shownState).toEventually(beEqual(to: .selected))
+    expect(button.highlightLayers.count) == 1
+
+    // when: an animated change replaces the row
+    listView.setRows(["c", "b"].map(row), animated: true)
+    listView.refresh(animated: true)
+    button.layoutIfNeeded()
+
+    // then: the new row shows in its view, without its highlight
+    expect(listView.listButtons[0]) === button
+    expect(self.titles(in: listView)) == ["c", "b"]
+    expect(button.isSelected) == false
+    expect(button.highlightLayers) == []
+  }
+
+  func test_reuse_highlightedRow_afterTransition() throws {
+    // given: a list whose highlighted row is leaving with a transition
+    var endTransition: (() -> Void)?
+    let listView = ListView(rows: ["a", "b"].map(row))
+    listView.renderablePool = RenderablePool()
+    listView.rowTransition = RenderableTransition(
+      insert: nil,
+      remove: RenderableTransition.RemoveTransition(
+        animatedKeyPaths: [],
+        animate: { _, _, completion in endTransition = completion }
+      )
+    )
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+    let button = listView.listButtons[0]
+    button.buttonTest.handlePress(with: .began)
+    button.buttonTest.handlePress(with: .ended)
+    expect(button.buttonTest.shownState).toEventually(beEqual(to: .selected))
+    expect(button.highlightLayers.first?.presentation()).toEventuallyNot(beNil())
+    listView.setRows([row("b")], animated: true)
+    listView.refresh(animated: true)
+
+    // when: the transition ends, and a new row comes right after the view of the old one is cleared
+    try endTransition.unwrap()()
+    expect(button.superview) == nil
+    button.layoutSubviews()
+    listView.setRows(["c", "b"].map(row), animated: true)
+    listView.refresh(animated: true)
+    button.layoutIfNeeded()
+
+    // then: the new row shows in the view, and the highlight doesn't fade out on it
+    expect(listView.listButtons[0]) === button
+    expect(self.titles(in: listView)) == ["c", "b"]
+    expect(button.highlightLayers) == []
+  }
+  #endif
+
   // MARK: - Helpers
 
   /// Makes a list and lays it out.
@@ -647,5 +777,19 @@ class ListViewTests: XCTestCase {
     #if canImport(UIKit)
     return listView.listButtons.map(\.accessibilityLabel)
     #endif
+  }
+}
+
+/// An object that calls a block when it's released.
+private final class ReleaseCounter {
+
+  private let onRelease: () -> Void
+
+  init(onRelease: @escaping () -> Void) {
+    self.onRelease = onRelease
+  }
+
+  deinit {
+    onRelease()
   }
 }

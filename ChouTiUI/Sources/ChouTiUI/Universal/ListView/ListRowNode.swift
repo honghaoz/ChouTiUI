@@ -123,6 +123,16 @@ extension ListRow {
       #endif
       renderable.view?.setSelectedForAccessibility(isSelected || isChecked)
     }
+    .onResetForReuse { renderable in
+      guard let button = renderable.view as? ButtonView else {
+        return
+      }
+      // the view can wait for its next row for long, so it doesn't keep this row, whose action can hold on to a page
+      button.configure(content: { _, _ in Empty() }, onTap: {})
+      // without an animation, so that the highlight of this row doesn't fade out on the next one
+      button.setNeedsRefresh(animated: false)
+    }
+    .reuseId(Constants.buttonReuseId)
   }
 
   /// Makes the content of the row's button.
@@ -186,6 +196,8 @@ extension ListRow {
   // MARK: - Constants
 
   private enum Constants {
+
+    static let buttonReuseId = "io.chouti.ui.ListRow.button"
 
     /// How long a row looks pressed after a tap, which covers the time until the list shows it as selected.
     static let pressedStateDurationAfterTap: TimeInterval = 0.1
