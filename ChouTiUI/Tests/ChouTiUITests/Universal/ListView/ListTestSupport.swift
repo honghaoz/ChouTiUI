@@ -55,7 +55,7 @@ func makeRowView(_ row: ListRow, isSelected: Bool = false) -> ComposeView {
 extension View {
 
   /// The subviews at all levels.
-  private var allSubviews: [View] {
+  var allSubviews: [View] {
     subviews + subviews.flatMap(\.allSubviews)
   }
 

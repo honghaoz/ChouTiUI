@@ -633,14 +633,14 @@ class ListViewTests: XCTestCase {
     defer { window.close() }
     listView.refresh(animated: false)
     let buttons = Set(listView.listButtons)
+    expect(buttons.count) == 10
 
     // when: other rows scroll in
     listView.contentOffset.y = 20 * 48
     listView.layoutIfNeeded()
 
     // then: they show in the views of the rows that scrolled out
-    let rowCount = listView.listButtons.count
-    let expectedTitles = (20 ..< 20 + rowCount).map { "\($0)" }
+    let expectedTitles = (20 ..< 30).map { "\($0)" }
     expect(Set(listView.listButtons).subtracting(buttons)) == []
     expect(self.titles(in: listView)) == expectedTitles
     expect(listView.listButtons.map { $0.labels.first?.attributedString.string }).toEventually(beEqual(to: expectedTitles))
@@ -653,6 +653,39 @@ class ListViewTests: XCTestCase {
     // then: its own action is called
     expect(tapped) == ["21"]
     #endif
+  }
+
+  func test_reuse_customContent() {
+    // given: a list of rows that each make their own view
+    let listView = ListView(rows: (0 ..< 100).map { index in
+      ListRow(
+        id: "\(index)",
+        content: { _ in
+          ViewNode<NamedView>(make: { context in
+            NamedView(name: "\(index)", frame: context.initialFrame ?? .zero)
+          })
+          .frame(width: .flexible, height: 48)
+        },
+        action: {}
+      )
+    })
+    listView.renderablePool = RenderablePool()
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+    let buttons = Set(listView.listButtons)
+    func names() -> [[String]] {
+      listView.listButtons.map { $0.allSubviews.compactMap { ($0 as? NamedView)?.name } }
+    }
+    expect(names()) == (0 ..< 10).map { ["\($0)"] }
+
+    // when: other rows scroll in
+    listView.contentOffset.y = 20 * 48
+    listView.layoutIfNeeded()
+
+    // then: they reuse the buttons, and show their own views
+    expect(Set(listView.listButtons).subtracting(buttons)) == []
+    expect(names()).toEventually(beEqual(to: (20 ..< 30).map { ["\($0)"] }))
   }
 
   func test_reuse_releasesRows() {
@@ -777,6 +810,22 @@ class ListViewTests: XCTestCase {
     #if canImport(UIKit)
     return listView.listButtons.map(\.accessibilityLabel)
     #endif
+  }
+}
+
+/// A view with a name.
+private final class NamedView: View {
+
+  let name: String
+
+  init(name: String, frame: CGRect) {
+    self.name = name
+    super.init(frame: frame)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
   }
 }
 

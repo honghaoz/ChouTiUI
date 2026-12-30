@@ -131,6 +131,8 @@ extension ListRow {
       button.configure(content: { _, _ in Empty() }, onTap: {})
       // without an animation, so that the highlight of this row doesn't fade out on the next one
       button.setNeedsRefresh(animated: false)
+      // the refresh doesn't end a fade that is running
+      renderable.layer.removeSublayerAnimations()
     }
     .reuseId(Constants.buttonReuseId)
   }
@@ -158,6 +160,9 @@ extension ListRow {
           .transition(Self.highlightTransition)
         }
       }
+      // a button can go from one row to another without showing anything in between. the row's own id replaces the views
+      // of the old row, with their animations, instead of updating them
+      .fixedId("row-\(id)")
   }
 
   /// Makes the row's content, which is at least as high as a standard row.
@@ -206,6 +211,17 @@ extension ListRow {
     static let pressedStateDelay: TimeInterval = 0.1
 
     static let highlightFadeTiming: AnimationTiming = .easeInEaseOut(duration: 0.3)
+  }
+}
+
+private extension CALayer {
+
+  /// Removes the animations of the sublayers at all levels.
+  func removeSublayerAnimations() {
+    sublayers?.forEach {
+      $0.removeAllAnimations()
+      $0.removeSublayerAnimations()
+    }
   }
 }
 
