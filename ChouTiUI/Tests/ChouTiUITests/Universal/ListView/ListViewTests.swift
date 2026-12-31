@@ -808,6 +808,7 @@ class ListViewTests: XCTestCase {
               make: { context in NamedView(name: "", frame: context.initialFrame ?? .zero) },
               update: { view, _ in view.name = "\(index)" }
             )
+            .reuseId("ListViewTests.NamedView")
             .frame(width: .flexible, height: 48)
           }
         },
