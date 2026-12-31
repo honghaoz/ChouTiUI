@@ -718,6 +718,29 @@ class ListViewTests: XCTestCase {
     expect(Set(listView.iconViews)) == iconViews
   }
 
+  func test_reuse_marks() {
+    // given: a list of rows with arrows, then rows with checkmarks
+    let rows = (0 ..< 100).map { ListRow(id: "\($0)", title: "\($0)", accessory: $0 < 20 ? .arrow : .checkmark, action: {}) }
+    let listView = ListView(rows: rows)
+    listView.renderablePool = RenderablePool()
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+    listView.listButtons.forEach { $0.layoutIfNeeded() }
+    let arrowLayers = listView.markLayers
+    expect(arrowLayers.count) == 10
+
+    // when: the rows with checkmarks scroll in
+    listView.contentOffset.y = 20 * 48
+    listView.layoutIfNeeded()
+    listView.listButtons.forEach { $0.layoutIfNeeded() }
+
+    // then: they show their checkmarks in the same layers
+    let checkmarkLayers = listView.markLayers
+    expect(Set(checkmarkLayers)) == Set(arrowLayers)
+    expect(checkmarkLayers.allSatisfy { $0.path == ListRowMark.checkmark.path }) == true
+  }
+
   func test_reuse_slowScroll() {
     // given: lists of rows with icons, and of rows with custom content
     let icon = makeImage(size: CGSize(width: 20, height: 20))
