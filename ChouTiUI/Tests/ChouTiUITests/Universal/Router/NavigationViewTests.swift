@@ -369,7 +369,12 @@ class NavigationViewTests: XCTestCase {
     defer { window.close() }
     let nextPage = PlainPage()
     let button = ButtonView(frame: CGRect(x: 0, y: 200, width: 300, height: 44))
-    button.configure(content: { _, _ in ColorNode(.red) }, onTap: { navigationView.push(nextPage, animated: true, completion: nil) })
+    button.configure(
+      content: { _, _ in ColorNode(.red) },
+      onTap: { [weak navigationView] in
+        navigationView?.push(nextPage, animated: true, completion: nil)
+      }
+    )
     root.addSubview(button)
     navigationView.push(PlainPage(), animated: false, completion: nil)
     var isPopped = false
