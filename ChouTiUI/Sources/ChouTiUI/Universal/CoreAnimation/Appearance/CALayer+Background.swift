@@ -1,5 +1,5 @@
 //
-//  CALayer+BackgroundColor.swift
+//  CALayer+Background.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 3/24/22.
@@ -40,10 +40,6 @@ import QuartzCore
 import ChouTi
 @_spi(Private) import ComposeUI
 
-/**
- Extends `CALayer` to support unified background color.
- */
-
 private enum AssociateKey {
   static let background = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   static let backgroundGradientLayer = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
@@ -72,8 +68,8 @@ public extension CALayer {
     }
   }
 
-  /// The gradient layer used as the background layer, `nil` when the background is neither a gradient nor animating from
-  /// one.
+  /// The gradient layer used as the background layer, `nil` when the background is neither a gradient nor animating
+  /// from one.
   @_spi(Private)
   private(set) var backgroundGradientLayer: BaseCAGradientLayer? {
     get {

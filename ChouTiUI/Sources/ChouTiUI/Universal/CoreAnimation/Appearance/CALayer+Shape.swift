@@ -40,10 +40,6 @@ import QuartzCore
 import ChouTi
 @_spi(Private) import ComposeUI
 
-/**
- Extends `CALayer` to support shape.
- */
-
 private enum AssociateKey {
   static let shape = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   static let shapeMaskLayer = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
@@ -53,20 +49,21 @@ public extension CALayer {
 
   /// The shape of the layer.
   ///
-  /// Setting a shape installs a shape-managed mask layer on the layer. The mask layer automatically follows the
-  /// layer's bounds, including when the layer's bounds is animated.
+  /// Setting a shape installs a shape-managed mask layer on the layer. The mask layer automatically follows the layer's
+  /// bounds, including when the layer's bounds is animated.
   ///
   /// The shape API manages the layer's `mask`. Avoid setting the layer's `mask` directly when using the shape API.
+  ///
   /// The interactions between the shape and the mask:
-  /// - Setting a shape replaces the layer's existing mask, if any, with the shape-managed mask layer. This includes
-  ///   a mask you set directly before setting the shape.
+  /// - Setting a shape replaces the layer's existing mask, if any, with the shape-managed mask layer. This includes a
+  ///   mask you set directly before setting the shape.
   /// - Setting the shape to `nil` removes the shape-managed mask layer. If the layer has no shape installed, or the
-  ///   mask was changed externally after the shape was set, the current mask is left untouched, since the mask is
-  ///   not managed by the shape API.
+  ///   mask was changed externally after the shape was set, the current mask is left untouched, since the mask is not
+  ///   managed by the shape API.
   /// - Changing the mask externally (removing or replacing) while a shape is installed breaks the shape: the mask no
-  ///   longer follows the layer's bounds and the shape is no longer rendered. The shape is not restored
-  ///   automatically, and reading `shape` still returns the previously set shape. The shape-managed mask layer is
-  ///   reinstalled the next time the shape is set, via this property or `animateShape`.
+  ///   longer follows the layer's bounds and the shape is no longer rendered. The shape is not restored automatically,
+  ///   and reading `shape` still returns the previously set shape. The shape-managed mask layer is reinstalled the next
+  ///   time the shape is set, via this property or `animateShape`.
   var shape: (any Shape)? {
     get {
       getAssociatedObject(for: AssociateKey.shape) as? (any Shape)
@@ -80,8 +77,8 @@ public extension CALayer {
 
   /// The mask layer installed by the `shape` API.
   ///
-  /// This is used to distinguish the shape-managed mask layer from a mask layer set by the user directly, and to
-  /// clean up the tracking of a previously installed mask layer if the mask is removed externally.
+  /// This is used to distinguish the shape-managed mask layer from a mask layer set by the user directly, and to clean
+  /// up the tracking of a previously installed mask layer if the mask is removed externally.
   private var shapeMaskLayer: BaseCAShapeLayer? {
     get {
       (getAssociatedObject(for: AssociateKey.shapeMaskLayer) as? WeakBox<BaseCAShapeLayer>)?.object
