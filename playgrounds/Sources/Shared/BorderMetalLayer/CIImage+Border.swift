@@ -33,8 +33,11 @@ import CoreImage.CIFilterBuiltins
 import Foundation
 
 import ChouTi
+import ComposeUI
 
-public extension CIImage {
+import ChouTiUI
+
+extension CIImage {
 
   /// The content of the border.
   enum BorderContent {
@@ -71,7 +74,7 @@ public extension CIImage {
                               scale: CGFloat) -> CIImage
   {
     let mask = makeMaskImage(path: shape.path(in: CGRect(origin: .zero, size: size)), size: size, scale: scale)
-    return ChouTiUI.makeBorderImage(width: width, scale: scale, offset: .inside, content: content, mask: mask)
+    return makeMaskedBorderImage(width: width, scale: scale, offset: .inside, content: content, mask: mask)
   }
 }
 
@@ -89,7 +92,7 @@ private enum BorderOffset {
 ///   - content: The content of the border.
 ///   - mask: The mask image.
 /// - Returns: A border image.
-private func makeBorderImage(width: CGFloat, scale: CGFloat, offset: BorderOffset, content: CIImage.BorderContent, mask: CIImage) -> CIImage {
+private func makeMaskedBorderImage(width: CGFloat, scale: CGFloat, offset: BorderOffset, content: CIImage.BorderContent, mask: CIImage) -> CIImage {
   let extent = mask.extent
 
   // ring via morphology

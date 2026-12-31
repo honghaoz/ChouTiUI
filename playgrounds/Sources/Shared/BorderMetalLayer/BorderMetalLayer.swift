@@ -39,17 +39,19 @@ import QuartzCore
 
 import ChouTi
 
+import ChouTiUI
+
 /// A layer that can be used to render a border following a shape.
-public final class BorderMetalLayer: CAMetalLayer {
+final class BorderMetalLayer: CAMetalLayer {
 
   /// Creates a border metal layer.
-  override public init() {
+  override init() {
     super.init()
     configureCIImageRenderer()
   }
 
   @available(*, unavailable)
-  public required init?(coder: NSCoder) {
+  required init?(coder: NSCoder) {
     // swiftlint:disable:next fatal_error
     fatalError("init(coder:) is unavailable")
   }
@@ -80,11 +82,11 @@ public final class BorderMetalLayer: CAMetalLayer {
   ///   - shape: The shape of the border.
   ///   - bounds: The bounds of the border. If not provided, the layer's `bounds` will be used.
   ///   - scale: The scale of the border image. If not provided, the layer's `contentsScale` will be used.
-  public func updateBorder(width: CGFloat,
-                           content: CIImage.BorderContent,
-                           shape: some ChouTiUI.Shape,
-                           bounds: CGRect? = nil,
-                           scale: CGFloat? = nil)
+  func updateBorder(width: CGFloat,
+                    content: CIImage.BorderContent,
+                    shape: some ChouTiUI.Shape,
+                    bounds: CGRect? = nil,
+                    scale: CGFloat? = nil)
   {
     let bounds = bounds ?? self.bounds
     let scale = scale ?? contentsScale
