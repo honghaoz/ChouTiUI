@@ -212,7 +212,7 @@ extension AnimationTimeline {
       let animations = changes.flatMap(\.animations)
 
       // a part's value, such as the scale, isn't enough to restore a transform
-      let keyPaths = Set(changes.filter { !$0.isMove && $0.coveredTime > layerTime }.map { $0.keyPath.root == "transform" ? "transform" : $0.keyPath })
+      let keyPaths = Set(changes.filter { !$0.isMove && $0.coveredTime > layerTime }.map { $0.keyPath.rootKeyPath == "transform" ? "transform" : $0.keyPath })
       // other animations can still add to the property, so the value leaves them out
       let values = keyPaths.map { ($0, shownValue(of: $0, on: layer, with: animations.map(\.animation), at: layerTime)) }
 
@@ -223,7 +223,7 @@ extension AnimationTimeline {
       for case (let keyPath, let value?) in values {
         layer.setModelValue(value, forKeyPath: keyPath)
         // other playbacks can still change its parts
-        for change in layer.timelineChanges.changes where change.keyPath.isPart(of: keyPath) {
+        for change in layer.timelineChanges.changes where change.keyPath.isSubKeyPath(of: keyPath) {
           if case .value(_, let end) = change.effect {
             layer.setModelValue(end, forKeyPath: change.keyPath)
           }
@@ -311,7 +311,7 @@ extension AnimationTimeline {
                              timing: AnimationTiming.Timing,
                              at layerTime: TimeInterval) -> LayerChange
     {
-      let earlierChanges = ownChanges(of: layer).filter { $0.keyPath.changesSameProperty(as: keyPath) }
+      let earlierChanges = ownChanges(of: layer).filter { $0.keyPath.overlapsKeyPath(keyPath) }
       let coveredTime = earlierChanges.map(\.coveredTime).max() ?? startTime(of: layer)
 
       let current = layer.currentValue(forKeyPath: keyPath) ?? CALayer.transparentColor(like: to)
@@ -320,7 +320,7 @@ extension AnimationTimeline {
         // an earlier change can still run then
         let animations = earlierChanges.flatMap(\.animations).map(\.animation)
         shown = shownValue(of: keyPath, on: layer, with: animations, at: layerTime) ?? current
-        for change in earlierChanges where !change.isMove && !keyPath.isPart(of: change.keyPath) && change.isRunning(at: layerTime) {
+        for change in earlierChanges where !change.isMove && !keyPath.isSubKeyPath(of: change.keyPath) && change.isRunning(at: layerTime) {
           change.end(at: layerTime, showing: change.keyPath == keyPath ? shown : shownValue(of: change.keyPath, on: layer, with: animations, at: layerTime))
         }
       }
@@ -329,7 +329,7 @@ extension AnimationTimeline {
       let change = LayerChange(playbackID: playbackID, keyPath: keyPath, effect: .value(from: start, to: to), timing: timing, beginTime: layerTime)
 
       // the changes of the property's parts show on top of the hold, so it begins with the last change of the whole, below it
-      let hasParts = earlierChanges.contains { $0.keyPath.isPart(of: keyPath) }
+      let hasParts = earlierChanges.contains { $0.keyPath.isSubKeyPath(of: keyPath) }
       let holdTime = hasParts ? (earlierChanges.last { $0.keyPath == keyPath }?.beginTime ?? startTime(of: layer)) - Constants.momentBefore : coveredTime
       if layerTime - holdTime > Constants.timeTolerance {
         add(to: change, of: layer, from: current, to: current, timing: .hold(layerTime - holdTime), at: holdTime)
@@ -363,11 +363,11 @@ extension AnimationTimeline {
       }
 
       func isReplaced(_ animatedKeyPath: String) -> Bool {
-        animatedKeyPath.changesSameProperty(as: keyPath) && (!keyPath.isPart(of: animatedKeyPath) || GeometryProperty(rawValue: keyPath) != nil)
+        animatedKeyPath.overlapsKeyPath(keyPath) && (!keyPath.isSubKeyPath(of: animatedKeyPath) || GeometryProperty(rawValue: keyPath) != nil)
       }
 
       let layerTime = layer.currentMediaTime
-      let animations = layer.propertyAnimations.filter { $0.keyPath.changesSameProperty(as: keyPath) }
+      let animations = layer.propertyAnimations.filter { $0.keyPath.overlapsKeyPath(keyPath) }
       let replacedKeys = animations.filter { isReplaced($0.keyPath) }.map(\.key)
       // holding the property over an endless animation would never end
       let wholeEndTime = animations.filter { !isReplaced($0.keyPath) }.map { $0.animation.lastChangeTime(ifUncommitted: layerTime) }.filter(\.isFinite).max() ?? startTime
@@ -423,15 +423,15 @@ extension AnimationTimeline {
     /// - Returns: The value, or `nil` if an animation can't be evaluated, such as one along a path.
     private func shownPartValue(of keyPath: String, on layer: CALayer, with animations: [CAAnimation], at layerTime: TimeInterval) -> Any? {
       // an object, such as the sublayers of `sublayers.name.opacity`, would leave the layer for the copy
-      guard let whole = layer.value(forKeyPath: keyPath.root) as? NSValue else {
+      guard let whole = layer.value(forKeyPath: keyPath.rootKeyPath) as? NSValue else {
         return nil
       }
 
       // the animations change a copy one by one, in the order that Core Animation applies them
       let copy = CALayer()
-      copy.setValue(whole, forKeyPath: keyPath.root)
+      copy.setValue(whole, forKeyPath: keyPath.rootKeyPath)
       for case let animation as CAPropertyAnimation in animations.sorted(by: { $0.beginTime(ifUncommitted: layerTime) < $1.beginTime(ifUncommitted: layerTime) }) {
-        guard let animatedKeyPath = animation.keyPath, animatedKeyPath.changesSameProperty(as: keyPath) else {
+        guard let animatedKeyPath = animation.keyPath, animatedKeyPath.overlapsKeyPath(keyPath) else {
           continue
         }
         let animatedValue = AnimatedValue(keyPath: animatedKeyPath, modelValue: copy.currentValue(forKeyPath: animatedKeyPath), animations: [animation], commitTime: layerTime)
@@ -477,14 +477,6 @@ extension AnimationTimeline {
       /// How far apart times can be that are the same, for rounding errors.
       static let timeTolerance: TimeInterval = 1e-7
     }
-  }
-}
-
-private extension String {
-
-  /// The first part of a key path, such as `transform` of `transform.scale`.
-  var root: String {
-    String(prefix { $0 != "." })
   }
 }
 

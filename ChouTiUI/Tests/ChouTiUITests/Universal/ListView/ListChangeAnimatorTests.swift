@@ -310,14 +310,6 @@ class ListChangeAnimatorTests: XCTestCase {
     expect(layer.frame.minY) == 452
   }
 
-  func test_union() {
-    // then: the union covers both ranges, and an empty one adds nothing
-    expect((0 ..< 2).union(4 ..< 6)) == 0 ..< 6
-    expect((4 ..< 6).union(0 ..< 5)) == 0 ..< 6
-    expect((0 ..< 0).union(4 ..< 6)) == 4 ..< 6
-    expect((4 ..< 6).union(9 ..< 9)) == 4 ..< 6
-  }
-
   // MARK: - Helpers
 
   private func rows(_ range: Range<Int>) -> [String] {

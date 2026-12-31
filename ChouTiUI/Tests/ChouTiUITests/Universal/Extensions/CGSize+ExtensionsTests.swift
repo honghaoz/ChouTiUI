@@ -38,7 +38,7 @@ import CoreGraphics
 
 import ChouTiTest
 
-import ChouTiUI
+@testable import ChouTiUI
 
 class CGSizeExtensionsTests: XCTestCase {
 
@@ -82,5 +82,11 @@ class CGSizeExtensionsTests: XCTestCase {
     let edgeInsets = EdgeInsets(-10, -20, -30, -40)
     let expandedSize = size.expanded(by: edgeInsets)
     expect(expandedSize) == CGSize(width: 40, height: 60)
+  }
+
+  func test_magnitude() {
+    expect(CGSize(width: -10, height: 20).magnitude) == CGSize(width: 10, height: 20)
+    expect(CGSize(width: 10, height: -20).magnitude) == CGSize(width: 10, height: 20)
+    expect(CGSize.zero.magnitude) == .zero
   }
 }

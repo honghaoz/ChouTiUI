@@ -386,20 +386,3 @@ private extension RenderableTransition.RemoveTransition {
     return animatedKeyPaths.isSubset(of: insertTransition.takesOverKeyPaths)
   }
 }
-
-extension Range<Int> {
-
-  /// Returns the smallest range that contains both ranges.
-  ///
-  /// - Parameter other: The other range.
-  /// - Returns: The range.
-  func union(_ other: Range<Int>) -> Range<Int> {
-    if isEmpty {
-      return other
-    } else if other.isEmpty {
-      return self
-    } else {
-      return Swift.min(lowerBound, other.lowerBound) ..< Swift.max(upperBound, other.upperBound)
-    }
-  }
-}

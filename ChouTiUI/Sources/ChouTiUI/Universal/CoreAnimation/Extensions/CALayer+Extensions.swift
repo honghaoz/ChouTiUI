@@ -78,6 +78,24 @@ public extension CALayer {
   }
 }
 
+// MARK: - Time
+
+extension CALayer {
+
+  /// The current media time, in the layer's time space.
+  ///
+  /// Unlike ComposeUI's animation clock, it doesn't hold still during a run loop turn.
+  var currentMediaTime: TimeInterval {
+    convertTime(CACurrentMediaTime(), from: nil)
+  }
+
+  /// Whether the layer's time stands still, because it or a layer that it's in is paused.
+  var isPaused: Bool {
+    let now = CACurrentMediaTime()
+    return convertTime(now, from: nil) == convertTime(now + 1, from: nil)
+  }
+}
+
 // MARK: - Strong
 
 public extension CALayer {

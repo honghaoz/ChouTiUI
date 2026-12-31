@@ -269,30 +269,3 @@ extension AnimationTimeline {
     }
   }
 }
-
-extension AnimationTiming.Timing {
-
-  /// Makes a timing that runs the same motion faster or slower, with the duration of the animation that ComposeUI makes for
-  /// it. The duration of a spring's own timing is the settling duration, which is longer.
-  ///
-  /// It changes the timing itself instead of the animation's speed, so that Core Animation doesn't scale the frame rate.
-  ///
-  /// - Parameter speed: The speed.
-  /// - Returns: The timing.
-  func scaled(by speed: Double) -> AnimationTiming.Timing {
-    switch self {
-    case .spring(let spring, let duration):
-      return .spring(
-        SpringDescriptor(
-          initialVelocity: spring.initialVelocity * speed,
-          mass: spring.mass,
-          stiffness: spring.stiffness * speed * speed,
-          damping: spring.damping * speed
-        ),
-        duration: max(0, duration ?? spring.perceptualDuration()) / speed
-      )
-    case .timingFunction(let duration, let timingFunction):
-      return .timingFunction(max(0, duration) / speed, timingFunction)
-    }
-  }
-}

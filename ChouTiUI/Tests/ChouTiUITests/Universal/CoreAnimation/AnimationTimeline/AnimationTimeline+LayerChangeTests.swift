@@ -121,14 +121,6 @@ class AnimationTimeline_LayerChangeTests: XCTestCase {
     }
   }
 
-  func test_keyPath_changesSameProperty() {
-    expect("transform.scale".changesSameProperty(as: "transform.scale")) == true
-    expect("transform.scale".changesSameProperty(as: "transform")) == true
-    expect("transform".changesSameProperty(as: "transform.scale")) == true
-    expect("transform.scale".changesSameProperty(as: "transform.rotation.z")) == false
-    expect("position".changesSameProperty(as: "positionX")) == false
-  }
-
   func test_timelineChanges() {
     // then: a layer keeps its own, and never uses a key twice
     expect(self.layer.timelineChanges) === layer.timelineChanges

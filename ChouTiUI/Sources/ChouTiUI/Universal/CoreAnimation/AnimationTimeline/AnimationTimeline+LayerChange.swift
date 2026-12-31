@@ -215,16 +215,3 @@ extension CALayer {
     static let timelineChanges = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   }
 }
-
-extension String {
-
-  /// Whether a key path is a part of another one, such as `transform.scale` of `transform`.
-  func isPart(of keyPath: String) -> Bool {
-    hasPrefix(keyPath + ".")
-  }
-
-  /// Whether a change of a key path changes another one.
-  func changesSameProperty(as keyPath: String) -> Bool {
-    self == keyPath || isPart(of: keyPath) || keyPath.isPart(of: self)
-  }
-}

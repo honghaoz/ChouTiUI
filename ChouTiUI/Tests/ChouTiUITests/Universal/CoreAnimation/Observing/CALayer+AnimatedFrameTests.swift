@@ -77,21 +77,6 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     expect(self.layer.sizeAnimations().count) == 2
   }
 
-  func test_currentMediaTime() {
-    // given: a layer with a time space of its own
-    layer.speed = 2
-    layer.timeOffset = 5
-
-    // when: its time is read between two reads of the media time
-    let timeBefore = CACurrentMediaTime()
-    let layerTime = layer.currentMediaTime
-    let timeAfter = CACurrentMediaTime()
-
-    // then: it's the media time in the layer's time space
-    expect(layerTime) >= timeBefore * 2 + 5 - 1e-6
-    expect(layerTime) <= timeAfter * 2 + 5 + 1e-6
-  }
-
   func test_animatedSize_order() {
     // given: an animation that waits for the commit, one that waits with a delay, and one that already runs
     let uncommitted = basic("bounds.size.width", 100, 200)
@@ -157,32 +142,6 @@ class CALayer_AnimatedFrameTests: XCTestCase {
 
     // then: the size is the one before the transform, and the animation begins at the commit time
     expect(self.layer.animatedSize(at: 10.5, animations: [animation], commitTime: 10)) == CGSize(width: 150, height: 100)
-  }
-
-  func test_lastChangeTime() {
-    let animation = basic("bounds.size.width", 100, 200)
-    animation.duration = 2
-    animation.beginTime = 0
-    animation.speed = 0.5
-
-    // it ends after its duration at its speed, from the commit or from its begin time
-    expect(animation.isUncommitted) == true
-    expect(animation.lastChangeTime(ifUncommitted: 10)) == 14
-    animation.beginTime = 5
-    expect(animation.isUncommitted) == false
-    expect(animation.lastChangeTime(ifUncommitted: 10)) == 9
-    animation.repeatCount = 3
-    animation.autoreverses = true
-    expect(animation.lastChangeTime(ifUncommitted: 10)) == 29
-    // a paused one doesn't end
-    animation.speed = 0
-    expect(animation.lastChangeTime(ifUncommitted: 10)) == 5
-    // a delayed one begins at an offset from the commit
-    animation.setValue("relative", forKey: "beginTimeMode")
-    expect(animation.isUncommitted) == true
-    expect(animation.lastChangeTime(ifUncommitted: 10)) == 15
-    animation.speed = 0.5
-    expect(animation.lastChangeTime(ifUncommitted: 10)) == 39
   }
 
   func test_noAnimations() {
@@ -264,43 +223,6 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     }
   }
 
-  func test_isAtRest() {
-    // given: a running animation
-    let animation = basic("position.x", 0, 100)
-
-    // then: it's not at rest, also after its end, when it's about to be removed
-    expect(animation.isAtRest(at: Constants.beginTime + 0.5)) == false
-    expect(animation.isAtRest(at: Constants.beginTime + 1.5)) == false
-
-    // when: it isn't removed at its end
-    animation.isRemovedOnCompletion = false
-
-    // then: it's at rest after its end
-    expect(animation.isAtRest(at: Constants.beginTime + 0.5)) == false
-    expect(animation.isAtRest(at: Constants.beginTime + 1.5)) == true
-
-    // when: it repeats, reversed
-    animation.repeatCount = 2
-    animation.autoreverses = true
-
-    // then: it's at rest after its repeats
-    expect(animation.isAtRest(at: Constants.beginTime + 3.5)) == false
-    expect(animation.isAtRest(at: Constants.beginTime + 4)) == true
-
-    // when: it repeats for a time
-    animation.repeatDuration = 10
-
-    // then: it's at rest after the time
-    expect(animation.isAtRest(at: Constants.beginTime + 9)) == false
-    expect(animation.isAtRest(at: Constants.beginTime + 10)) == true
-
-    // when: it's paused
-    animation.speed = 0
-
-    // then: it's at rest
-    expect(animation.isAtRest(at: Constants.beginTime)) == true
-  }
-
   func test_finished() {
     // given: an animation that keeps its last value
     let animation = basic("bounds.size.width", 10, 20)
@@ -337,23 +259,6 @@ class CALayer_AnimatedFrameTests: XCTestCase {
     expect(animation.isAtRest(at: Constants.beginTime + 0.3)) == true
     animation.fillMode = .forwards
     expect(self.frame([animation], at: 0.3)?.width) == 20
-  }
-
-  func test_isAtRest_pausedBeforeBegin() {
-    // given: a paused animation that begins later
-    let animation = basic("bounds.size.width", 10, 20)
-    animation.speed = 0
-
-    // then: it's at rest once it has begun
-    expect(animation.isAtRest(at: Constants.beginTime - 1)) == false
-    expect(animation.isAtRest(at: Constants.beginTime + 1)) == true
-
-    // then: one that begins at an offset from the commit is at rest when the offset has passed
-    animation.setValue("relative", forKey: "beginTimeMode")
-    animation.beginTime = 0.5
-    expect(animation.isAtRest(at: 10)) == false
-    animation.beginTime = 0
-    expect(animation.isAtRest(at: 10)) == true
   }
 
   func test_finished_noDuration() {

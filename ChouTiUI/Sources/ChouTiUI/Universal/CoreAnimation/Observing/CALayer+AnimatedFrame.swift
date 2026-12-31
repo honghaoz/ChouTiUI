@@ -36,25 +36,12 @@ extension CALayer {
 
   /// The layer's animations that change its frame.
   func frameAnimations() -> [CAAnimation] {
-    animations().filter { $0.animates(Constants.frameKeyPaths) }
+    animations().filter { $0.animatesSize || $0.animates(Constants.positionKeyPaths) }
   }
 
   /// The layer's animations that change its size.
   func sizeAnimations() -> [CAAnimation] {
     animations().filter(\.animatesSize)
-  }
-
-  /// The current media time, in the layer's time space.
-  ///
-  /// Unlike ComposeUI's animation clock, it doesn't hold still during a run loop turn.
-  var currentMediaTime: TimeInterval {
-    convertTime(CACurrentMediaTime(), from: nil)
-  }
-
-  /// Whether the layer's time stands still, because it or a layer that it's in is paused.
-  var isPaused: Bool {
-    let now = CACurrentMediaTime()
-    return convertTime(now, from: nil) == convertTime(now + 1, from: nil)
   }
 
   /// Whether the layer has a transform, or gets one from an animation. Its frame isn't at its size then.
@@ -99,6 +86,7 @@ extension CALayer {
   ///   - commitTime: The time of the commit for the animations that aren't committed yet.
   /// - Returns: The size, or `nil` if an animation can't be evaluated.
   func animatedSize(at time: TimeInterval, animations: [CAAnimation], commitTime: TimeInterval) -> CGSize? {
+    // `presentation()` has a positive size too
     animatedSizes(animations: animations, commitTime: commitTime)(time)?.magnitude
   }
 
@@ -121,77 +109,10 @@ extension CALayer {
   }
 }
 
-extension CGSize {
-
-  /// The size with a positive width and height, as `presentation()` has it.
-  var magnitude: CGSize {
-    CGSize(width: abs(width), height: abs(height))
-  }
-}
-
-extension CAAnimation {
-
-  /// Whether the animation begins at the commit or at an offset from it, which Core Animation then turns into a time.
-  var isUncommitted: Bool {
-    beginTime(ifUncommitted: 0) != beginTime(ifUncommitted: 1)
-  }
-
-  /// Returns the time that the animation begins at.
-  ///
-  /// - Parameter commitTime: The time of the commit if it isn't committed yet.
-  /// - Returns: The time, in the layer's time space.
-  func beginTime(ifUncommitted commitTime: TimeInterval) -> TimeInterval {
-    AnimationPlayback(self, commitTime: commitTime).beginTime
-  }
-
-  /// Returns the time after which the animation shows the same: its end, or its begin when it's paused.
-  ///
-  /// - Parameter commitTime: The time of the commit if it isn't committed yet.
-  /// - Returns: The time, in the layer's time space.
-  func lastChangeTime(ifUncommitted commitTime: TimeInterval) -> TimeInterval {
-    AnimationPlayback(self, commitTime: commitTime).settleTime
-  }
-
-  /// Returns whether the animation stays on its layer without changing it any more: it's paused, or finished and not removed.
-  ///
-  /// - Parameter time: The time, in the layer's time space.
-  /// - Returns: `true` if it doesn't change the layer from this time on.
-  func isAtRest(at time: TimeInterval) -> Bool {
-    (speed == 0 || !isRemovedOnCompletion) && time >= lastChangeTime(ifUncommitted: time)
-  }
-
-  /// Whether the animation, or an animation in the group, animates the size.
-  var animatesSize: Bool {
-    animates(Constants.sizeKeyPaths)
-  }
-
-  /// Whether the animation, or an animation in the group, animates the transform.
-  fileprivate var animatesTransform: Bool {
-    if let group = self as? CAAnimationGroup {
-      return (group.animations ?? []).contains(where: \.animatesTransform)
-    }
-    return (self as? CAPropertyAnimation)?.keyPath?.split(separator: ".").first == "transform"
-  }
-
-  /// Returns whether the animation, or an animation in the group, animates one of the key paths.
-  ///
-  /// - Parameter keyPaths: The key paths.
-  /// - Returns: `true` if it animates at least one of them.
-  fileprivate func animates(_ keyPaths: Set<String>) -> Bool {
-    if let group = self as? CAAnimationGroup {
-      return (group.animations ?? []).contains { $0.animates(keyPaths) }
-    }
-    return (self as? CAPropertyAnimation)?.keyPath.map { keyPaths.contains($0) } ?? false
-  }
-}
-
 // MARK: - Constants
 
 private enum Constants {
 
-  /// The key paths of the size.
-  static let sizeKeyPaths: Set<String> = ["bounds", "bounds.size", "bounds.size.width", "bounds.size.height"]
-
-  /// The key paths of the frame.
-  static let frameKeyPaths: Set<String> = sizeKeyPaths.union(["position", "position.x", "position.y"])
+  /// The key paths of the position.
+  static let positionKeyPaths: Set<String> = ["position", "position.x", "position.y"]
 }

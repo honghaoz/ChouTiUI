@@ -32,9 +32,51 @@ import QuartzCore
 
 import ChouTiTest
 
-import ChouTiUI
+@testable import ChouTiUI
 
 class CALayer_ExtensionsTests: XCTestCase {
+
+  func test_currentMediaTime() {
+    // given: a layer with a time space of its own
+    let layer = CALayer()
+    layer.speed = 2
+    layer.timeOffset = 5
+
+    // when: its time is read between two reads of the media time
+    let timeBefore = CACurrentMediaTime()
+    let layerTime = layer.currentMediaTime
+    let timeAfter = CACurrentMediaTime()
+
+    // then: it's the media time in the layer's time space
+    expect(layerTime) >= timeBefore * 2 + 5 - 1e-6
+    expect(layerTime) <= timeAfter * 2 + 5 + 1e-6
+  }
+
+  func test_isPaused() {
+    // given:
+    let layer = CALayer()
+    let sublayer = CALayer()
+    layer.addSublayer(sublayer)
+
+    // then:
+    expect(layer.isPaused) == false
+    expect(sublayer.isPaused) == false
+
+    // when: the sublayer is paused
+    sublayer.speed = 0
+
+    // then:
+    expect(layer.isPaused) == false
+    expect(sublayer.isPaused) == true
+
+    // when: the layer that it's in is paused instead
+    sublayer.speed = 1
+    layer.speed = 0
+
+    // then: both are paused
+    expect(layer.isPaused) == true
+    expect(sublayer.isPaused) == true
+  }
 
   func test_init_frame() {
     let layer = CALayer(frame: CGRect(x: 10, y: 20, width: 100, height: 100))
