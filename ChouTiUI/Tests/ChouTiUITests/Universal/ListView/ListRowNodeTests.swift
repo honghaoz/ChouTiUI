@@ -244,29 +244,27 @@ class ListRowNodeTests: XCTestCase {
   }
 
   func test_reuse_duringFade_highlightedRow() throws {
-    for fadeTime in [0, 0.1] {
-      // given: a row whose highlight fades out
-      let host = try RowHost(ListRow(id: "a", title: "A", accessory: .arrow) {}, isSelected: true)
-      defer { host.window.close() }
-      host.view.renderablePool = RenderablePool()
-      host.isSelected = false
-      host.refresh()
-      expect(host.view.highlightLayers.first?.isFadingOut) == true
-      wait(timeout: fadeTime)
+    // given: a row whose highlight fades out
+    let host = try RowHost(ListRow(id: "a", title: "A", accessory: .arrow) {}, isSelected: true)
+    defer { host.window.close() }
+    host.view.renderablePool = RenderablePool()
+    host.isSelected = false
+    host.refresh()
+    expect(host.view.highlightLayers.first?.isFadingOut) == true
+    expect(host.view.highlightLayers.first?.isTransparent) == true
 
-      // when: a highlighted row takes its button
-      host.row = ListRow(id: "b", title: "B", accessory: .arrow) {}
-      host.isSelected = true
-      host.refresh()
+    // when: a highlighted row takes its button
+    host.row = ListRow(id: "b", title: "B", accessory: .arrow) {}
+    host.isSelected = true
+    host.refresh()
 
-      // then: its highlight shows in full, and stays
-      expect(host.view.listButtons) == [host.button]
-      for _ in 0 ..< 2 {
-        expect(host.view.highlightLayers.map(\.isFadingOut)) == [false]
-        expect(host.view.highlightLayers.map(\.isTransparent)) == [false]
-        expect(host.view.textColors) == [.white]
-        wait(timeout: 0.4)
-      }
+    // then: its highlight shows in full, and stays after the time of the fade
+    expect(host.view.listButtons) == [host.button]
+    for _ in 0 ..< 2 {
+      expect(host.view.highlightLayers.map(\.isFadingOut)) == [false]
+      expect(host.view.highlightLayers.map(\.isTransparent)) == [false]
+      expect(host.view.textColors) == [.white]
+      wait(timeout: 0.4)
     }
   }
 

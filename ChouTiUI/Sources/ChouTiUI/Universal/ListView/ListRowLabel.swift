@@ -103,6 +103,7 @@ struct ListRowLabel {
     return ViewNode<ImageView>(update: { view, _ in
       view.image = icon
     })
+    .onResetForReuse { ($0.view as? ImageView)?.image = nil }
     .reuseId(Constants.iconReuseId)
     .frame(width: icon.size.width * scale, height: icon.size.height * scale)
   }

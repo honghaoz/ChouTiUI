@@ -925,6 +925,37 @@ class ListViewTests: XCTestCase {
     expect(contentIndexes) == []
   }
 
+  func test_reuse_releasesIcons() {
+    // given: a list of a row with an icon
+    let listView = ListView()
+    listView.renderablePool = RenderablePool()
+    weak var icon: Image?
+    autoreleasepool {
+      let image = makeImage(size: CGSize(width: 20, height: 20))
+      icon = image
+      listView.rows = [ListRow(id: "a", icon: image, title: "a", action: {})]
+    }
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    autoreleasepool {
+      listView.refresh(animated: false)
+      listView.listButtons.forEach { $0.layoutIfNeeded() }
+    }
+    weak var iconView = listView.iconViews.first
+    expect(iconView?.image) === icon
+    expect(icon) != nil
+
+    // when: the row is removed
+    autoreleasepool {
+      listView.setRows([], animated: false)
+      listView.refresh(animated: false)
+    }
+
+    // then: the view waits for another row without keeping the icon
+    expect(icon).toEventually(beNil())
+    expect(iconView) != nil
+  }
+
   func test_reuse_releasesRows() {
     // given: a list of rows whose actions keep an object each
     var aliveCount = 0
