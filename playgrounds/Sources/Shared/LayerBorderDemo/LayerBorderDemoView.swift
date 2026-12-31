@@ -56,10 +56,17 @@ final class LayerBorderDemoView: BaseView {
   private var isSpring = false
   private var isSlow = false
 
+  /// The number of pixels in a point, `0` until the view knows its display.
+  private var displayScale: CGFloat = 0 {
+    didSet {
+      if displayScale != oldValue {
+        updateWidthPicker()
+      }
+    }
+  }
+
   private lazy var pickers = [
-    Picker(title: "Width", options: Constants.widths.map { "\($0)" }, selectedIndex: 2) { [weak self] in
-      self?.settings.width = Constants.widths[$0]
-    },
+    makeWidthPicker(),
     Picker(title: "Offset", options: Constants.offsets.map { "\(Int($0))" }, selectedIndex: 2) { [weak self] in
       self?.settings.offset = Constants.offsets[$0]
     },
@@ -107,8 +114,14 @@ final class LayerBorderDemoView: BaseView {
   #if canImport(AppKit)
   override var isFlipped: Bool { true }
 
+  override func viewDidChangeBackingProperties() {
+    super.viewDidChangeBackingProperties()
+    needsLayout = true
+  }
+
   override func layout() {
     super.layout()
+    displayScale = window?.backingScaleFactor ?? displayScale
     layoutViews()
   }
   #endif
@@ -116,6 +129,7 @@ final class LayerBorderDemoView: BaseView {
   #if canImport(UIKit)
   override func layoutSubviews() {
     super.layoutSubviews()
+    displayScale = traitCollection.displayScale
     layoutViews()
   }
   #endif
@@ -182,6 +196,34 @@ final class LayerBorderDemoView: BaseView {
       }
       .frame(width: .flexible, height: Constants.controlHeight)
     }
+  }
+
+  // MARK: - Width
+
+  /// Makes a picker with the thin borders of the display, in pixels and in points.
+  private func makeWidthPicker() -> Picker {
+    let pixel = 1 / max(displayScale, 1)
+    var widths: [(title: String, width: CGFloat)] = []
+    for (title, width) in [("1 px", pixel), ("1 pt", 1), ("3 pt", Constants.defaultWidth), ("2 px", 2 * pixel), ("0.5 pt", 0.5)] {
+      // 2 pixels are a point at 2x, for example
+      if !widths.contains(where: { $0.width == width }) {
+        widths.append((title, width))
+      }
+    }
+    widths.sort { $0.width < $1.width }
+
+    let selectedIndex = widths.firstIndex { $0.width == Constants.defaultWidth } ?? 0
+    return Picker(title: "Width (\(Int(displayScale))x)", options: widths.map(\.title), selectedIndex: selectedIndex) { [weak self] in
+      self?.settings.width = widths[$0].width
+    }
+  }
+
+  private func updateWidthPicker() {
+    pickers[0] = makeWidthPicker()
+    pickerControls[0] = makeControl(for: pickers[0], tag: 0)
+    settings.width = Constants.defaultWidth
+    controlsView.refresh(animated: false)
+    bordersView.refresh(animated: false)
   }
 
   // MARK: - Animations
@@ -261,7 +303,7 @@ final class LayerBorderDemoView: BaseView {
 
   private enum Constants {
 
-    static let widths: [CGFloat] = [0.5, 1, 3, 10]
+    static let defaultWidth: CGFloat = 3
     static let offsets: [CGFloat] = [-10, -3, 0, 3, 10]
 
     static let easeDuration: TimeInterval = 1
@@ -277,7 +319,7 @@ final class LayerBorderDemoView: BaseView {
 
     static let spacing: CGFloat = 8
     static let controlHeight: CGFloat = 30
-    static let pickerTitleWidth: CGFloat = 50
+    static let pickerTitleWidth: CGFloat = 70
     static let pickerWidth: CGFloat = 260
   }
 }
