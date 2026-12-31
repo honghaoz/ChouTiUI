@@ -38,21 +38,12 @@ public final class BorderLayer: CALayer {
 
   /// Border width for the border. The default value is 1.
   override public var borderWidth: CGFloat {
-    get {
-      // return the managed border width value instead of `super.borderWidth`, since `super.borderWidth` is an implementation
-      // detail: it's only set in the native border rendering mode and is reset to 0 in themask-based rendering mode.
-      return borderWidthValue
-    }
-    set {
-      // forward the border width to the underlying "borderWidthValue" property without changing the super.borderWidth
-      // since we manage the border width style manually
-      borderWidthValue = newValue
-      setNeedsLayout()
+    didSet {
+      if borderWidth != oldValue {
+        setNeedsLayout()
+      }
     }
   }
-
-  /// The actual border width value.
-  private var borderWidthValue: CGFloat = 1
 
   /// Unsupported. Use `borderContent` instead.
   override public var borderColor: CGColor? {
@@ -90,7 +81,8 @@ public final class BorderLayer: CALayer {
     /// The layer will be added to the border layer as a sublayer.
     /// The layer's frame will be set to the border layer's bounds adjusted by the border mask's offset.
     ///
-    /// The layer's delegate should be nil. If you want to use a view as the border content, you should wrap the view's layer in a CALayer and use the wrapper layer as the border content.
+    /// The layer's delegate should be nil. If you want to use a view as the border content, you should wrap the view's
+    /// layer in a CALayer and use the wrapper layer as the border content.
     case layer(_ layer: CALayer)
 
     public static func == (lhs: BorderContent, rhs: BorderContent) -> Bool {
@@ -118,14 +110,17 @@ public final class BorderLayer: CALayer {
     }
   }
 
-  /// The layer for `BorderContent.color` when the border mask uses shape.
-  private var borderContentColorLayer: CALayer?
+  /// The layer that the mask cuts the border from, `nil` when the layer's own border shows the content.
+  private var contentLayer: CALayer? {
+    didSet {
+      if contentLayer !== oldValue {
+        oldValue?.removeFromSuperlayer()
+      }
+    }
+  }
 
-  /// The layer for `BorderContent.gradient`.
-  private var borderContentGradientLayer: CAGradientLayer?
-
-  /// The layer for `BorderContent.layer`.
-  private var borderContentExternalLayer: CALayer?
+  /// The content layer for `BorderContent.color` and `BorderContent.gradient`.
+  private lazy var fillLayer = BaseCALayer()
 
   // MARK: - Border Mask
 
@@ -137,14 +132,16 @@ public final class BorderLayer: CALayer {
     /// - Parameters:
     ///   - cornerRadius: The corner radius in points.
     ///   - cornerCurve: The corner curve of the border. The default value is `continuous`.
-    ///   - offset: The offset of the border in points. Positive value to make the border outward/bigger, negative value to make the border inward/smaller. The default value is `0`.
+    ///   - offset: The offset of the border in points. Positive value to make the border outward/bigger, negative value
+    ///     to make the border inward/smaller. The default value is `0`.
     case cornerRadius(_ cornerRadius: CGFloat, cornerCurve: CALayerCornerCurve = .continuous, offset: CGFloat = 0)
 
     /// A shape border.
     ///
     /// - Parameters:
     ///   - shape: The shape of the border. If the offset is not 0, the shape should be preferably an `OffsetableShape`.
-    ///   - offset: The offset of the border in points. Positive value to make the border outward/bigger, negative value to make the border inward/smaller. The default value is 0.
+    ///   - offset: The offset of the border in points. Positive value to make the border outward/bigger, negative value
+    ///     to make the border inward/smaller. The default value is 0.
     case shape(_ shape: any Shape, offset: CGFloat = 0)
 
     fileprivate var offset: CGFloat {
@@ -177,9 +174,6 @@ public final class BorderLayer: CALayer {
     }
   }
 
-  /// The mask layer.
-  private var borderMaskLayer: CALayer?
-
   // MARK: - Initialization
 
   override public init() {
@@ -187,15 +181,12 @@ public final class BorderLayer: CALayer {
 
     // turn off implicit animations
     self.strongDelegate = CALayer.DisableImplicitAnimationDelegate.shared
+
+    borderWidth = Constants.defaultBorderWidth
   }
 
   override public init(layer: Any) {
-    guard let layer = layer as? BorderLayer else {
-      fatalError("expect the `layer` to be the same type during a ca animation.") // swiftlint:disable:this fatal_error
-    }
-
     super.init(layer: layer)
-    borderWidthValue = layer.borderWidthValue
   }
 
   @available(*, unavailable)
@@ -208,65 +199,16 @@ public final class BorderLayer: CALayer {
   override public func layoutSublayers() {
     super.layoutSublayers()
 
-    // special case: use layer's border directly if the layer's border can be used directly
-    if case .color(let color) = borderContent,
-       case .cornerRadius(let cornerRadius, let cornerCurve, let offset) = borderMask,
-       usesNativeBorderOffset
-    {
-      // reset border content layer
-      self.borderContentColorLayer?.removeFromSuperlayer()
-      self.borderContentColorLayer = nil
-      self.borderContentGradientLayer?.removeFromSuperlayer()
-      self.borderContentGradientLayer = nil
-      self.borderContentExternalLayer?.removeFromSuperlayer()
-      self.borderContentExternalLayer = nil
-
-      // reset border mask layer
-      self.borderMaskLayer = nil
-      self.mask = nil
-
-      // use layer's border directly
-      super.borderColor = color.cgColor
-      super.borderWidth = borderWidthValue
-      super.cornerRadius = cornerRadius
-      self.cornerCurve = cornerCurve
-      if #available(macOS 15.0, iOS 18.0, tvOS 18.0, visionOS 2.0, *) {
-        self.borderOffset = offset
-      }
-
-      return
-    }
-
-    // normal case: use border content and border mask to create the border
-
-    // 1) set up border content layer
-    let contentExpansion = max(0, borderMask.offset) // extend the content layer's bounds by the border mask's offset so that the border with offset can have effect on it
-
-    switch borderContent {
-    case .color(let color):
-      setupBorderContentColorLayer(color: color, contentExpansion: contentExpansion)
-    case .gradient(let gradient):
-      setupBorderContentGradientLayer(gradient: gradient, contentExpansion: contentExpansion)
-    case .layer(let contentLayer):
-      setupBorderContentExternalLayer(contentLayer: contentLayer, contentExpansion: contentExpansion)
-    }
-
-    // 2) set up border mask layer
-    resetBorderStyle()
-
-    switch borderMask {
-    case .cornerRadius(let cornerRadius, let cornerCurve, let offset):
-      updateMaskLayerForCornerRadius(
-        cornerRadius,
-        cornerCurve: cornerCurve,
-        offset: offset
-      )
-    case .shape(let shape, let offset):
-      updateMaskLayerForShape(
-        shape,
-        offset: offset,
-        contentExpansion: contentExpansion
-      )
+    switch (borderContent, borderMask) {
+    case (.color(let color), .cornerRadius(let cornerRadius, let cornerCurve, let offset)) where usesNativeBorderOffset:
+      setOwnBorder(color: color, cornerRadius: cornerRadius, cornerCurve: cornerCurve, offset: offset)
+      contentLayer = nil
+      mask = nil
+    default:
+      // clear, since the own border has the same width
+      setOwnBorder(color: .clear, cornerRadius: 0, cornerCurve: .continuous, offset: 0)
+      updateContentLayer()
+      updateMaskLayer()
     }
   }
 
@@ -292,176 +234,99 @@ public final class BorderLayer: CALayer {
     }
   }
 
-  /// Setup the border content to be a solid color layer.
-  private func setupBorderContentColorLayer(color: Color, contentExpansion: CGFloat) {
-    // reset unused border content layers
-    self.borderContentGradientLayer?.removeFromSuperlayer()
-    self.borderContentGradientLayer = nil
-    self.borderContentExternalLayer?.removeFromSuperlayer()
-    self.borderContentExternalLayer = nil
-
-    // set up border content color layer
-    let borderContentColorLayer = self.borderContentColorLayer ?? {
-      let colorLayer = CALayer()
-      colorLayer.strongDelegate = CALayer.DisableImplicitAnimationDelegate.shared
-      self.borderContentColorLayer = colorLayer
-      return colorLayer
-    }()
-
-    borderContentColorLayer.background = .color(color)
-    borderContentColorLayer.contentsScale = contentsScale
-
-    addFullSizeSublayer(borderContentColorLayer, expandedBy: contentExpansion)
+  /// Sets the border that Core Animation draws for the layer, with the layer's `borderWidth`.
+  ///
+  /// - Parameters:
+  ///   - color: The color of the border.
+  ///   - cornerRadius: The corner radius of the border.
+  ///   - cornerCurve: The corner curve of the border.
+  ///   - offset: The offset of the border.
+  private func setOwnBorder(color: Color, cornerRadius: CGFloat, cornerCurve: CALayerCornerCurve, offset: CGFloat) {
+    super.borderColor = color.cgColor
+    super.cornerRadius = cornerRadius
+    self.cornerCurve = cornerCurve
+    if #available(macOS 15.0, iOS 18.0, tvOS 18.0, visionOS 2.0, *) {
+      self.borderOffset = offset
+    }
   }
 
-  private func setupBorderContentGradientLayer(gradient: GradientColor, contentExpansion: CGFloat) {
-    // reset unused border content layers
-    self.borderContentColorLayer?.removeFromSuperlayer()
-    self.borderContentColorLayer = nil
-    self.borderContentExternalLayer?.removeFromSuperlayer()
-    self.borderContentExternalLayer = nil
-
-    // set up border content gradient layer
-    let borderContentGradientLayer = self.borderContentGradientLayer ?? {
-      let gradientLayer = CAGradientLayer()
-      gradientLayer.strongDelegate = CALayer.DisableImplicitAnimationDelegate.shared
-      self.borderContentGradientLayer = gradientLayer
-      return gradientLayer
-    }()
-
-    borderContentGradientLayer.setBackgroundGradientColor(gradient)
-    borderContentGradientLayer.contentsScale = contentsScale
-
-    addFullSizeSublayer(borderContentGradientLayer, expandedBy: contentExpansion)
+  /// How far the content reaches past the layer's bounds, to be under a border with a positive offset.
+  private var contentExpansion: CGFloat {
+    max(0, borderMask.offset)
   }
 
-  private func setupBorderContentExternalLayer(contentLayer: CALayer, contentExpansion: CGFloat) {
-    // reset unused border content layers
-    self.borderContentColorLayer?.removeFromSuperlayer()
-    self.borderContentColorLayer = nil
-    self.borderContentGradientLayer?.removeFromSuperlayer()
-    self.borderContentGradientLayer = nil
-
-    // replace the previous external content layer when switching to a different one
-    if let existingExternalLayer = self.borderContentExternalLayer, existingExternalLayer !== contentLayer {
-      existingExternalLayer.removeFromSuperlayer()
-      self.borderContentExternalLayer = nil
-    }
-
-    // set up border content external layer
-    if contentLayer.superlayer !== self {
-      contentLayer.removeFromSuperlayer()
-    }
-    self.borderContentExternalLayer = contentLayer
-
-    // turn off implicit animations
-    if contentLayer.delegate == nil {
-      contentLayer.strongDelegate = CALayer.DisableImplicitAnimationDelegate.shared
-    } else if contentLayer.strongDelegate !== CALayer.DisableImplicitAnimationDelegate.shared {
-      ChouTi.assertFailure("border content layer's delegate should be nil", metadata: [
-        "layer": "\(contentLayer)",
-        "layer.delegate": String(describing: contentLayer.delegate),
-      ])
+  private func updateContentLayer() {
+    let contentLayer: CALayer
+    switch borderContent {
+    case .color(let color):
+      fillLayer.background = .color(color)
+      contentLayer = fillLayer
+    case .gradient(let gradient):
+      fillLayer.background = .gradient(gradient)
+      contentLayer = fillLayer
+    case .layer(let layer):
+      disableImplicitAnimations(of: layer)
+      contentLayer = layer
     }
 
     contentLayer.contentsScale = contentsScale
-
     addFullSizeSublayer(contentLayer, expandedBy: contentExpansion)
+    self.contentLayer = contentLayer
   }
 
-  private func resetBorderStyle() {
-    // clear, not black: Core Animation can draw this layer's own border with the width from the `borderWidth` getter,
-    // which returns the configured width rather than the 0 set below
-    // TODO: this is a stopgap. Store the configured width in `super.borderWidth` and remove the `borderWidth` getter
-    // override, so the getter and the stored value can't disagree.
-    super.borderColor = Color.clear.cgColor
-    super.borderWidth = 0
-    super.cornerRadius = 0
-    self.cornerCurve = .continuous
-    if #available(macOS 15.0, iOS 18.0, tvOS 18.0, visionOS 2.0, *) {
-      self.borderOffset = 0
-    }
-  }
-
-  private func updateMaskLayerForCornerRadius(_ cornerRadius: CGFloat,
-                                              cornerCurve: CALayerCornerCurve,
-                                              offset: CGFloat)
-  {
-    let borderMaskLayer: CALayer
-    if let existingMaskLayer = self.borderMaskLayer, (existingMaskLayer as? MaskShapeLayer) == nil {
-      borderMaskLayer = existingMaskLayer
-    } else {
-      let newMaskLayer = CALayer()
-      newMaskLayer.strongDelegate = CALayer.DisableImplicitAnimationDelegate.shared
-      self.borderMaskLayer = newMaskLayer
-      borderMaskLayer = newMaskLayer
-    }
-
-    // Pre-iOS 18/macOS 15 compatibility mode emulates borderOffset by moving and resizing the mask layer.
-    setFullSizeMask(borderMaskLayer, expandedBy: usesNativeBorderOffset ? 0 : offset)
-    borderMaskLayer.contentsScale = contentsScale
-
-    borderMaskLayer.cornerRadius = usesNativeBorderOffset ? cornerRadius : max(0, cornerRadius + offset)
-    borderMaskLayer.borderWidth = borderWidthValue
-    borderMaskLayer.cornerCurve = cornerCurve
-    if usesNativeBorderOffset, #available(macOS 15.0, iOS 18.0, tvOS 18.0, visionOS 2.0, *) {
-      borderMaskLayer.borderOffset = offset
+  private func disableImplicitAnimations(of layer: CALayer) {
+    if layer.delegate == nil {
+      layer.strongDelegate = CALayer.DisableImplicitAnimationDelegate.shared
+    } else if layer.strongDelegate !== CALayer.DisableImplicitAnimationDelegate.shared {
+      ChouTi.assertFailure("border content layer's delegate should be nil", metadata: [
+        "layer": "\(layer)",
+        "layer.delegate": String(describing: layer.delegate),
+      ])
     }
   }
 
-  private func updateMaskLayerForShape(_ shape: any Shape,
-                                       offset: CGFloat,
-                                       contentExpansion: CGFloat)
-  {
-    let borderMaskLayer: MaskShapeLayer
-    if let existingMaskLayer = self.borderMaskLayer as? MaskShapeLayer {
-      borderMaskLayer = existingMaskLayer
-    } else {
-      borderMaskLayer = MaskShapeLayer()
-      borderMaskLayer.fillColor = nil // no fill, only stroke
-      borderMaskLayer.strokeColor = Color.black.cgColor // stroke to create border ring
-      borderMaskLayer.fillRule = .nonZero
-      self.borderMaskLayer = borderMaskLayer
-    }
-
-    setFullSizeMask(borderMaskLayer, expandedBy: contentExpansion)
-    borderMaskLayer.contentsScale = contentsScale
-
-    let maskPath: (CGRect) -> CGPath
-    if let offsetableShape = shape as? (any OffsetableShape) {
-      // offsetable shape
-      maskPath = { borderMaskLayerBounds in
-        // Expanded logic:
-        // ```
-        // if offset > 0 {
-        //   // border mask layer is expanded, should use the original bounds
-        //   offsetableShape.path(in: borderMaskLayerBounds.expanded(by: -offset), offset: offset)
-        // } else {
-        //   // border mask layer doesn't shrink, can just use the bounds directly
-        //   offsetableShape.path(in: borderMaskLayerBounds, offset: offset)
-        // }
-        // ```
-
-        // Simplified logic:
-        offsetableShape.path(in: borderMaskLayerBounds.expanded(by: -max(0, offset)), offset: offset)
-      }
-    } else {
-      // not offsetable shape
-      if offset >= 0 {
-        // the border mask layer is expanded, use the expanded bounds directly
-        maskPath = shape.path(in:)
+  private func updateMaskLayer() {
+    switch borderMask {
+    case .cornerRadius(let cornerRadius, let cornerCurve, let offset):
+      let maskLayer = mask as? BaseCALayer ?? BaseCALayer()
+      maskLayer.contentsScale = contentsScale
+      maskLayer.borderWidth = borderWidth
+      maskLayer.cornerCurve = cornerCurve
+      if usesNativeBorderOffset, #available(macOS 15.0, iOS 18.0, tvOS 18.0, visionOS 2.0, *) {
+        maskLayer.cornerRadius = cornerRadius
+        maskLayer.borderOffset = offset
+        setFullSizeMask(maskLayer)
       } else {
-        // the border mask layer doesn't shrink, should use the shrunk bounds
-        maskPath = { bounds in shape.path(in: bounds.expanded(by: offset)) }
+        // a border can't be offset on these systems, so the mask layer has the size and the corners of the offset border
+        maskLayer.cornerRadius = max(0, cornerRadius + offset)
+        setFullSizeMask(maskLayer, expandedBy: offset)
+      }
+
+    case .shape(let shape, let offset):
+      let maskLayer = mask as? ShapeRingLayer ?? ShapeRingLayer()
+      maskLayer.contentsScale = contentsScale
+      maskLayer.ringWidth = borderWidth
+      setFullSizeMask(maskLayer, expandedBy: contentExpansion)
+      maskLayer.outerPath = { [contentExpansion] maskBounds in
+        let bounds = maskBounds.expanded(by: -contentExpansion)
+        if let shape = shape as? any OffsetableShape {
+          return shape.path(in: bounds, offset: offset)
+        } else {
+          return shape.path(in: bounds.expanded(by: offset))
+        }
       }
     }
-    borderMaskLayer.maskPath = maskPath
-
-    borderMaskLayer.lineWidth = 2 * borderWidthValue // double width so half is inside, half is outside
   }
 
   // TODO: support animations
   // public func animate() {}
+
+  // MARK: - Constants
+
+  private enum Constants {
+
+    static let defaultBorderWidth: CGFloat = 1
+  }
 }
 
 // MARK: - Testing
@@ -482,56 +347,42 @@ extension BorderLayer.Test {
 
 #endif
 
-// MARK: - MaskShapeLayer
+// MARK: - ShapeRingLayer
 
-/// A masked shape layer.
-///
-/// - The layer's path is set to the mask path.
-/// - The layer has a mask that clips the layer's content to the mask path.
-/// - The layer is a shape layer, it can set stroke, fill, etc.
-///
-/// With a stroke set, the layer can render a border ring.
-///
-/// The paths follow the layer's size.
-private class MaskShapeLayer: CAShapeLayer {
+/// A layer that draws a ring along the inside of a path. The path follows the layer's size.
+private final class ShapeRingLayer: BaseCAShapeLayer {
 
-  /// Returns the mask path for the bounds of the layer.
-  var maskPath: (CGRect) -> CGPath = { CGPath(rect: $0, transform: nil) } {
+  /// Returns the outer edge of the ring for the bounds of the layer.
+  var outerPath: (CGRect) -> CGPath = { CGPath(rect: $0, transform: nil) } {
     didSet {
       updateSizedPaths()
     }
   }
 
-  override var contentsScale: CGFloat {
-    get {
-      return super.contentsScale
+  /// The width of the ring.
+  var ringWidth: CGFloat = 0 {
+    didSet {
+      lineWidth = 2 * ringWidth // the line is centered on the path, and the mask cuts off its outer half
     }
-    set {
-      super.contentsScale = newValue
-      mask?.contentsScale = newValue
+  }
+
+  override var contentsScale: CGFloat {
+    didSet {
+      mask?.contentsScale = contentsScale
     }
   }
 
   override init() {
     super.init()
 
-    // disable implicit animations
-    strongDelegate = CALayer.DisableImplicitAnimationDelegate.shared
+    fillColor = nil
+    strokeColor = Color.black.cgColor
 
-    // set up mask layer
-    //
-    // order matters here, the layer's own path comes before the mask, which observes the layer's properties, so that the
-    // interceptor only changes this layer's class instead of `CALayer`'s methods, see `InstanceMethodInterceptor`
+    // order matters here, the layer's own path comes before the mask, which observes the layer's properties, so that
+    // the interceptor only changes this layer's class instead of `CALayer`'s methods, see `InstanceMethodInterceptor`
     updateSizedPaths()
-    let maskLayer = BaseCAShapeLayer()
-    setFullSizeMask(maskLayer)
+    setFullSizeMask(BaseCAShapeLayer())
     updateSizedPaths()
-  }
-
-  @available(*, unavailable)
-  required init?(coder: NSCoder) {
-    // swiftlint:disable:next fatal_error
-    fatalError("init(coder:) is unavailable")
   }
 
   override init(layer: Any) {
@@ -539,7 +390,7 @@ private class MaskShapeLayer: CAShapeLayer {
   }
 
   private func updateSizedPaths() {
-    let sizedPath = { [maskPath] size in maskPath(CGRect(origin: .zero, size: size)) }
+    let sizedPath = { [outerPath] size in outerPath(CGRect(origin: .zero, size: size)) }
     self.sizedPath = sizedPath
     (mask as? BaseCAShapeLayer)?.sizedPath = sizedPath
   }

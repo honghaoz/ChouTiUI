@@ -38,6 +38,21 @@ import ChouTiTest
 
 class BorderLayerTests: XCTestCase {
 
+  func test_defaults() {
+    // given: a border that isn't set up
+    let layer = BorderLayer()
+    layer.frame = CGRect(x: 0, y: 0, width: 100, height: 60)
+
+    // when: layout the layer
+    layer.layoutIfNeeded()
+
+    // then: it's a 1 point border without round corners, which the layer or its mask has
+    let borderedLayer = layer.mask ?? layer
+    expect(layer.borderContent) == .color(.black)
+    expect(borderedLayer.borderWidth) == 1
+    expect(borderedLayer.cornerRadius) == 0
+  }
+
   // MARK: - Border Content Invalidation
 
   /// Verifies changing `borderContent` marks the layer dirty so the next layout cycle picks up the new content.
@@ -82,10 +97,6 @@ class BorderLayerTests: XCTestCase {
   // MARK: - Border Width
 
   /// Verifies `borderWidth` reads back the value set, regardless of the rendering mode.
-  ///
-  /// Regression context:
-  /// The getter used to return `super.borderWidth`, which is 0 before the first layout and is reset to 0 by the mask-based
-  /// rendering mode, so `borderWidth` didn't round-trip the value set.
   func test_borderWidth_getter_returnsSetValue() {
     // given: a border layer using the mask-based rendering mode
     let layer = makeBorderLayer(usesNativeBorderOffset: false)
@@ -102,12 +113,239 @@ class BorderLayerTests: XCTestCase {
     // then: the getter returns the set value before any layout
     expect(layer.borderWidth) == 4
 
-    // when: layout runs in the mask-based rendering mode, which resets `super.borderWidth` to 0
+    // when: layout runs in the mask-based rendering mode
     layer.layoutIfNeeded()
 
     // then: the mask-based mode is in effect and the getter still returns the set value
     expect(layer.mask) != nil
     expect(layer.borderWidth) == 4
+  }
+
+  func test_borderWidth_change_triggersLayout() {
+    // given: a laid-out border
+    let layer = makeBorderLayer()
+    layer.frame = CGRect(x: 0, y: 0, width: 100, height: 60)
+    layer.borderWidth = 4
+    layer.layoutIfNeeded()
+
+    // when: the same width is set again
+    layer.borderWidth = 4
+
+    // then: layout isn't invalidated
+    expect(layer.needsLayout()) == false
+
+    // when: the width changes
+    layer.borderWidth = 6
+
+    // then: the border has the new width after layout
+    expect(layer.needsLayout()) == true
+    layer.layoutIfNeeded()
+    expect(layer.mask?.borderWidth) == 6
+  }
+
+  func test_borderWidth_animation() throws {
+    // given: a border that the layer draws itself, in a window
+    let window = TestWindow()
+    window.orderInOffScreen()
+    defer { window.orderOutOffScreen() }
+    let layer = makeBorderLayer(usesNativeBorderOffset: true)
+    layer.frame = CGRect(x: 0, y: 0, width: 100, height: 60)
+    layer.borderWidth = 10
+    layer.borderContent = .color(.red)
+    layer.borderMask = .cornerRadius(12)
+    window.layer.addSublayer(layer)
+    wait(timeout: 0.05)
+
+    // when: the width animates, held at a quarter of the way
+    let animation = CABasicAnimation(keyPath: "borderWidth")
+    animation.fromValue = 2
+    animation.toValue = 10
+    animation.duration = 1
+    animation.beginTime = 1e-9
+    layer.speed = 0
+    layer.timeOffset = 0.25
+    layer.add(animation, forKey: "borderWidth")
+    CATransaction.flush()
+
+    // then: the layer on screen has the width on the way
+    try expect(layer.presentation().unwrap().borderWidth).to(beApproximatelyEqual(to: 4, within: 0.01))
+    expect(layer.borderWidth) == 10
+  }
+
+  // MARK: - Border Content Layer
+
+  func test_contentLayer_colorAndGradient_shareLayer() throws {
+    // given: a masked border with a color
+    let gradient = LinearGradientColor(colors: [.red, .green], locations: [0, 1])
+    let layer = makeBorderLayer()
+    layer.frame = CGRect(x: 0, y: 0, width: 100, height: 60)
+    layer.borderContent = .color(.blue)
+    layer.borderMask = .shape(Capsule())
+    layer.layoutIfNeeded()
+    let contentLayer = try (layer.sublayers?.first).unwrap()
+    expect(contentLayer.background) == .color(.blue)
+
+    // when: the content changes to a gradient
+    layer.borderContent = .gradient(.linearGradient(gradient))
+    layer.layoutIfNeeded()
+
+    // then: the same layer shows the gradient
+    expect(layer.sublayers) == [contentLayer]
+    expect(contentLayer.background) == .linearGradient(gradient)
+
+    // when: the content changes back to a color
+    layer.borderContent = .color(.red)
+    layer.layoutIfNeeded()
+
+    // then: the same layer shows the color, without the gradient
+    expect(layer.sublayers) == [contentLayer]
+    expect(contentLayer.background) == .color(.red)
+    expect(contentLayer.sublayers?.count ?? 0) == 0
+  }
+
+  func test_contentLayer_removed_whenLayerDrawsBorder() {
+    let externalLayer = CALayer()
+    for borderContent in [BorderLayer.BorderContent.gradient(.linearGradient(LinearGradientColor(colors: [.red, .green], locations: [0, 1]))), .layer(externalLayer)] {
+      // given: a masked border
+      let layer = makeBorderLayer(usesNativeBorderOffset: true)
+      layer.frame = CGRect(x: 0, y: 0, width: 100, height: 60)
+      layer.borderWidth = 4
+      layer.borderContent = borderContent
+      layer.borderMask = .cornerRadius(12)
+      layer.layoutIfNeeded()
+      expect(layer.sublayers?.count) == 1
+      expect(layer.mask) != nil
+
+      // when: the content changes to a color, which the layer draws itself
+      layer.borderContent = .color(.red)
+      layer.layoutIfNeeded()
+
+      // then: the content layer and the mask are gone
+      expect(layer.sublayers?.count ?? 0) == 0
+      expect(layer.mask) == nil
+      expect(layer.borderColor) == Color.red.cgColor
+      expect(layer.cornerRadius) == 12
+    }
+    expect(externalLayer.superlayer) == nil
+  }
+
+  func test_contentLayer_externalLayer_withDelegate() {
+    // given: a content layer that has a delegate of its own
+    class Delegate: NSObject, CALayerDelegate {}
+    let delegate = Delegate()
+    let contentLayer = CALayer()
+    contentLayer.delegate = delegate
+    let layer = makeBorderLayer()
+    layer.frame = CGRect(x: 0, y: 0, width: 100, height: 60)
+    layer.borderContent = .layer(contentLayer)
+
+    // then: it asserts, and the content layer keeps its delegate
+    var assertionMessage: String?
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessage = message
+    }
+    layer.layoutIfNeeded()
+    Assert.resetTestAssertionFailureHandler()
+    expect(assertionMessage) == "border content layer's delegate should be nil"
+    expect(contentLayer.delegate) === delegate
+    expect(contentLayer.superlayer) === layer
+  }
+
+  // MARK: - Border Mask Layer
+
+  func test_maskLayer_changesBetweenCornerRadiusAndShape() throws {
+    // given: a border with a corner radius mask
+    let layer = makeBorderLayer()
+    layer.frame = CGRect(x: 0, y: 0, width: 100, height: 60)
+    layer.borderWidth = 4
+    layer.borderMask = .cornerRadius(12)
+    layer.layoutIfNeeded()
+    let cornerRadiusMask = try layer.mask.unwrap()
+
+    // when: only the corner radius changes
+    layer.borderMask = .cornerRadius(16)
+    layer.layoutIfNeeded()
+
+    // then: the mask layer stays
+    expect(layer.mask) === cornerRadiusMask
+    expect(cornerRadiusMask.cornerRadius) == 16
+
+    // when: the mask changes to a shape
+    layer.borderMask = .shape(Ellipse())
+    layer.layoutIfNeeded()
+
+    // then: a line along the shape masks the border, of which the inner half shows
+    let shapeMask = try (layer.mask as? CAShapeLayer).unwrap()
+    expect(shapeMask.lineWidth) == 8
+    expect(shapeMask.fillColor) == nil
+    expect(shapeMask.path) == Ellipse().path(in: layer.bounds)
+    expect((shapeMask.mask as? CAShapeLayer)?.path) == Ellipse().path(in: layer.bounds)
+
+    // when: the scale changes
+    layer.contentsScale = 3
+    layer.setNeedsLayout()
+    layer.layoutIfNeeded()
+
+    // then: the shapes are drawn at that scale
+    expect(shapeMask.contentsScale) == 3
+    expect(shapeMask.mask?.contentsScale) == 3
+
+    // when: the mask changes back to a corner radius
+    layer.borderMask = .cornerRadius(8)
+    layer.layoutIfNeeded()
+
+    // then: the mask has the border again
+    expect(layer.mask as? CAShapeLayer) == nil
+    expect(layer.mask?.cornerRadius) == 8
+    expect(layer.mask?.borderWidth) == 4
+  }
+
+  func test_shape_notOffsetable() throws {
+    /// A rectangle without support for an offset.
+    struct FixedRectangle: Shape {
+      func path(in rect: CGRect) -> CGPath {
+        CGPath(rect: rect, transform: nil)
+      }
+    }
+
+    for (offset, expansion) in [(8.0, 8.0), (0, 0), (-8, 0)] {
+      // given: a border with a shape that can't be offset
+      let layer = makeBorderLayer()
+      layer.frame = CGRect(x: 0, y: 0, width: 100, height: 60)
+      layer.borderMask = .shape(FixedRectangle(), offset: offset)
+
+      // when: layout the layer
+      layer.layoutIfNeeded()
+
+      // then: the shape is made for the offset bounds
+      let maskLayer = try (layer.mask as? CAShapeLayer).unwrap()
+      expect(maskLayer.frame) == layer.bounds.expanded(by: expansion)
+      let pathBounds = try maskLayer.path.unwrap().boundingBoxOfPath
+      expect(maskLayer.convert(pathBounds, to: layer)) == layer.bounds.expanded(by: offset)
+    }
+  }
+
+  // MARK: - Unsupported Properties
+
+  func test_unsupportedProperties() {
+    // given: a border
+    var assertionMessages: [String] = []
+    Assert.setTestAssertionFailureHandler { message, _, _, _, _ in
+      assertionMessages.append(message)
+    }
+    let layer = makeBorderLayer()
+
+    // when: setting the properties that the border manages
+    layer.borderColor = Color.red.cgColor
+    layer.cornerRadius = 10
+    Assert.resetTestAssertionFailureHandler()
+
+    // then: it asserts and they don't change
+    expect(assertionMessages) == [
+      "borderColor is not supported on BorderLayer, use borderContent instead.",
+      "cornerRadius is not supported on BorderLayer, use borderMask instead.",
+    ]
+    expect(layer.cornerRadius) == 0
   }
 
   /// Verifies switching `.layer(A)` to `.layer(B)` removes A so it does not leak as a permanent sublayer.
@@ -124,7 +362,6 @@ class BorderLayerTests: XCTestCase {
     layer.layoutIfNeeded()
 
     expect(layerA.superlayer) === layer
-    expect(DynamicLookup(layer).keyPath("borderContentExternalLayer") as CALayer?) === layerA
 
     // when: border content switches to a different external layer B
     layer.borderContent = .layer(layerB)
@@ -133,7 +370,6 @@ class BorderLayerTests: XCTestCase {
     // then: A is detached and B is the only tracked external content layer
     expect(layerA.superlayer) == nil
     expect(layerB.superlayer) === layer
-    expect(DynamicLookup(layer).keyPath("borderContentExternalLayer") as CALayer?) === layerB
     expect(layer.sublayers?.contains(layerA) ?? false) == false
     expect(layer.sublayers?.contains(layerB) ?? false) == true
   }
@@ -163,12 +399,6 @@ class BorderLayerTests: XCTestCase {
     if #available(macOS 15.0, iOS 18.0, tvOS 18.0, visionOS 2.0, *) {
       expect(layer.borderOffset) == 0
     }
-
-    // then: the layer's internal layers should be nil
-    expect(DynamicLookup(layer).keyPath("borderContentColorLayer") as CALayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderContentGradientLayer") as CAGradientLayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderContentExternalLayer") as CALayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderMaskLayer") as CALayer?) == nil
   }
 
   func test_solidColor_cornerRadius_zeroOffset_useMaskLayer() throws {
@@ -197,12 +427,6 @@ class BorderLayerTests: XCTestCase {
     if #available(macOS 15.0, iOS 18.0, tvOS 18.0, visionOS 2.0, *) {
       expect(layer.borderOffset) == 0
     }
-
-    // then: the layer's internal layers should be set as expected
-    expect(DynamicLookup(layer).keyPath("borderContentColorLayer") as CALayer?) === contentLayer
-    expect(DynamicLookup(layer).keyPath("borderContentGradientLayer") as CAGradientLayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderContentExternalLayer") as CALayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderMaskLayer") as CALayer?) === maskLayer
   }
 
   func test_solidColor_cornerRadius_positiveOffset_useNativeBorderOffset() {
@@ -228,12 +452,6 @@ class BorderLayerTests: XCTestCase {
     if #available(macOS 15.0, iOS 18.0, tvOS 18.0, visionOS 2.0, *) {
       expect(layer.borderOffset) == 3
     }
-
-    // then: the layer's internal layers should be nil
-    expect(DynamicLookup(layer).keyPath("borderContentColorLayer") as CALayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderContentGradientLayer") as CAGradientLayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderContentExternalLayer") as CALayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderMaskLayer") as CALayer?) == nil
   }
 
   func test_solidColor_cornerRadius_positiveOffset_useMaskLayer() throws {
@@ -262,12 +480,6 @@ class BorderLayerTests: XCTestCase {
     if #available(macOS 15.0, iOS 18.0, tvOS 18.0, visionOS 2.0, *) {
       expect(layer.borderOffset) == 0
     }
-
-    // then: the layer's internal layers should be set as expected
-    expect(DynamicLookup(layer).keyPath("borderContentColorLayer") as CALayer?) === contentLayer
-    expect(DynamicLookup(layer).keyPath("borderContentGradientLayer") as CAGradientLayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderContentExternalLayer") as CALayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderMaskLayer") as CALayer?) === maskLayer
   }
 
   func test_solidColor_cornerRadius_negativeOffset_useNativeBorderOffset() {
@@ -293,12 +505,6 @@ class BorderLayerTests: XCTestCase {
     if #available(macOS 15.0, iOS 18.0, tvOS 18.0, visionOS 2.0, *) {
       expect(layer.borderOffset) == -3
     }
-
-    // then: the layer's internal layers should be nil
-    expect(DynamicLookup(layer).keyPath("borderContentColorLayer") as CALayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderContentGradientLayer") as CAGradientLayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderContentExternalLayer") as CALayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderMaskLayer") as CALayer?) == nil
   }
 
   func test_solidColor_cornerRadius_negativeOffset_useMaskLayer() throws {
@@ -327,12 +533,6 @@ class BorderLayerTests: XCTestCase {
     if #available(macOS 15.0, iOS 18.0, tvOS 18.0, visionOS 2.0, *) {
       expect(layer.borderOffset) == 0
     }
-
-    // then: the layer's internal layers should be set as expected
-    expect(DynamicLookup(layer).keyPath("borderContentColorLayer") as CALayer?) === contentLayer
-    expect(DynamicLookup(layer).keyPath("borderContentGradientLayer") as CAGradientLayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderContentExternalLayer") as CALayer?) == nil
-    expect(DynamicLookup(layer).keyPath("borderMaskLayer") as CALayer?) === maskLayer
   }
 
   // MARK: - Gradient + Corner Radius
@@ -365,9 +565,8 @@ class BorderLayerTests: XCTestCase {
     expect(layer.mask?.cornerRadius) == 16
   }
 
-  /// Core Animation can draw the layer's own border with the width from the `borderWidth` getter, which returns the
-  /// configured width even though the mask-based rendering mode sets `super.borderWidth` to 0. The layer's own border
-  /// color must be clear so that border doesn't cover the masked border content.
+  /// The layer keeps its border width in the mask-based rendering mode, so the layer's own border color must be clear.
+  /// Otherwise, the layer's own border covers the border content.
   func test_gradient_cornerRadius_ownBorderIsClear() {
     // given: a gradient border, which renders with the mask-based mode
     let layer = makeBorderLayer(usesNativeBorderOffset: true)
