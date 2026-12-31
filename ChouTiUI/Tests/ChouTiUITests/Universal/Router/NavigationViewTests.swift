@@ -361,6 +361,51 @@ class NavigationViewTests: XCTestCase {
     expect(secondRecorder.events) == [.viewWillAppear, .viewDidAppear]
   }
 
+  #if canImport(AppKit)
+  func test_click_popping() throws {
+    // given: a root page with a button that pushes a page, under a page that slides out
+    let root = PlainPage()
+    let (navigationView, window) = makeNavigationViewInWindow(rootPage: root)
+    defer { window.close() }
+    let nextPage = PlainPage()
+    let button = ButtonView(frame: CGRect(x: 0, y: 200, width: 300, height: 44))
+    button.configure(
+      content: { _, _ in ColorNode(.red) },
+      onTap: { [weak navigationView] in
+        navigationView?.push(nextPage, animated: true, completion: nil)
+      }
+    )
+    root.addSubview(button)
+    navigationView.push(PlainPage(), animated: false, completion: nil)
+    var isPopped = false
+    navigationView.pop(animated: true, completion: { isPopped = true })
+    root.layoutSubtreeIfNeeded()
+
+    // when: the button is clicked right away
+    let nsWindow = try button.window.unwrap()
+    let location = button.convert(CGPoint(x: 150, y: 22), to: nil)
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+      let event = NSEvent.mouseEvent(
+        with: type,
+        location: location,
+        modifierFlags: [],
+        timestamp: ProcessInfo.processInfo.systemUptime,
+        windowNumber: nsWindow.windowNumber,
+        context: nil,
+        eventNumber: 0,
+        clickCount: 1,
+        pressure: 1
+      )
+      try nsWindow.sendEvent(event.unwrap())
+    }
+
+    // then: it pushes its page before the pop ends
+    expect(isPopped) == false
+    expect(navigationView.pages.last) === nextPage
+    expect(isPopped).toEventually(beTrue())
+  }
+  #endif
+
   func test_push_poppingPage_underPushedPage() throws {
     // given: a visible navigation view in a window, with a page that slides out under a page pushed after the pop
     let root = PlainPage()

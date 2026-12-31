@@ -350,6 +350,27 @@ enum PageTransition {
     shownPosition(of: layer, with: transitionSlides(of: layer))
   }
 
+  #if canImport(UIKit)
+  /// Returns the point of a layer that a touch lands on, from where the layer shows while a transition slides it in.
+  ///
+  /// The point is where the touch would be with the layer in its place, as hit testing goes by the views' frames, which
+  /// are where the transition ends. A layer that is still far from its place takes no touch, since a button tracks a
+  /// press by its frame, so it would drop the tap as it ends.
+  ///
+  /// - Parameters:
+  ///   - point: Where the touch is, in the superlayer of the layer.
+  ///   - layer: The layer.
+  /// - Returns: The point, in the superlayer of the layer, or `nil` if the layer is still far from its place.
+  static func touchPoint(_ point: CGPoint, on layer: CALayer) -> CGPoint? {
+    let shownPosition = shownPosition(of: layer)
+    let offset = CGPoint(x: shownPosition.x - layer.position.x, y: shownPosition.y - layer.position.y)
+    guard abs(offset.x) <= Constants.maximumTouchableOffset else {
+      return nil
+    }
+    return CGPoint(x: point.x - offset.x, y: point.y - offset.y)
+  }
+  #endif
+
   /// Returns the position that a layer shows with its transition's slides as they are now, at the moment that it's
   /// called, also once a catch took the slides away.
   ///
@@ -581,6 +602,12 @@ enum PageTransition {
     /// The distance, in points, under which a layer shows at rest: a slide ends once less of it is left, and a slide
     /// from a caught layer that close starts at rest.
     static let minimumDistance: CGFloat = 0.5
+
+    #if canImport(UIKit)
+    /// The distance from its place beyond which a layer that slides in doesn't take touches yet, well inside how far past
+    /// its frame a button keeps a press.
+    static let maximumTouchableOffset: CGFloat = 30
+    #endif
 
     /// The change of opacity under which a layer shows at rest: a fade from a caught layer ends once less of it is left,
     /// and starts at rest when it's that close.
