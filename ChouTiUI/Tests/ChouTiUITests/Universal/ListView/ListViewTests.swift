@@ -718,6 +718,44 @@ class ListViewTests: XCTestCase {
     expect(Set(listView.iconViews)) == iconViews
   }
 
+  func test_reuse_slowScroll() {
+    // given: lists of rows with icons, and of rows with custom content
+    let icon = makeImage(size: CGSize(width: 20, height: 20))
+    let makeRows: [(Int) -> ListRow] = [
+      { ListRow(id: "\($0)", icon: icon, title: "\($0)", action: {}) },
+      { index in
+        ListRow(
+          id: "\(index)",
+          content: { _ in ViewNode<ImageView>(update: { view, _ in view.image = icon }).frame(20) },
+          action: {}
+        )
+        .reuseId("icon")
+      },
+    ]
+    for makeRow in makeRows {
+      let listView = ListView(rows: (0 ..< 100).map(makeRow))
+      listView.renderablePool = RenderablePool()
+      let window = RouterTestWindow(view: listView)
+      defer { window.close() }
+      listView.refresh(animated: false)
+
+      // when: it scrolls by less than a row at a time, so that a button waits for its next row
+      var buttons: Set<ButtonView> = []
+      var iconViews: Set<ImageView> = []
+      for step in 0 ..< 60 {
+        listView.contentOffset.y = CGFloat(step) * 16
+        listView.layoutIfNeeded()
+        wait(timeout: 0.001)
+        buttons.formUnion(listView.listButtons)
+        iconViews.formUnion(listView.iconViews)
+      }
+
+      // then: the rows on the screen, with one that scrolls in, show in the same views
+      expect(buttons.count) == 11
+      expect(iconViews.count) == 11
+    }
+  }
+
   func test_reuse_customContent() {
     // given: a list of rows that each make their own view, also with an id that they share
     for sharesId in [false, true] {

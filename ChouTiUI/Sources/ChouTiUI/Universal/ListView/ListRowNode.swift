@@ -144,8 +144,10 @@ extension ListRow {
         guard let button = renderable.view as? ButtonView else {
           return
         }
-        // the view can wait for its next row for long, so it doesn't keep this row, whose action can hold on to a page
-        button.configure(content: { _, _ in Empty() }, onTap: {})
+        // the view can wait for its next row for long, so it doesn't keep this row, whose action can hold on to a page.
+        // it keeps its content, so that the next row updates the views in it instead of making new ones
+        let content = makeButtonContent(shownHighlight: nil, fades: false)
+        button.configure(content: { _, _ in content }, onTap: {})
         // without an animation, so that the highlight of this row doesn't fade out on the next one
         button.setNeedsRefresh(animated: false)
         // the refresh doesn't end a fade that is running
