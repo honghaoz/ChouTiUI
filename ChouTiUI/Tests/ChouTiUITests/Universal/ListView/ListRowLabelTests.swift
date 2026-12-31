@@ -155,15 +155,6 @@ class ListRowLabelTests: XCTestCase {
     ListRowLabel(icon: icon, title: "Title", subtitle: subtitle, detail: detail, accessory: accessory)
   }
 
-  private func makeImage(size: CGSize) -> Image {
-    #if canImport(AppKit)
-    return NSImage(size: size)
-    #endif
-    #if canImport(UIKit)
-    return UIGraphicsImageRenderer(size: size).image { _ in }
-    #endif
-  }
-
   /// Makes a view that shows a label's node, as wide as a phone, and renders it.
   ///
   /// - Parameter node: The block that makes the node.

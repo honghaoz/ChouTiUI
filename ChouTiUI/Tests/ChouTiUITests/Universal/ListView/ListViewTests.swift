@@ -655,37 +655,134 @@ class ListViewTests: XCTestCase {
     #endif
   }
 
-  func test_reuse_customContent() {
-    // given: a list of rows that each make their own view
-    let listView = ListView(rows: (0 ..< 100).map { index in
+  func test_reuse_mixedRows() {
+    // given: a list longer than its view, whose rows have different parts and all scroll into the views of other rows
+    let icons = [CGSize(width: 20, height: 20), CGSize(width: 30, height: 30)].map(makeImage(size:))
+    let rows = (0 ..< 100).map { index in
       ListRow(
         id: "\(index)",
-        content: { _ in
-          ViewNode<NamedView>(make: { context in
-            NamedView(name: "\(index)", frame: context.initialFrame ?? .zero)
-          })
-          .frame(width: .flexible, height: 48)
-        },
+        icon: index % 3 == 0 ? nil : icons[index % 2],
+        title: "Title \(index)",
+        subtitle: index % 4 == 0 ? "Subtitle \(index)" : nil,
+        detail: index % 5 == 0 ? "Detail \(index)" : nil,
+        accessory: [.arrow, .none, .checkmark][index % 8 / 3],
         action: {}
       )
-    })
+    }
+    func makeList(pool: RenderablePool?) -> (ListView, RouterTestWindow) {
+      let listView = ListView(rows: rows)
+      listView.renderablePool = pool
+      let window = RouterTestWindow(view: listView)
+      listView.refresh(animated: false)
+      return (listView, window)
+    }
+    let (listView, window) = makeList(pool: RenderablePool())
+    defer { window.close() }
+    let (otherListView, otherWindow) = makeList(pool: nil)
+    defer { otherWindow.close() }
+    let buttons = Set(listView.listButtons)
+
+    for firstRow in [13, 27, 5] {
+      // when: both lists scroll
+      for listView in [listView, otherListView] {
+        listView.contentOffset.y = CGFloat(firstRow) * 48
+        listView.layoutIfNeeded()
+        listView.listButtons.forEach { $0.layoutIfNeeded() }
+      }
+
+      // then: the rows in reused views look like the rows in new ones
+      expect(Set(listView.listButtons).subtracting(buttons)) == []
+      expect(listView.listButtons.map(\.rowParts)) == otherListView.listButtons.map(\.rowParts)
+      expect(listView.listButtons.first?.rowParts.contains { $0.contains("Title \(firstRow)") }) == true
+    }
+  }
+
+  func test_reuse_icons() {
+    // given: a list of rows with icons
+    let icon = makeImage(size: CGSize(width: 20, height: 20))
+    let listView = ListView(rows: (0 ..< 100).map { ListRow(id: "\($0)", icon: icon, title: "\($0)", action: {}) })
     listView.renderablePool = RenderablePool()
     let window = RouterTestWindow(view: listView)
     defer { window.close() }
     listView.refresh(animated: false)
-    let buttons = Set(listView.listButtons)
-    func names() -> [[String]] {
-      listView.listButtons.map { $0.allSubviews.compactMap { ($0 as? NamedView)?.name } }
-    }
-    expect(names()) == (0 ..< 10).map { ["\($0)"] }
+    listView.listButtons.forEach { $0.layoutIfNeeded() }
+    let iconViews = Set(listView.iconViews)
+    expect(iconViews.count) == 10
 
     // when: other rows scroll in
     listView.contentOffset.y = 20 * 48
     listView.layoutIfNeeded()
+    listView.listButtons.forEach { $0.layoutIfNeeded() }
 
-    // then: they reuse the buttons, and show their own views
-    expect(Set(listView.listButtons).subtracting(buttons)) == []
-    expect(names()).toEventually(beEqual(to: (20 ..< 30).map { ["\($0)"] }))
+    // then: they show their icons in the same views
+    expect(Set(listView.iconViews)) == iconViews
+  }
+
+  func test_reuse_customContent() {
+    // given: a list of rows that each make their own view, also with an id that they share
+    for sharesId in [false, true] {
+      let listView = ListView(rows: (0 ..< 100).map { index in
+        ListRow(
+          id: "\(index)",
+          content: { _ in
+            let node = ViewNode<NamedView>(make: { context in
+              NamedView(name: "\(index)", frame: context.initialFrame ?? .zero)
+            })
+            if sharesId {
+              node.fixedId("view").frame(width: .flexible, height: 48)
+            } else {
+              node.frame(width: .flexible, height: 48)
+            }
+          },
+          action: {}
+        )
+      })
+      listView.renderablePool = RenderablePool()
+      let window = RouterTestWindow(view: listView)
+      defer { window.close() }
+      listView.refresh(animated: false)
+      func names() -> [[String]] {
+        listView.listButtons.map { $0.allSubviews.compactMap { ($0 as? NamedView)?.name } }
+      }
+      expect(names()).toEventually(beEqual(to: (0 ..< 10).map { ["\($0)"] }))
+
+      // when: other rows scroll in
+      listView.contentOffset.y = 20 * 48
+      listView.layoutIfNeeded()
+
+      // then: they show their own views
+      expect(names()).toEventually(beEqual(to: (20 ..< 30).map { ["\($0)"] }))
+    }
+  }
+
+  func test_reuse_heldView() {
+    // given: rows that show views of the app
+    func makeRow(_ id: String, _ view: View, hasAction: Bool = true) -> ListRow {
+      ListRow(id: id, content: { _ in ViewNode(view) }, action: hasAction ? {} : nil)
+    }
+    let views = (0 ..< 2).map { _ in BaseView(frame: CGRect(x: 0, y: 0, width: 20, height: 20)) }
+    let listView = ListView(rows: [makeRow("a", views[0]), makeRow("b", views[1])])
+    listView.renderablePool = RenderablePool()
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+    listView.listButtons.forEach { $0.layoutIfNeeded() }
+    expect(views.map { $0.isDescendant(of: listView) }) == [true, true]
+
+    for rows in [
+      [makeRow("c", views[0]), makeRow("d", views[1])], // new ids
+      [makeRow("c", views[0], hasAction: false), makeRow("d", views[1])], // no action anymore
+    ] {
+      // when: the rows change, and still show the same views
+      let buttons = listView.listButtons
+      listView.setRows(rows, animated: false)
+      listView.refresh(animated: false)
+      (listView.listButtons + buttons).forEach { $0.layoutIfNeeded() }
+      wait(timeout: 0.05)
+
+      // then: the views are still in the list
+      expect(views.map { $0.isDescendant(of: listView) }) == [true, true]
+    }
   }
 
   func test_reuse_releasesRows() {

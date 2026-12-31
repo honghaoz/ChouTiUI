@@ -51,7 +51,13 @@ extension ListRow {
       ColorNode(ListStyle.separatorColor)
         .frame(width: .flexible, height: ListStyle.separatorHeight)
       if action != nil {
-        makeButton(isSelected: isSelected, highlight: highlight ?? listHighlight, onTap: onTap)
+        let button = makeButton(isSelected: isSelected, highlight: highlight ?? listHighlight, onTap: onTap)
+        if isStandard {
+          makeReusable(button)
+        } else {
+          // the views of an app's own content belong to their row, so another row can't take them over
+          button
+        }
       } else {
         makeContent(shownHighlight: nil)
       }
@@ -123,18 +129,28 @@ extension ListRow {
       #endif
       renderable.view?.setSelectedForAccessibility(isSelected || isChecked)
     }
-    .onResetForReuse { renderable in
-      guard let button = renderable.view as? ButtonView else {
-        return
+  }
+
+  /// Lets the button of a standard row show another standard row after it leaves the list.
+  ///
+  /// The new row can come before the button renders again, so it updates the views of the old row.
+  ///
+  /// - Parameter button: The button.
+  /// - Returns: The node.
+  private func makeReusable(_ button: some ComposeNode) -> some ComposeNode {
+    button
+      .onResetForReuse { renderable in
+        guard let button = renderable.view as? ButtonView else {
+          return
+        }
+        // the view can wait for its next row for long, so it doesn't keep this row, whose action can hold on to a page
+        button.configure(content: { _, _ in Empty() }, onTap: {})
+        // without an animation, so that the highlight of this row doesn't fade out on the next one
+        button.setNeedsRefresh(animated: false)
+        // the refresh doesn't end a fade that is running
+        renderable.layer.removeSublayerAnimations()
       }
-      // the view can wait for its next row for long, so it doesn't keep this row, whose action can hold on to a page
-      button.configure(content: { _, _ in Empty() }, onTap: {})
-      // without an animation, so that the highlight of this row doesn't fade out on the next one
-      button.setNeedsRefresh(animated: false)
-      // the refresh doesn't end a fade that is running
-      renderable.layer.removeSublayerAnimations()
-    }
-    .reuseId(Constants.buttonReuseId)
+      .reuseId(Constants.buttonReuseId)
   }
 
   /// Makes the content of the row's button.
@@ -160,9 +176,6 @@ extension ListRow {
           .transition(Self.highlightTransition)
         }
       }
-      // a button can go from one row to another without showing anything in between. the row's own id replaces the views
-      // of the old row, with their animations, instead of updating them
-      .fixedId("row-\(id)")
   }
 
   /// Makes the row's content, which is at least as high as a standard row.
