@@ -109,30 +109,3 @@ extension AnimationTimeline {
     }
   }
 }
-
-extension CGVector {
-
-  init(_ size: CGSize) {
-    self.init(dx: size.width, dy: size.height)
-  }
-
-  static func + (lhs: CGVector, rhs: CGVector) -> CGVector {
-    CGVector(dx: lhs.dx + rhs.dx, dy: lhs.dy + rhs.dy)
-  }
-
-  static func - (lhs: CGVector, rhs: CGVector) -> CGVector {
-    CGVector(dx: lhs.dx - rhs.dx, dy: lhs.dy - rhs.dy)
-  }
-
-  static func += (lhs: inout CGVector, rhs: CGVector) {
-    lhs = lhs + rhs
-  }
-
-  static func -= (lhs: inout CGVector, rhs: CGVector) {
-    lhs = lhs - rhs
-  }
-
-  static func * (lhs: CGVector, rhs: Double) -> CGVector {
-    CGVector(dx: lhs.dx * rhs, dy: lhs.dy * rhs)
-  }
-}

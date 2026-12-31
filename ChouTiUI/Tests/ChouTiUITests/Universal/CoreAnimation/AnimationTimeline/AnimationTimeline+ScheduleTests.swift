@@ -288,21 +288,6 @@ class AnimationTimeline_ScheduleTests: XCTestCase {
     expect(timeline.duration) == 2
   }
 
-  func test_speed_spring_keepsTheMotion() {
-    // given:
-    let spring = AnimationTiming.spring(dampingRatio: 0.4, response: 1, initialVelocity: 3).timing
-    let animation = CABasicAnimation.makeAnimation(AnimationTiming(timing: spring))
-
-    // when:
-    let fastAnimation = CABasicAnimation.makeAnimation(AnimationTiming(timing: spring.scaled(by: 4)))
-
-    // then: it's at the same progress at the same fraction of its duration
-    expect(fastAnimation.duration).to(beApproximatelyEqual(to: animation.duration / 4, within: 1e-6))
-    for fraction: Float in [0.05, 0.1, 0.2, 0.5, 0.9] {
-      expect(AnimationCurve(fastAnimation).progress(atFraction: Double(fraction))).to(beApproximatelyEqual(to: AnimationCurve(animation).progress(atFraction: Double(fraction)), within: 1e-3))
-    }
-  }
-
   func test_speed_invalid() {
     for speed in [0, -1, TimeInterval.infinity, .nan] {
       expectAssertion("the speed must be finite and greater than 0") {

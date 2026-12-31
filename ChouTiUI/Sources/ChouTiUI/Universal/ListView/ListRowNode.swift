@@ -236,20 +236,3 @@ private extension CALayer {
     }
   }
 }
-
-extension View {
-
-  /// Sets whether VoiceOver says that the view is selected.
-  func setSelectedForAccessibility(_ isSelected: Bool) {
-    #if canImport(AppKit)
-    setAccessibilitySelected(isSelected)
-    #endif
-    #if canImport(UIKit)
-    if isSelected {
-      accessibilityTraits.insert(.selected)
-    } else {
-      accessibilityTraits.remove(.selected)
-    }
-    #endif
-  }
-}

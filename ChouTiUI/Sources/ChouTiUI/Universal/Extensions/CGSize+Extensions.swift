@@ -62,3 +62,11 @@ public extension CGSize {
     CGSize(width + edgeInsets.horizontal, height + edgeInsets.vertical)
   }
 }
+
+extension CGSize {
+
+  /// The size with a positive width and height.
+  var magnitude: CGSize {
+    CGSize(width: abs(width), height: abs(height))
+  }
+}
