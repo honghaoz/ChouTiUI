@@ -345,6 +345,25 @@ class CAAnimation_FullSizeLayerTests: XCTestCase {
     expect(CATransition().cornerCopies()) == []
   }
 
+  func test_cornerCopies_expansion() throws {
+    // given: a corner radius animation, and one that adds up
+    let animation = CABasicAnimation(keyPath: "cornerRadius")
+    animation.fromValue = 0
+    animation.toValue = 20
+    let additiveAnimation = try unwrap(animation.copy() as? CABasicAnimation)
+    additiveAnimation.isAdditive = true
+
+    // when: copied for a layer that extends past the edges
+    let copy = try unwrap(animation.cornerCopies(expansion: 2).first as? CABasicAnimation)
+    let additiveCopy = try unwrap(additiveAnimation.cornerCopies(expansion: 2).first as? CABasicAnimation)
+
+    // then: the radius is larger by the expansion, an offset isn't
+    expect(copy.fromValue as? CGFloat) == 2
+    expect(copy.toValue as? CGFloat) == 22
+    expect(additiveCopy.fromValue as? CGFloat) == 0
+    expect(additiveCopy.toValue as? CGFloat) == 20
+  }
+
   func test_cornerCopies_group() throws {
     // given: a group with a corner radius animation and another animation
     let group = CAAnimationGroup()

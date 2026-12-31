@@ -42,6 +42,20 @@ import ChouTi
 /// A layer is no longer tracked as soon as it leaves the host layer.
 final class FullSizeLayerTracker {
 
+  /// How a tracked layer gets its corners.
+  enum Corners {
+
+    /// The layer keeps its own corners.
+    case own
+
+    /// The layer has the host layer's corners, but none while the host layer clips. The host layer already cuts them then,
+    /// and cutting them twice makes their edges too light.
+    case hostUnlessClipped
+
+    /// The layer has the host layer's corners.
+    case host
+  }
+
   /// A layer that follows the host layer.
   private final class TrackedLayer {
 
@@ -59,16 +73,15 @@ final class FullSizeLayerTracker {
     /// How far the layer extends past each edge of the host layer's bounds.
     var expansion: CGFloat
 
-    /// Whether the layer has the host layer's corners.
-    let followsCorners: Bool
+    let corners: Corners
 
     /// The copies of the host layer's animations, by the animations' keys on the host layer.
     private var copies: [String: Copies] = [:]
 
-    init(layer: CALayer, expansion: CGFloat, followsCorners: Bool) {
+    init(layer: CALayer, expansion: CGFloat, corners: Corners) {
       self.layer = layer
       self.expansion = expansion
-      self.followsCorners = followsCorners
+      self.corners = corners
     }
 
     func updateFrame(from hostBounds: CGRect) {
@@ -80,14 +93,24 @@ final class FullSizeLayerTracker {
     }
 
     func updateCorners(from hostLayer: CALayer) {
-      guard followsCorners else {
+      guard corners != .own else {
         return
       }
       layer.disableActions(for: "cornerRadius", "cornerCurve", "maskedCorners") {
-        // a host layer that clips already cuts the corners. cutting them twice makes their edges too light
-        layer.cornerRadius = hostLayer.masksToBounds ? 0 : hostLayer.cornerRadius
+        layer.cornerRadius = hasCorners(of: hostLayer) ? max(0, hostLayer.cornerRadius + expansion) : 0
         layer.cornerCurve = hostLayer.cornerCurve
         layer.maskedCorners = hostLayer.maskedCorners
+      }
+    }
+
+    private func hasCorners(of hostLayer: CALayer) -> Bool {
+      switch corners {
+      case .own:
+        return false
+      case .hostUnlessClipped:
+        return !hostLayer.masksToBounds
+      case .host:
+        return true
       }
     }
 
@@ -105,8 +128,8 @@ final class FullSizeLayerTracker {
           continue
         }
         var newCopies = animation.fullSizeCopies(bounds: hostLayer.bounds, anchorPoint: layer.anchorPoint, expansion: expansion)
-        if followsCorners, !hostLayer.masksToBounds {
-          newCopies += animation.cornerCopies()
+        if hasCorners(of: hostLayer) {
+          newCopies += animation.cornerCopies(expansion: expansion)
         }
         guard !newCopies.isEmpty else {
           continue
@@ -133,6 +156,18 @@ final class FullSizeLayerTracker {
         if let animation = animation.object, layer.animation(forKey: key) === animation {
           layer.removeAnimation(forKey: key)
         }
+      }
+    }
+  }
+
+  /// Called when the host layer's corners change, or whether it clips, after the tracked layers have them. While it's set,
+  /// the tracker stays on the host layer without any tracked layers.
+  var onCornersChange: ((_ hostLayer: CALayer) -> Void)? {
+    didSet {
+      if onCornersChange != nil, let hostLayer {
+        observeCorners(of: hostLayer)
+      } else {
+        removeIfUnused()
       }
     }
   }
@@ -171,8 +206,8 @@ final class FullSizeLayerTracker {
   /// - Parameters:
   ///   - layer: The layer to track, a sublayer or the mask of the host layer.
   ///   - expansion: How far the layer extends past each edge of the bounds.
-  ///   - followsCorners: Whether the layer has the host layer's corners. It's only used when the layer isn't tracked yet.
-  func track(_ layer: CALayer, expandedBy expansion: CGFloat = 0, followsCorners: Bool = false) {
+  ///   - corners: How the layer gets its corners. It's only used when the layer isn't tracked yet.
+  func track(_ layer: CALayer, expandedBy expansion: CGFloat = 0, corners: Corners = .own) {
     guard let hostLayer else {
       return
     }
@@ -186,10 +221,10 @@ final class FullSizeLayerTracker {
       trackedLayer.expansion = expansion
       trackedLayer.removeAllCopies()
     } else {
-      trackedLayer = TrackedLayer(layer: layer, expansion: expansion, followsCorners: followsCorners)
+      trackedLayer = TrackedLayer(layer: layer, expansion: expansion, corners: corners)
       trackedLayers.append(trackedLayer)
     }
-    if followsCorners {
+    if corners != .own {
       observeCorners(of: hostLayer)
     }
     trackedLayer.updateFrame(from: hostLayer.bounds)
@@ -206,18 +241,19 @@ final class FullSizeLayerTracker {
       hostLayer.observe(\.cornerCurve) { [weak self] hostLayer, _ in self?.updateCorners(from: hostLayer) },
       hostLayer.observe(\.maskedCorners) { [weak self] hostLayer, _ in self?.updateCorners(from: hostLayer) },
       hostLayer.observe(\.masksToBounds) { [weak self] hostLayer, _ in
-        self?.updateCorners(from: hostLayer)
-        // the corner animations are only copied while the host layer doesn't clip
-        for trackedLayer in self?.trackedLayers ?? [] where trackedLayer.followsCorners {
+        // some corner animations are only copied while the host layer doesn't clip
+        for trackedLayer in self?.trackedLayers ?? [] where trackedLayer.corners == .hostUnlessClipped {
           trackedLayer.removeAllCopies()
           trackedLayer.updateCopies(from: hostLayer)
         }
+        self?.updateCorners(from: hostLayer)
       },
     ]
   }
 
   private func updateCorners(from hostLayer: CALayer) {
     trackedLayers.forEach { $0.updateCorners(from: hostLayer) }
+    onCornersChange?(hostLayer)
   }
 
   /// Stops tracking the layers that left the host layer. They stay at their size, without the copies.
@@ -226,7 +262,11 @@ final class FullSizeLayerTracker {
     let departedLayers = trackedLayers.filter { $0.layer.superlayer !== hostLayer }
     trackedLayers.removeAll { $0.layer.superlayer !== hostLayer }
     departedLayers.forEach { $0.removeAllCopies() }
-    if trackedLayers.isEmpty {
+    removeIfUnused()
+  }
+
+  private func removeIfUnused() {
+    if trackedLayers.isEmpty, onCornersChange == nil {
       hostLayer?.fullSizeLayerTracker = nil
     }
   }
@@ -239,8 +279,17 @@ extension CALayer {
   }
 
   /// The tracker of the layer's full size sublayers and mask, `nil` when there are none.
-  var fullSizeLayerTracker: FullSizeLayerTracker? {
+  fileprivate(set) var fullSizeLayerTracker: FullSizeLayerTracker? {
     get { getAssociatedObject(for: AssociateKey.fullSizeLayerTracker) as? FullSizeLayerTracker }
     set { setAssociatedObject(newValue, for: AssociateKey.fullSizeLayerTracker) }
+  }
+
+  func makeFullSizeLayerTrackerIfNeeded() -> FullSizeLayerTracker {
+    if let fullSizeLayerTracker {
+      return fullSizeLayerTracker
+    }
+    let tracker = FullSizeLayerTracker(hostLayer: self)
+    fullSizeLayerTracker = tracker
+    return tracker
   }
 }

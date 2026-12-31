@@ -60,8 +60,20 @@ public final class BorderLayer: CALayer {
     get {
       return super.cornerRadius
     }
-    set { // swiftlint:disable:this unused_setter_value
-      ChouTi.assertFailure("cornerRadius is not supported on BorderLayer, use borderMask instead.")
+    set {
+      guard hostEdge != nil else {
+        ChouTi.assertFailure("cornerRadius is not supported on BorderLayer, use borderMask instead.")
+        return
+      }
+      super.cornerRadius = newValue
+    }
+  }
+
+  override public var contentsScale: CGFloat {
+    didSet {
+      if contentsScale != oldValue {
+        setNeedsLayout()
+      }
     }
   }
 
@@ -174,6 +186,42 @@ public final class BorderLayer: CALayer {
     }
   }
 
+  // MARK: - Host Edge
+
+  /// The edge of the host layer, the layer that `CALayer.border` adds the border layer to.
+  enum HostEdge {
+
+    /// The host layer's round corners, which the border layer has too, see `FullSizeLayerTracker.Corners.host`.
+    ///
+    /// - Parameter isClipped: Whether the host layer clips its sublayers at the edge.
+    case corners(isClipped: Bool)
+
+    /// The shape that the host layer is cut to.
+    case shape(_ shape: any Shape)
+  }
+
+  /// The edge that the border is inside of. It takes the place of `borderMask`.
+  ///
+  /// When the host layer cuts its sublayers at the edge, the border runs past it, so that only the host layer cuts it.
+  /// Cut twice, the pixels along the edge would let the host layer's background through.
+  var hostEdge: HostEdge? {
+    didSet {
+      setNeedsLayout()
+    }
+  }
+
+  /// Keeps the border layer in line with the host layer.
+  var hostObservation: NSKeyValueObservation?
+
+  /// Makes a border layer that is inside of its host layer's edge.
+  ///
+  /// - Parameter hostEdge: The edge of the host layer.
+  convenience init(hostEdge: HostEdge) {
+    self.init()
+    self.hostEdge = hostEdge
+    super.borderColor = Color.clear.cgColor // the ring layer has the border
+  }
+
   // MARK: - Initialization
 
   override public init() {
@@ -199,6 +247,11 @@ public final class BorderLayer: CALayer {
   override public func layoutSublayers() {
     super.layoutSublayers()
 
+    if let hostEdge {
+      updateRingLayer(hostEdge: hostEdge)
+      return
+    }
+
     switch (borderContent, borderMask) {
     case (.color(let color), .cornerRadius(let cornerRadius, let cornerCurve, let offset)) where usesNativeBorderOffset:
       setOwnBorder(color: color, cornerRadius: cornerRadius, cornerCurve: cornerCurve, offset: offset)
@@ -210,6 +263,66 @@ public final class BorderLayer: CALayer {
       updateContentLayer()
       updateMaskLayer()
     }
+  }
+
+  // MARK: - Host Border
+
+  /// Updates the layer that draws the border along the host layer's edge.
+  ///
+  /// It's the content layer for a solid color, so that the common border needs no mask. For another content, it's the mask.
+  private func updateRingLayer(hostEdge: HostEdge) {
+    let ringLayer: RingLayer
+    let expansion: CGFloat
+    let corners: FullSizeLayerTracker.Corners
+    switch hostEdge {
+    case .corners(let isClipped):
+      expansion = isClipped ? Constants.hostEdgeExpansion : 0
+      corners = .host
+      ringLayer = self.ringLayer as? CornersRingLayer ?? CornersRingLayer()
+      ringLayer.ringWidth = borderWidth + expansion
+    case .shape(let shape):
+      expansion = 0
+      corners = .own
+      let shapeRingLayer = self.ringLayer as? ShapeRingLayer ?? ShapeRingLayer(cutsOuterHalf: false)
+      shapeRingLayer.ringWidth = borderWidth
+      shapeRingLayer.outerPath = { shape.path(in: $0) }
+      ringLayer = shapeRingLayer
+    }
+    ringLayer.contentsScale = contentsScale
+
+    if case .color(let color) = borderContent {
+      ringLayer.ringColor = color.cgColor
+      mask = nil
+      addFullSizeSublayer(ringLayer, expandedBy: expansion, corners: corners)
+      contentLayer = ringLayer
+    } else {
+      ringLayer.ringColor = Color.black.cgColor
+      updateContentLayer()
+      setFullSizeMask(ringLayer, expandedBy: expansion, corners: corners)
+    }
+  }
+
+  /// The layer that draws the border along the host layer's edge. `nil` when it has to be made, since a content layer can't
+  /// become the mask or the other way around.
+  private var ringLayer: RingLayer? {
+    if case .color = borderContent {
+      return contentLayer as? RingLayer
+    } else {
+      return mask as? RingLayer
+    }
+  }
+
+  /// Animates the border along with the host layer's shape.
+  ///
+  /// - Parameters:
+  ///   - fromPath: Returns the path of the shape to start from, for a size. If `nil`, it starts from the shape on screen.
+  ///   - toPath: Returns the path of the shape to end at, for a size.
+  ///   - timing: The timing of the animation.
+  func animateHostShape(from fromPath: ((CGSize) -> CGPath)?, to toPath: @escaping (CGSize) -> CGPath, timing: AnimationTiming) {
+    if let hostEdge, needsLayout() {
+      updateRingLayer(hostEdge: hostEdge) // the shape can be new
+    }
+    (ringLayer as? ShapeRingLayer)?.animateSizedPath(from: fromPath, to: toPath, timing: timing)
   }
 
   // MARK: - Helpers
@@ -250,9 +363,10 @@ public final class BorderLayer: CALayer {
     }
   }
 
-  /// How far the content reaches past the layer's bounds, to be under a border with a positive offset.
+  /// How far the content reaches past the layer's bounds, to be under a border with a positive offset. Under a border along
+  /// the host layer's edge, it reaches past the edge, so that its own edge doesn't cut the border too.
   private var contentExpansion: CGFloat {
-    max(0, borderMask.offset)
+    hostEdge == nil ? max(0, borderMask.offset) : Constants.hostEdgeExpansion
   }
 
   private func updateContentLayer() {
@@ -326,6 +440,10 @@ public final class BorderLayer: CALayer {
   private enum Constants {
 
     static let defaultBorderWidth: CGFloat = 1
+
+    /// How far a layer runs past the host layer's edge when another layer cuts it there. It covers the pixels along the edge
+    /// at any scale.
+    static let hostEdgeExpansion: CGFloat = 1
   }
 }
 
@@ -347,10 +465,33 @@ extension BorderLayer.Test {
 
 #endif
 
-// MARK: - ShapeRingLayer
+// MARK: - RingLayer
+
+/// A layer that draws a ring along the inside of its edge.
+private protocol RingLayer: CALayer {
+
+  /// The width of the ring.
+  var ringWidth: CGFloat { get set }
+
+  var ringColor: CGColor? { get set }
+}
+
+/// A layer that draws a ring along its round corners.
+private final class CornersRingLayer: BaseCALayer, RingLayer {
+
+  var ringWidth: CGFloat {
+    get { borderWidth }
+    set { borderWidth = newValue }
+  }
+
+  var ringColor: CGColor? {
+    get { borderColor }
+    set { borderColor = newValue }
+  }
+}
 
 /// A layer that draws a ring along the inside of a path. The path follows the layer's size.
-private final class ShapeRingLayer: BaseCAShapeLayer {
+private final class ShapeRingLayer: BaseCAShapeLayer, RingLayer {
 
   /// Returns the outer edge of the ring for the bounds of the layer.
   var outerPath: (CGRect) -> CGPath = { CGPath(rect: $0, transform: nil) } {
@@ -359,11 +500,15 @@ private final class ShapeRingLayer: BaseCAShapeLayer {
     }
   }
 
-  /// The width of the ring.
   var ringWidth: CGFloat = 0 {
     didSet {
       lineWidth = 2 * ringWidth // the line is centered on the path, and the mask cuts off its outer half
     }
+  }
+
+  var ringColor: CGColor? {
+    get { strokeColor }
+    set { strokeColor = newValue }
   }
 
   override var contentsScale: CGFloat {
@@ -372,7 +517,11 @@ private final class ShapeRingLayer: BaseCAShapeLayer {
     }
   }
 
-  override init() {
+  /// Makes a ring layer.
+  ///
+  /// - Parameter cutsOuterHalf: Whether the layer cuts off the outer half of the line. Pass `false` when another layer cuts
+  ///   it along the same path.
+  init(cutsOuterHalf: Bool = true) {
     super.init()
 
     fillColor = nil
@@ -381,8 +530,10 @@ private final class ShapeRingLayer: BaseCAShapeLayer {
     // order matters here, the layer's own path comes before the mask, which observes the layer's properties, so that
     // the interceptor only changes this layer's class instead of `CALayer`'s methods, see `InstanceMethodInterceptor`
     updateSizedPaths()
-    setFullSizeMask(BaseCAShapeLayer())
-    updateSizedPaths()
+    if cutsOuterHalf {
+      setFullSizeMask(BaseCAShapeLayer())
+      updateSizedPaths()
+    }
   }
 
   override init(layer: Any) {

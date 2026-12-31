@@ -62,23 +62,51 @@ public extension CALayer {
   ///   - maskLayer: The mask to set.
   ///   - expansion: How far the mask extends past each edge of the layer. The default value is 0.
   func setFullSizeMask(_ maskLayer: CALayer, expandedBy expansion: CGFloat = 0) {
-    keepFullSize(maskLayer, expandedBy: expansion) {
+    setFullSizeMask(maskLayer, expandedBy: expansion, corners: .own)
+  }
+
+  private func keepFullSize(_ layer: CALayer,
+                            expandedBy expansion: CGFloat = 0,
+                            corners: FullSizeLayerTracker.Corners = .own,
+                            attach: () -> Void)
+  {
+    CATransaction.disableAnimations(attach) // disable the implicit animation to avoid ghost layer
+
+    makeFullSizeLayerTrackerIfNeeded().track(layer, expandedBy: expansion, corners: corners)
+  }
+}
+
+extension CALayer {
+
+  /// Adds a sublayer to the top that fills the layer.
+  ///
+  /// - Parameters:
+  ///   - sublayer: The sublayer to add.
+  ///   - expansion: How far the sublayer extends past each edge of the layer. A corner radius that it gets from the layer
+  ///     is larger by as much.
+  ///   - corners: How the sublayer gets its corners.
+  func addFullSizeSublayer(_ sublayer: CALayer, expandedBy expansion: CGFloat = 0, corners: FullSizeLayerTracker.Corners) {
+    keepFullSize(sublayer, expandedBy: expansion, corners: corners) {
+      if sublayer.superlayer !== self {
+        addSublayer(sublayer)
+      }
+    }
+  }
+
+  /// Sets a mask that fills the layer.
+  ///
+  /// - Parameters:
+  ///   - maskLayer: The mask to set.
+  ///   - expansion: How far the mask extends past each edge of the layer. A corner radius that it gets from the layer is
+  ///     larger by as much.
+  ///   - corners: How the mask gets its corners.
+  func setFullSizeMask(_ maskLayer: CALayer, expandedBy expansion: CGFloat = 0, corners: FullSizeLayerTracker.Corners) {
+    keepFullSize(maskLayer, expandedBy: expansion, corners: corners) {
       if mask !== maskLayer {
         mask = maskLayer
       }
     }
   }
-
-  private func keepFullSize(_ layer: CALayer, expandedBy expansion: CGFloat = 0, followsCorners: Bool = false, attach: () -> Void) {
-    CATransaction.disableAnimations(attach) // disable the implicit animation to avoid ghost layer
-
-    let tracker = fullSizeLayerTracker ?? FullSizeLayerTracker(hostLayer: self)
-    fullSizeLayerTracker = tracker
-    tracker.track(layer, expandedBy: expansion, followsCorners: followsCorners)
-  }
-}
-
-extension CALayer {
 
   /// Adds a sublayer that fills the layer like its background color does, including the round corners.
   ///
@@ -86,7 +114,7 @@ extension CALayer {
   ///   - sublayer: The sublayer to add.
   ///   - index: The index to insert the sublayer at.
   func addBackgroundSublayer(_ sublayer: CALayer, at index: UInt32) {
-    keepFullSize(sublayer, followsCorners: true) {
+    keepFullSize(sublayer, corners: .hostUnlessClipped) {
       insertSublayer(sublayer, at: index)
     }
   }

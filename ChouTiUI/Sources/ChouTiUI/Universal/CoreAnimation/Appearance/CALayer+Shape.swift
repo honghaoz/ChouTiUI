@@ -72,6 +72,9 @@ public extension CALayer {
       let oldShape = shape
       setAssociatedObject(newValue, for: AssociateKey.shape)
       updateShape(oldShape: oldShape)
+      if border != nil {
+        updateBorder()
+      }
     }
   }
 
@@ -170,7 +173,10 @@ public extension CALayer {
       return
     }
 
-    maskLayer.animateSizedPath(from: fromShape.map { Self.sizedPath(of: $0) }, to: Self.sizedPath(of: toShape), timing: timing)
+    let fromPath = fromShape.map { Self.sizedPath(of: $0) }
+    let toPath = Self.sizedPath(of: toShape)
+    maskLayer.animateSizedPath(from: fromPath, to: toPath, timing: timing)
+    borderLayer?.animateHostShape(from: fromPath, to: toPath, timing: timing)
     shape = toShape
   }
 }

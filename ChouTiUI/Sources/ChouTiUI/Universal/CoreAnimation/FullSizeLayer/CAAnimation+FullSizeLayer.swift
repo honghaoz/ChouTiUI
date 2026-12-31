@@ -129,16 +129,25 @@ extension CAAnimation {
   ///
   /// The copies have the animation's timing, but not its delegate, which only expects calls for the original animation.
   ///
+  /// - Parameter expansion: How far the layer to add the copies to extends past each edge of the bounds. Its corner
+  ///   radius is larger by as much.
   /// - Returns: The copies, empty if the animation doesn't animate the corners.
-  func cornerCopies() -> [CAAnimation] {
+  func cornerCopies(expansion: CGFloat = 0) -> [CAAnimation] {
     if let group = self as? CAAnimationGroup {
-      return group.copies { $0.cornerCopies() }
+      return group.copies { $0.cornerCopies(expansion: expansion) }
     }
 
-    guard let keyPath = (self as? CAPropertyAnimation)?.keyPath,
-          Constants.cornerKeyPaths.contains(keyPath),
-          let copy = self.copy() as? CAAnimation
-    else {
+    guard let animation = self as? CAPropertyAnimation, let keyPath = animation.keyPath, Constants.cornerKeyPaths.contains(keyPath) else {
+      return []
+    }
+    if keyPath == Constants.cornerRadiusKeyPath {
+      return [
+        animation.copy(keyPath: keyPath) { (value: CGFloat, isOffset) in
+          isOffset ? value : max(0, value + expansion)
+        },
+      ]
+    }
+    guard let copy = animation.copy() as? CAAnimation else {
       return []
     }
     copy.delegate = nil
@@ -166,5 +175,6 @@ private extension CAAnimationGroup {
 // MARK: - Constants
 
 private enum Constants {
-  static let cornerKeyPaths = ["cornerRadius", "cornerCurve", "maskedCorners"]
+  static let cornerRadiusKeyPath = "cornerRadius"
+  static let cornerKeyPaths = [cornerRadiusKeyPath, "cornerCurve", "maskedCorners"]
 }
