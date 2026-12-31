@@ -28,7 +28,12 @@
 //  IN THE SOFTWARE.
 //
 
-import QuartzCore
+#if canImport(AppKit)
+import AppKit
+#endif
+#if canImport(UIKit)
+import UIKit
+#endif
 
 import ComposeUI
 
@@ -52,10 +57,23 @@ func makeRowView(_ row: ListRow, isSelected: Bool = false) -> ComposeView {
   return view
 }
 
+/// Makes an empty image.
+///
+/// - Parameter size: The image's size.
+/// - Returns: The image.
+func makeImage(size: CGSize) -> Image {
+  #if canImport(AppKit)
+  return NSImage(size: size)
+  #endif
+  #if canImport(UIKit)
+  return UIGraphicsImageRenderer(size: size).image { _ in }
+  #endif
+}
+
 extension View {
 
   /// The subviews at all levels.
-  private var allSubviews: [View] {
+  var allSubviews: [View] {
     subviews + subviews.flatMap(\.allSubviews)
   }
 
@@ -105,6 +123,22 @@ extension View {
   /// The labels, in the order of their row's parts.
   var labels: [TextLabelView] {
     allSubviews.compactMap { $0 as? TextLabelView }
+  }
+
+  /// The views of the icons.
+  var iconViews: [ImageView] {
+    allSubviews.compactMap { $0 as? ImageView }
+  }
+
+  /// What a row's button shows, in no special order: the frame and the look of each text, icon, mark and highlight.
+  var rowParts: Set<String> {
+    let texts = zip(labels, textColors)
+      .filter { label, _ in !label.isHidden } // ComposeUI can keep a label in place for later use
+      .map { label, color in "\(label.frame) \(label.attributedString.string) \(color?.cgColor.components ?? [])" }
+    let icons = iconViews.map { "\($0.frame) icon \($0.image?.size ?? .zero)" }
+    let marks = markLayers.map { "\($0.frame) mark \($0.path?.boundingBox ?? .zero) \($0.fillColor?.components ?? [])" }
+    let highlights = highlightLayers.map { "\($0.frame) highlight" }
+    return Set(texts + icons + marks + highlights)
   }
 
   /// The colors of the labels' texts.

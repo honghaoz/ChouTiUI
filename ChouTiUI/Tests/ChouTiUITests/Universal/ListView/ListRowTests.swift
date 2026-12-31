@@ -124,6 +124,27 @@ class ListRowTests: XCTestCase {
     expect(ListRow(id: "a", highlight: .off) { _ in Spacer() }.highlight == nil) == false
   }
 
+  func test_reuseId() {
+    // given: a row with texts and one with custom content
+    let textRow = ListRow(id: "a", title: "Title")
+    let customRow = ListRow(id: "a") { _ in Spacer() }
+
+    // then: only the one with texts has a reuse id
+    expect(textRow.reuseId == nil) == false
+    expect(customRow.reuseId) == nil
+
+    for row in [textRow, customRow] {
+      // when: it gets a reuse id
+      let newRow = row.reuseId("message")
+
+      // then: only rows with the same id share it
+      expect(newRow.reuseId == nil) == false
+      expect(newRow.reuseId) == customRow.reuseId("message").reuseId
+      expect(newRow.reuseId) != customRow.reuseId("photo").reuseId
+      expect(newRow.reuseId) != textRow.reuseId
+    }
+  }
+
   func test_transition() {
     // given: a row with texts and one with custom content
     let rows = [ListRow(id: "a", title: "Title", highlight: .off) {}, ListRow(id: "a", highlight: .off) { _ in Spacer() } action: {}]

@@ -220,6 +220,54 @@ class ListRowNodeTests: XCTestCase {
     expect(host.view.highlightLayers.first?.isFadingOut) == true
   }
 
+  func test_reuse_duringFade() throws {
+    // given: a row whose highlight fades out
+    let host = try RowHost(ListRow(id: "a", title: "A", accessory: .arrow) {}, isSelected: true)
+    defer { host.window.close() }
+    host.view.renderablePool = RenderablePool()
+    host.isSelected = false
+    host.refresh()
+    expect(host.view.highlightLayers.first?.isFadingOut) == true
+
+    // when: another row takes its button
+    host.row = ListRow(id: "b", title: "B", accessory: .arrow) {}
+    host.refresh()
+
+    // then: nothing of the fade is left
+    expect(host.view.listButtons) == [host.button]
+    expect(host.view.labels.map(\.attributedString.string)) == ["B"]
+    expect(host.view.labels.first?.isFading) == false
+    expect(host.view.markLayers.count) == 1
+    expect(host.view.markLayers.first?.animationKeys()) == nil
+    expect(host.view.highlightLayers.filter { $0.isFadingOut || !$0.isTransparent }) == []
+    expect(host.view.highlightLayers).toEventually(beEqual(to: []))
+  }
+
+  func test_reuse_duringFade_highlightedRow() throws {
+    // given: a row whose highlight fades out
+    let host = try RowHost(ListRow(id: "a", title: "A", accessory: .arrow) {}, isSelected: true)
+    defer { host.window.close() }
+    host.view.renderablePool = RenderablePool()
+    host.isSelected = false
+    host.refresh()
+    expect(host.view.highlightLayers.first?.isFadingOut) == true
+    expect(host.view.highlightLayers.first?.isTransparent) == true
+
+    // when: a highlighted row takes its button
+    host.row = ListRow(id: "b", title: "B", accessory: .arrow) {}
+    host.isSelected = true
+    host.refresh()
+
+    // then: its highlight shows in full, and stays after the time of the fade
+    expect(host.view.listButtons) == [host.button]
+    for _ in 0 ..< 2 {
+      expect(host.view.highlightLayers.map(\.isFadingOut)) == [false]
+      expect(host.view.highlightLayers.map(\.isTransparent)) == [false]
+      expect(host.view.textColors) == [.white]
+      wait(timeout: 0.4)
+    }
+  }
+
   func test_heldView() throws {
     // given: a row that shows a view of the app
     let heldView = BaseView(frame: CGRect(x: 0, y: 0, width: 20, height: 20))
@@ -365,6 +413,7 @@ private final class RowHost {
       if let self {
         self.row.makeNode(isSelected: self.isSelected, listHighlight: .blue, onTap: { [weak self] in self?.row.action?() })
           .frame(width: .flexible, height: self.row.testHeight)
+          .fixedId("row-\(self.row.id)")
       }
     }
     window = RouterTestWindow(view: view)
@@ -388,6 +437,11 @@ private extension CALayer {
   /// Whether the layer or one around it in the row's button fades.
   var isFadingOut: Bool {
     Swift.sequence(first: self, next: { $0.superlayer }).contains { $0.animation(forKey: "opacity") != nil }
+  }
+
+  /// Whether the layer or one around it is fully transparent.
+  var isTransparent: Bool {
+    Swift.sequence(first: self, next: { $0.superlayer }).contains { $0.opacity == 0 }
   }
 }
 

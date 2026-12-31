@@ -64,6 +64,9 @@ public struct ListRow {
   /// The transition that the row runs as it's added or removed, or `nil` for the list's.
   private(set) var transition: RenderableTransition?
 
+  /// The id of the rows that can take over the row's button, or `nil` if no row can.
+  private(set) var reuseId: String?
+
   /// The block that makes the row's content. It's given the highlight that the row shows now, or `nil` for none.
   let content: (_ shownHighlight: ListRowHighlight?) -> ComposeContent
 
@@ -107,6 +110,7 @@ public struct ListRow {
     self.id = id
     self.highlight = highlight
     self.content = { label.makeNode(highlightedColor: $0?.textColor) }
+    self.reuseId = Constants.reuseIdPrefix
     self.fixedHeight = ListStyle.rowHeight
     self.isChecked = accessory == .checkmark
     self.accessibilityLabel = [title.isEmpty ? nil : title, subtitle, detail].compactMap { $0 }.joined(separator: ", ")
@@ -118,12 +122,19 @@ public struct ListRow {
   /// The content fills the row's width and sets the row's height, which is at least a standard row's. The height is
   /// measured without the highlight, once for each new row, so make a new row to change it.
   ///
+  /// For a long list, set a ``reuseId(_:)`` on its rows.
+  ///
   /// ```swift
-  /// ListRow(id: "volume", accessibilityLabel: "Volume") { isHighlighted in
-  ///   VolumeNode(color: isHighlighted ? .white : .black)
-  /// } action: {
-  ///   ...
-  /// }
+  /// ListRow(
+  ///   id: "volume",
+  ///   accessibilityLabel: "Volume",
+  ///   content: { isHighlighted in
+  ///     VolumeNode(color: isHighlighted ? .white : .black)
+  ///   },
+  ///   action: {
+  ///     ...
+  ///   }
+  /// )
   /// ```
   ///
   /// - Parameters:
@@ -147,6 +158,35 @@ public struct ListRow {
     self.action = action
   }
 
+  /// Sets an id for rows that show the same kind of content, so that they reuse each other's views as the list scrolls.
+  ///
+  /// Set it on the rows of a long list that have an action. A row with texts already has an id.
+  ///
+  /// The content must set all that its views show on each update, as `LabelNode`, `ColorNode` and `ViewNode(update:)` do.
+  /// Give each `ViewNode` and `ButtonNode` in it a reuse id too, so that their views are also reused. Don't set an id for
+  /// content with a view that the app keeps, or with a view that has its own state, such as a text field.
+  ///
+  /// ```swift
+  /// ListRow(
+  ///   id: message.id,
+  ///   content: { _ in
+  ///     MessageNode(message)
+  ///   },
+  ///   action: {
+  ///     ...
+  ///   }
+  /// )
+  /// .reuseId("message")
+  /// ```
+  ///
+  /// - Parameter reuseId: The id, which rows of all lists share.
+  /// - Returns: The row with the id.
+  public func reuseId(_ reuseId: String) -> ListRow {
+    var row = self
+    row.reuseId = "\(Constants.reuseIdPrefix).\(reuseId)"
+    return row
+  }
+
   /// Sets the transition that the row runs as it's added or removed, instead of the list's `rowTransition`.
   ///
   /// - Parameter transition: The transition.
@@ -155,5 +195,12 @@ public struct ListRow {
     var row = self
     row.transition = transition
     return row
+  }
+
+  // MARK: - Constants
+
+  private enum Constants {
+
+    static let reuseIdPrefix = "io.chouti.ui.ListRow"
   }
 }

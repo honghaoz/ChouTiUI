@@ -51,7 +51,12 @@ extension ListRow {
       ColorNode(ListStyle.separatorColor)
         .frame(width: .flexible, height: ListStyle.separatorHeight)
       if action != nil {
-        makeButton(isSelected: isSelected, highlight: highlight ?? listHighlight, onTap: onTap)
+        let button = makeButton(isSelected: isSelected, highlight: highlight ?? listHighlight, onTap: onTap)
+        if let reuseId {
+          makeReusable(button, reuseId: reuseId)
+        } else {
+          button
+        }
       } else {
         makeContent(shownHighlight: nil)
       }
@@ -125,6 +130,30 @@ extension ListRow {
     }
   }
 
+  /// Lets the button show another row after its row leaves the list.
+  ///
+  /// The new row can come before the button renders again, so it updates the views of the old row.
+  ///
+  /// - Parameters:
+  ///   - button: The button.
+  ///   - reuseId: The id of the rows that can take over the button.
+  /// - Returns: The node.
+  private func makeReusable(_ button: some ComposeNode, reuseId: String) -> some ComposeNode {
+    button
+      .onResetForReuse { renderable in
+        guard let button = renderable.view as? ButtonView else {
+          return
+        }
+        // the view can wait for its next row for long, so it doesn't keep this row, whose blocks can hold on to a page
+        button.configure(content: { _, _ in Empty() }, onTap: {})
+        // without an animation, so that the highlight of this row doesn't fade out on the next one
+        button.setNeedsRefresh(animated: false)
+        // the refresh doesn't end a fade that is running
+        renderable.layer.removeSublayerAnimations()
+      }
+      .reuseId(reuseId)
+  }
+
   /// Makes the content of the row's button.
   ///
   /// The highlight shows at once. As it ends, it fades out while the content fades to its normal look.
@@ -194,6 +223,17 @@ extension ListRow {
     static let pressedStateDelay: TimeInterval = 0.1
 
     static let highlightFadeTiming: AnimationTiming = .easeInEaseOut(duration: 0.3)
+  }
+}
+
+private extension CALayer {
+
+  /// Removes the animations of the sublayers at all levels.
+  func removeSublayerAnimations() {
+    sublayers?.forEach {
+      $0.removeAllAnimations()
+      $0.removeSublayerAnimations()
+    }
   }
 }
 
