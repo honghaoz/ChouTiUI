@@ -125,11 +125,16 @@ public struct ListRow {
   /// For a long list, set a ``reuseId(_:)`` on its rows.
   ///
   /// ```swift
-  /// ListRow(id: "volume", accessibilityLabel: "Volume") { isHighlighted in
-  ///   VolumeNode(color: isHighlighted ? .white : .black)
-  /// } action: {
-  ///   ...
-  /// }
+  /// ListRow(
+  ///   id: "volume",
+  ///   accessibilityLabel: "Volume",
+  ///   content: { isHighlighted in
+  ///     VolumeNode(color: isHighlighted ? .white : .black)
+  ///   },
+  ///   action: {
+  ///     ...
+  ///   }
+  /// )
   /// ```
   ///
   /// - Parameters:
@@ -162,11 +167,15 @@ public struct ListRow {
   /// field.
   ///
   /// ```swift
-  /// ListRow(id: message.id) { _ in
-  ///   MessageNode(message)
-  /// } action: {
-  ///   ...
-  /// }
+  /// ListRow(
+  ///   id: message.id,
+  ///   content: { _ in
+  ///     MessageNode(message)
+  ///   },
+  ///   action: {
+  ///     ...
+  ///   }
+  /// )
   /// .reuseId("message")
   /// ```
   ///
