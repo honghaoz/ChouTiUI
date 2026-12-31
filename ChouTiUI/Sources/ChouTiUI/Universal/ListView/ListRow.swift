@@ -163,8 +163,8 @@ public struct ListRow {
   /// Set it on the rows of a long list that have an action. A row with texts already has an id.
   ///
   /// The content must set all that its views show on each update, as `LabelNode`, `ColorNode` and `ViewNode(update:)` do.
-  /// Don't set an id for content with a view that the app keeps, or with a view that has its own state, such as a text
-  /// field.
+  /// Give a `ViewNode` in it a reuse id too, so that its view is also reused. Don't set an id for content with a view that
+  /// the app keeps, or with a view that has its own state, such as a text field.
   ///
   /// ```swift
   /// ListRow(

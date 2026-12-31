@@ -103,6 +103,7 @@ struct ListRowLabel {
     return ViewNode<ImageView>(update: { view, _ in
       view.image = icon
     })
+    .reuseId(Constants.iconReuseId)
     .frame(width: icon.size.width * scale, height: icon.size.height * scale)
   }
 
@@ -149,5 +150,7 @@ struct ListRowLabel {
     static let arrowColor = Color(white: 0.5, alpha: 1)
 
     static let fillColorKey = "fillColor"
+
+    static let iconReuseId = "io.chouti.ui.ListRow.icon"
   }
 }

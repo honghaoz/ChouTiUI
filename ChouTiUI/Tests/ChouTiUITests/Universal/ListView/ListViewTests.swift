@@ -726,7 +726,7 @@ class ListViewTests: XCTestCase {
       { index in
         ListRow(
           id: "\(index)",
-          content: { _ in ViewNode<ImageView>(update: { view, _ in view.image = icon }).frame(20) },
+          content: { _ in ViewNode<ImageView>(update: { view, _ in view.image = icon }).reuseId("icon").frame(20) },
           action: {}
         )
         .reuseId("icon")
@@ -883,6 +883,46 @@ class ListViewTests: XCTestCase {
       // then: the views are still in the list
       expect(views.map { $0.isDescendant(of: listView) }) == [true, true]
     }
+  }
+
+  func test_reuse_removedRow_customContent() {
+    // given: a list of rows whose content reads the current items, and has a button that keeps an object
+    var items = ["a", "b"]
+    var contentIndexes: [Int] = []
+    var aliveCount = 0
+    func makeRow(_ index: Int) -> ListRow {
+      let object = ReleaseCounter { aliveCount -= 1 }
+      aliveCount += 1
+      return ListRow(
+        id: "\(index)",
+        content: { _ in
+          contentIndexes.append(index)
+          return ButtonNode(content: { _ in LabelNode(items[safe: index] ?? "") }, onTap: { _ = object }).frame(width: 60, height: 20)
+        },
+        action: {}
+      )
+      .reuseId("item")
+    }
+    let listView = ListView()
+    listView.renderablePool = RenderablePool()
+    autoreleasepool { listView.rows = items.indices.map(makeRow) }
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    autoreleasepool { listView.refresh(animated: false) }
+    wait(timeout: 0.05)
+    expect(aliveCount) == 2
+
+    // when: the items are removed with their rows
+    items = []
+    contentIndexes = []
+    autoreleasepool {
+      listView.setRows([], animated: false)
+      listView.refresh(animated: false)
+    }
+
+    // then: the views that wait for other rows don't keep the objects, and the content isn't made again
+    expect(aliveCount).toEventually(beEqual(to: 0))
+    expect(contentIndexes) == []
   }
 
   func test_reuse_releasesRows() {
