@@ -131,6 +131,7 @@ struct ListRowLabel {
         layer.fillColor = color
       }
     })
+    .reuseId(Constants.markReuseId)
     .frame(mark.size)
   }
 
@@ -153,5 +154,6 @@ struct ListRowLabel {
     static let fillColorKey = "fillColor"
 
     static let iconReuseId = "io.chouti.ui.ListRow.icon"
+    static let markReuseId = "io.chouti.ui.ListRow.mark"
   }
 }
