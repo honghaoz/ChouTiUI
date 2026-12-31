@@ -755,6 +755,68 @@ class ListViewTests: XCTestCase {
     }
   }
 
+  func test_reuse_customContent_reuseId() {
+    // given: a list of two kinds of rows with custom content, whose kinds take turns
+    var tapped: [Int] = []
+    let listView = ListView(rows: (0 ..< 100).map { index in
+      ListRow(
+        id: "\(index)",
+        accessibilityLabel: "\(index)",
+        content: { _ in
+          if index % 2 == 0 {
+            LabelNode("\(index)").frame(width: .flexible, height: 48)
+          } else {
+            ViewNode<NamedView>(
+              make: { context in NamedView(name: "", frame: context.initialFrame ?? .zero) },
+              update: { view, _ in view.name = "\(index)" }
+            )
+            .frame(width: .flexible, height: 48)
+          }
+        },
+        action: { tapped.append(index) }
+      )
+      .reuseId(index % 2 == 0 ? "label" : "view")
+    })
+    listView.renderablePool = RenderablePool()
+    let window = RouterTestWindow(view: listView)
+    defer { window.close() }
+    listView.refresh(animated: false)
+    listView.listButtons.forEach { $0.layoutIfNeeded() }
+    func contentViews() -> [View] {
+      listView.listButtons.flatMap(\.allSubviews).filter { $0 is TextLabelView || $0 is NamedView }
+    }
+    func labelButtons() -> Set<ButtonView> {
+      Set(listView.listButtons.filter { !$0.labels.isEmpty })
+    }
+    let buttons = listView.listButtons
+    let oldLabelButtons = labelButtons()
+    let oldContentViews = contentViews()
+    expect(buttons.count) == 10
+    expect(oldLabelButtons.count) == 5
+    expect(oldContentViews.count) == 10
+
+    // when: other rows scroll in
+    listView.contentOffset.y = 20 * 48
+    listView.layoutIfNeeded()
+    listView.listButtons.forEach { $0.layoutIfNeeded() }
+
+    // then: each kind shows in the views of its own kind
+    expect(Set(listView.listButtons)) == Set(buttons)
+    expect(labelButtons()) == oldLabelButtons
+    expect(Set(contentViews())) == Set(oldContentViews)
+    expect(self.titles(in: listView)) == (20 ..< 30).map { "\($0)" }
+    expect(contentViews().map { ($0 as? NamedView)?.name ?? ($0 as? TextLabelView)?.attributedString.string }) == (20 ..< 30).map { "\($0)" }
+
+    #if canImport(AppKit)
+    // when: tap one
+    listView.listButtons[1].buttonTest.handlePress(with: .began)
+    listView.listButtons[1].buttonTest.handlePress(with: .ended)
+
+    // then: its own action is called
+    expect(tapped) == [21]
+    #endif
+  }
+
   func test_reuse_heldView() {
     // given: rows that show views of the app
     func makeRow(_ id: String, _ view: View, hasAction: Bool = true) -> ListRow {
@@ -913,7 +975,7 @@ class ListViewTests: XCTestCase {
 /// A view with a name.
 private final class NamedView: View {
 
-  let name: String
+  var name: String
 
   init(name: String, frame: CGRect) {
     self.name = name

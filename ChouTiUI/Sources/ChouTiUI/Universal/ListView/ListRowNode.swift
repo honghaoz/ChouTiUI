@@ -52,10 +52,9 @@ extension ListRow {
         .frame(width: .flexible, height: ListStyle.separatorHeight)
       if action != nil {
         let button = makeButton(isSelected: isSelected, highlight: highlight ?? listHighlight, onTap: onTap)
-        if isStandard {
-          makeReusable(button)
+        if let reuseId {
+          makeReusable(button, reuseId: reuseId)
         } else {
-          // the views of an app's own content belong to their row, so another row can't take them over
           button
         }
       } else {
@@ -131,13 +130,15 @@ extension ListRow {
     }
   }
 
-  /// Lets the button of a standard row show another standard row after it leaves the list.
+  /// Lets the button show another row after its row leaves the list.
   ///
   /// The new row can come before the button renders again, so it updates the views of the old row.
   ///
-  /// - Parameter button: The button.
+  /// - Parameters:
+  ///   - button: The button.
+  ///   - reuseId: The id of the rows that can take over the button.
   /// - Returns: The node.
-  private func makeReusable(_ button: some ComposeNode) -> some ComposeNode {
+  private func makeReusable(_ button: some ComposeNode, reuseId: String) -> some ComposeNode {
     button
       .onResetForReuse { renderable in
         guard let button = renderable.view as? ButtonView else {
@@ -150,7 +151,7 @@ extension ListRow {
         // the refresh doesn't end a fade that is running
         renderable.layer.removeSublayerAnimations()
       }
-      .reuseId(Constants.buttonReuseId)
+      .reuseId(reuseId)
   }
 
   /// Makes the content of the row's button.
@@ -214,8 +215,6 @@ extension ListRow {
   // MARK: - Constants
 
   private enum Constants {
-
-    static let buttonReuseId = "io.chouti.ui.ListRow.button"
 
     /// How long a row looks pressed after a tap, which covers the time until the list shows it as selected.
     static let pressedStateDurationAfterTap: TimeInterval = 0.1
