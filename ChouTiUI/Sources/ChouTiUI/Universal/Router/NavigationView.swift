@@ -303,9 +303,28 @@ public final class NavigationView: BaseView, NavigationViewType {
     if swipe == nil, let barView, view.isDescendant(of: barView) {
       return view
     }
-    // while a page moves, a touch on the pages is the navigation view's, whose swipe can catch the page, and the pages'
-    // controls don't get it, so a tap that follows another one doesn't go to the page that slides away
-    return self
+    // the top page takes taps and scrolls as soon as it's nearly in place, not only once its slide settles, and the swipe
+    // can still catch the page from there. any other touch on the pages is the navigation view's, so the second tap of a
+    // double tap doesn't go to a page that just started to slide in or away
+    return hitTestTopPage(point, with: event) ?? self
+  }
+
+  /// Returns the top page's view that a touch goes to while a page slides, from where the pages show.
+  ///
+  /// - Parameters:
+  ///   - point: Where the touch starts, in this view.
+  ///   - event: The event of the touch.
+  /// - Returns: The view, or `nil` if a swipe drags the pages, another page shows there, or the top page is still far
+  ///   from its place.
+  private func hitTestTopPage(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    let topSlot = topSlot
+    guard swipe == nil,
+          shownSlot(at: point) === topSlot,
+          let touchPoint = PageTransition.touchPoint(point, on: topSlot.hostView.unsafeLayer)
+    else {
+      return nil
+    }
+    return topSlot.hostView.hitTest(convert(touchPoint, to: topSlot.hostView), with: event)
   }
 
   /// Returns the page that a touch acts on, from where the pages show: the page popped last where it shows over the
@@ -369,16 +388,23 @@ public final class NavigationView: BaseView, NavigationViewType {
   /// - Parameter point: The point, in this view.
   /// - Returns: The page's slot.
   private func poppingSlot(at point: CGPoint) -> PageSlot? {
-    guard let poppingSlot else {
+    guard let poppingSlot, shownSlot(at: point) === poppingSlot else {
       return nil
     }
+    return poppingSlot
+  }
+
+  /// Returns the page that shows at a point, over the other pages.
+  ///
+  /// - Parameter point: The point, in this view.
+  /// - Returns: The page's slot.
+  private func shownSlot(at point: CGPoint) -> PageSlot? {
     // the pages under it, also ones that aren't in the view, only show where it doesn't
-    let shownSlot = slots.last { slot in
+    slots.last { slot in
       let layer = slot.hostView.unsafeLayer
       let position = PageTransition.shownPosition(of: layer)
       return slot.hostView.frame.offsetBy(dx: position.x - layer.position.x, dy: position.y - layer.position.y).contains(point)
     }
-    return shownSlot === poppingSlot ? poppingSlot : nil
   }
 
   /// Whether the top page of the stack slides in, such as after a push.

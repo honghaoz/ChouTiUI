@@ -390,6 +390,30 @@ class PageTransitionTests: XCTestCase {
     expect(layer.animationKeys()) == ["page-transition-away"]
   }
 
+  #if canImport(UIKit)
+  func test_touchPoint() throws {
+    // given: a touch, and layers that slide in from offsets
+    let point = CGPoint(x: 100, y: 50)
+    let slides: [(CGPoint, CGPoint?)] = [
+      (.zero, point),
+      (CGPoint(x: -30, y: 0), CGPoint(x: 130, y: 50)),
+      (CGPoint(x: 30, y: 0), CGPoint(x: 70, y: 50)),
+      (CGPoint(x: 10, y: 5), CGPoint(x: 90, y: 45)),
+      (CGPoint(x: -31, y: 0), nil),
+      (CGPoint(x: 31, y: 0), nil),
+    ]
+    for (offset, touchPoint) in slides {
+      let layer = CALayer()
+      if offset != .zero {
+        PageTransition.slide(layer, from: offset)
+      }
+
+      // then: the touch is on the point that shows there, unless the layer is still far from its place
+      expect(PageTransition.touchPoint(point, on: layer), "\(offset)") == touchPoint
+    }
+  }
+  #endif
+
   func test_catchPosition_twice() throws {
     // given: a view in a window that slides away, and is caught and moved
     let (view, window) = makeView()

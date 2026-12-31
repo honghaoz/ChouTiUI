@@ -655,7 +655,8 @@ class NavigationViewSwipeTests: XCTestCase {
       navigationView.push(page, animated: true, completion: { isPushed = true })
       navigationView.layoutIfNeeded()
 
-      // then: the navigation view takes a touch on the page, the bar takes one on it, and none outside it is taken
+      // then: the navigation view takes a touch on the page, which is still far from its place, the bar takes one on it,
+      // and none outside it is taken
       expect(navigationView.hitTest(CGPoint(x: 120, y: 220), with: nil), "\(swipeBack)") === navigationView
       expect(isInBar(navigationView.hitTest(CGPoint(x: 150, y: 20), with: nil), bar), "\(swipeBack)") == true
       expect(navigationView.hitTest(CGPoint(x: 150, y: 600), with: nil), "\(swipeBack)") == nil
@@ -667,6 +668,121 @@ class NavigationViewSwipeTests: XCTestCase {
       expect(navigationView.hitTest(CGPoint(x: 120, y: 220), with: nil), "\(swipeBack)") === button
       expect(isInBar(navigationView.hitTest(CGPoint(x: 150, y: 20), with: nil), bar), "\(swipeBack)") == true
     }
+  }
+
+  func test_hitTest_popping() throws {
+    for swipeBack in [NavigationView.SwipeBack.edge, .full, .off] {
+      // given: a root page with a narrow button, which comes back as the page over it is popped
+      let root = PlainPage()
+      let button = BaseView(frame: CGRect(x: 100, y: 200, width: 44, height: 44))
+      root.addSubview(button)
+      let (navigationView, window) = makeNavigationView(rootPage: root)
+      defer { window.close() }
+      navigationView.swipeBack = swipeBack
+      let page = PlainPage()
+      navigationView.push(page, animated: false, completion: nil)
+      var isPopped = false
+      navigationView.pop(animated: true, completion: { isPopped = true })
+      let rootHost = try hostView(of: root)
+      let pageHost = try hostView(of: page)
+
+      // when: the root page is still far from its place
+      try freeze(navigationView, at: 0.05, into: pageHost.unsafeLayer)
+      let farOffset = try shownX(of: rootHost) - rootHost.unsafeLayer.position.x
+      expect(farOffset < -30, "\(swipeBack)") == true
+
+      // then: the navigation view takes a touch on it
+      expect(navigationView.hitTest(CGPoint(x: 122 + farOffset, y: 222), with: nil), "\(swipeBack)") === navigationView
+
+      // when: the root page is nearly in place, and the popped page still slides out
+      navigationView.unsafeLayer.timeOffset += 0.15
+      CATransaction.flush()
+      let offset = try shownX(of: rootHost) - rootHost.unsafeLayer.position.x
+      expect(offset < -5 && offset > -30, "\(swipeBack)") == true
+      expect(navigationView.isMoving, "\(swipeBack)") == true
+
+      // then: the button takes a touch where it shows, and not where it will be
+      expect(navigationView.hitTest(CGPoint(x: 101 + offset, y: 222), with: nil), "\(swipeBack)") === button
+      expect(navigationView.hitTest(CGPoint(x: 143, y: 222), with: nil), "\(swipeBack)") === root
+
+      // then: the navigation view takes a touch on the popped page, also where the root page is under it, and none outside
+      // is taken
+      let poppedX = try shownX(of: pageHost) - pageHost.bounds.width / 2
+      expect(poppedX + 1 - offset < 300, "\(swipeBack)") == true
+      expect(navigationView.hitTest(CGPoint(x: poppedX + 1, y: 222), with: nil), "\(swipeBack)") === navigationView
+      expect(navigationView.hitTest(CGPoint(x: 150, y: 600), with: nil), "\(swipeBack)") == nil
+
+      // when: the pop ends
+      unfreeze(navigationView)
+      expect(isPopped).toEventually(beEqual(to: true))
+
+      // then: the button takes a touch in its place
+      expect(navigationView.hitTest(CGPoint(x: 143, y: 222), with: nil), "\(swipeBack)") === button
+    }
+  }
+
+  func test_hitTest_pushing() throws {
+    // given: a page with a row that slides in
+    let (navigationView, window) = makeNavigationView()
+    defer { window.close() }
+    navigationView.onBack = { [weak navigationView] in
+      navigationView?.pop(animated: true, completion: nil)
+      return true
+    }
+    let page = PlainPage()
+    let row = BaseView(frame: CGRect(x: 0, y: 200, width: 300, height: 44))
+    page.addSubview(row)
+    navigationView.push(page, animated: true, completion: nil)
+    let pageHost = try hostView(of: page)
+    try freeze(navigationView, at: 0.25, into: pageHost.unsafeLayer)
+    let offset = try shownX(of: pageHost) - pageHost.unsafeLayer.position.x
+    expect(offset > 5 && offset < 30) == true
+
+    // then: the row takes a touch once the page is nearly in place, and the navigation view one on the page below
+    let point = CGPoint(x: 150, y: 222)
+    expect(navigationView.hitTest(point, with: nil)) === row
+    expect(navigationView.hitTest(CGPoint(x: 1, y: 222), with: nil)) === navigationView
+
+    // when: the finger on the row drags sideways
+    expect(navigationView.swipeGesture.receiveTouch(at: point, on: row)) == true
+    expect(navigationView.swipeGesture.shouldBegin(velocity: CGPoint(x: 100, y: 0))) == true
+    navigationView.swipeGesture.follow(.began, translation: 0, velocity: 100, time: 10)
+
+    // then: the swipe catches the page, and the navigation view takes the touches
+    expect(navigationView.swipe?.slot.page) === page
+    expect(navigationView.hitTest(point, with: nil)) === navigationView
+    unfreeze(navigationView)
+  }
+
+  func test_tapRow_popping() throws {
+    // given: a root page that comes back as the page over it is popped
+    let root = PlainPage()
+    let row = BaseView(frame: CGRect(x: 0, y: 200, width: 300, height: 44))
+    root.addSubview(row)
+    let (navigationView, window) = makeNavigationView(rootPage: root)
+    defer { window.close() }
+    let page = PlainPage()
+    navigationView.push(page, animated: false, completion: nil)
+    let rootRecorder = AppearanceRecorder(root)
+    var ends: [String] = []
+    navigationView.pop(animated: true, completion: { ends.append("pop") })
+    let rootHost = try hostView(of: root)
+    try freeze(navigationView, at: 0.2, into: hostView(of: page).unsafeLayer)
+    expect(navigationView.hitTest(CGPoint(x: 150, y: 222), with: nil)) === row
+    let shownX = try shownX(of: rootHost)
+
+    // when: a tap on the row pushes another page before the pop ends
+    let nextPage = PlainPage()
+    navigationView.push(nextPage, animated: true, completion: { ends.append("push") })
+
+    // then: the root page goes back from where it shows, and both transitions end
+    expect(try self.shownX(of: rootHost)).to(beApproximatelyEqual(to: shownX, within: 0.5))
+    expect(ends) == []
+    unfreeze(navigationView)
+    expect(ends).toEventually(beEqual(to: ["pop", "push"]))
+    expect(navigationView.pages.last) === nextPage
+    expect(page.superview) == nil
+    expect(rootRecorder.events.last) == .viewDidDisappear
   }
 
   func test_hitTest_whileSwiping() throws {
@@ -684,6 +800,12 @@ class NavigationViewSwipeTests: XCTestCase {
     // then: the navigation view takes a touch on the page and on the bar
     expect(navigationView.hitTest(CGPoint(x: 120, y: 220), with: nil)) === navigationView
     expect(navigationView.hitTest(CGPoint(x: 150, y: 20), with: nil)) === navigationView
+
+    // when: the finger drags the page away, so the page under it shows
+    navigationView.dragSwipe(by: 250, velocity: 0)
+
+    // then: the navigation view takes a touch on the page under it too
+    expect(navigationView.hitTest(CGPoint(x: 120, y: 220), with: nil)) === navigationView
   }
 
   func test_push_endsAtRest() throws {
