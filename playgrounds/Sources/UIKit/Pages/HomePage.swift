@@ -49,6 +49,7 @@ final class HomePage: ListPage {
       pageRow("Presenting View") { _ in PresentingViewPage() },
       pageRow("Theme") { _ in ThemePage() },
       pageRow("Layer Shape") { _ in LayerShapePage() },
+      pageRow("Layer Border") { _ in LayerBorderPage() },
       pageRow("Border Metal Layer") { _ in BorderMetalLayerPage() },
       pageRow("Animation Timeline") { _ in AnimationTimelinePage() },
     ]

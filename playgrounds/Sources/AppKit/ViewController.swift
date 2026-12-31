@@ -179,6 +179,17 @@ class ViewController: NSViewController {
           }
         }
 
+        ViewNode.button("Border Metal Layer") { button in
+          let windowBox = WeakBox<BorderMetalLayerWindow>(nil)
+          button.addAction {
+            windowBox.object?.close()
+
+            let newWindow = BorderMetalLayerWindow()
+            newWindow.show()
+            windowBox.object = newWindow
+          }
+        }
+
         ViewNode.button("Traffic Lights") { button in
           let windowBox = WeakBox<AquaTrafficLightButtonsWindow>(nil)
           button.addAction {
