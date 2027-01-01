@@ -406,6 +406,26 @@ class CALayer_BorderAnimationTests: XCTestCase {
     expect(self.isAnimating) == true
   }
 
+  func test_noDuration_delayed_ends() {
+    for edge in Edge.allCases {
+      for border in [solidBorder, gradientBorder] {
+        // given: a border
+        setUpLayer(edge)
+        layer.border = border
+        CATransaction.flush()
+
+        // when: it's removed without a duration after a short delay
+        layer.animateBorder(to: nil, timing: .linear(duration: 0, delay: 0.1))
+        CATransaction.flush()
+
+        // then: nothing is left after the delay
+        expect(self.layer.shownBorder).toEventually(beNil())
+        expectNothing()
+        expect(self.layer.animationKeys()) == nil
+      }
+    }
+  }
+
   // MARK: - Together With Other Changes
 
   func test_edgeChanges_likeNativeBorder() throws {
