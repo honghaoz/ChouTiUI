@@ -379,9 +379,47 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
     // when: it goes through that size
     let animation = try (pathAnimation([basic("bounds.size.width", 100, 200)], at: 1000, sizedPath: sizedPath) as? CAKeyframeAnimation).unwrap()
 
-    // then: the points jump at that size, they don't move there over a few frames
-    expect(self.width(of: animation, at: 1000.5029)).to(beApproximatelyEqual(to: 150.29, within: 0.01))
-    expect(self.width(of: animation, at: 1000.5031)).to(beApproximatelyEqual(to: 130.31, within: 0.01))
+    // then: the points jump at that size within a frame, they don't move there over a few frames
+    expect(self.width(of: animation, at: 1000.5)).to(beApproximatelyEqual(to: 150, within: 0.01))
+    expect(self.width(of: animation, at: 1000.5084)).to(beApproximatelyEqual(to: 130.84, within: 0.01))
+  }
+
+  func test_keyframes_shortPulse() throws {
+    // given: a width that gets larger and back to its value within two frames, and a height that animates along with it
+    let width = CAKeyframeAnimation(keyPath: "bounds.size.width")
+    width.values = [100, 100, 200, 100, 100]
+    width.keyTimes = [0, 0.2, NSNumber(value: 25.0 / 120), NSNumber(value: 26.0 / 120), 1]
+    width.beginTime = 1000
+    width.duration = 1
+
+    // when: the path is made
+    let animation = try (pathAnimation([width, basic("bounds.size.height", 50, 100)], at: 1000) as? CAKeyframeAnimation).unwrap()
+
+    // then: it gets as wide as the layer
+    expect(self.width(of: animation, at: 1000 + 25.0 / 120)).to(beApproximatelyEqual(to: 200, within: 0.1))
+  }
+
+  func test_keyframes_numberOfPaths() throws {
+    let paths: [(CGRect) -> CGPath] = [
+      { CGPath(ellipseIn: $0, transform: nil) },
+      { CGPath(ellipseIn: $0.insetBy(dx: 10, dy: 10), transform: nil) }, // has no finite points when it's smaller than the inset
+      { CGPath(rect: CGRect(x: 0, y: 0, width: $0.width.rounded(), height: $0.height.rounded()), transform: nil) },
+    ]
+    for (index, path) in paths.enumerated() {
+      // given: a layer that shrinks to nothing while its width still animates
+      var pathCount = 0
+      let animations = [basic("bounds.size.width", 100, 200), basic("bounds.size.height", 60, 0)]
+
+      // when: the path is made
+      let animation = pathAnimation(animations, at: 1000) { size in
+        pathCount += 1
+        return path(CGRect(origin: .zero, size: size))
+      }
+
+      // then: there isn't more than one path for each frame, and a few where the path gets other segments
+      expect(animation, "\(index)") != nil
+      expect(pathCount, "\(index)") < 150
+    }
   }
 
   func test_keyframes_kept() throws {

@@ -60,6 +60,7 @@ class SizedPathTrackerTests: XCTestCase {
     secondLayer = CAShapeLayer()
     hostLayer.addSublayer(firstLayer)
     hostLayer.addSublayer(secondLayer)
+    wait(timeout: 0.05) // live frames need a window that is on screen
   }
 
   override func tearDown() {
