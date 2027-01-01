@@ -293,8 +293,8 @@ class CALayer_BorderTests: XCTestCase {
         newLayer.contentsScale = 2
         to.setUp(newLayer)
         newLayer.borderLayer?.layoutIfNeeded()
-        XCTAssertEqual(describe(layer), describe(newLayer), "\(from.name) -> \(to.name)")
-        XCTAssertEqual(layer.borderLayer == nil, to.isNative, "\(from.name) -> \(to.name)")
+        expect(self.describe(layer), "\(from.name) -> \(to.name)") == describe(newLayer)
+        expect(layer.borderLayer == nil, "\(from.name) -> \(to.name), is native") == to.isNative
       }
     }
   }
@@ -564,6 +564,7 @@ class CALayer_BorderTests: XCTestCase {
     }
   }
 
+  /// The path is made once, so that the border costs no more than the shape alone and can't be off from it.
   /// Core Animation moves a border on round corners on its own, also when resizes overlap. Only a shape needs a path.
   func test_roundCorners_overlappingResizes_noPath() {
     for border in [solidBorder, gradientBorder] {
@@ -620,30 +621,26 @@ class CALayer_BorderTests: XCTestCase {
   }
 
   private func expectNativeBorder(file: StaticString = #filePath, line: UInt = #line) {
-    XCTAssertEqual(layer.borderWidth, 2, file: file, line: line)
-    XCTAssertEqual(layer.borderColor, Color.red.cgColor, file: file, line: line)
-    XCTAssertNil(layer.borderLayer, file: file, line: line)
-    XCTAssertNil(layer.sublayers, file: file, line: line)
+    expect(self.layer.borderWidth, "border width", file: file, line: line) == 2
+    expect(self.layer.borderColor, "border color", file: file, line: line) == Color.red.cgColor
+    expect(self.layer.borderLayer, "border layer", file: file, line: line) == nil
+    expect(self.layer.sublayers, "sublayers", file: file, line: line) == nil
   }
 
   private func expectNothing(file: StaticString = #filePath, line: UInt = #line) {
-    XCTAssertEqual(layer.borderWidth, 0, file: file, line: line)
-    XCTAssertNil(layer.borderColor, file: file, line: line)
-    XCTAssertNil(layer.borderLayer, file: file, line: line)
-    XCTAssertNil(layer.sublayers, file: file, line: line)
+    expect(self.layer.borderWidth, "border width", file: file, line: line) == 0
+    expect(self.layer.borderColor, "border color", file: file, line: line) == nil
+    expect(self.layer.borderLayer, "border layer", file: file, line: line) == nil
+    expect(self.layer.sublayers, "sublayers", file: file, line: line) == nil
   }
 
   /// Expects the border to have the path that the layer's mask has on screen.
   private func expectSameShapeOnScreen(file: StaticString = #filePath, line: UInt = #line) throws {
     let maskPath = try unwrap((layer.mask?.presentation() as? CAShapeLayer)?.path)
     let ringPath = try unwrap(unwrapShapeRingLayer().presentation()?.path)
-    let maskPoints = points(of: maskPath)
-    let ringPoints = points(of: ringPath)
-    XCTAssertEqual(maskPoints.count, ringPoints.count, file: file, line: line)
-    for (maskPoint, ringPoint) in zip(maskPoints, ringPoints) {
-      XCTAssertEqual(maskPoint.x, ringPoint.x, accuracy: 0.1, file: file, line: line)
-      XCTAssertEqual(maskPoint.y, ringPoint.y, accuracy: 0.1, file: file, line: line)
-    }
+    let maskCoordinates = points(of: maskPath).flatMap { [$0.x, $0.y] }
+    let ringCoordinates = points(of: ringPath).flatMap { [$0.x, $0.y] }
+    expect(ringCoordinates, "border's path", file: file, line: line).to(beApproximatelyEqual(to: maskCoordinates, within: 0.1))
   }
 
   private func points(of path: CGPath) -> [CGPoint] {
