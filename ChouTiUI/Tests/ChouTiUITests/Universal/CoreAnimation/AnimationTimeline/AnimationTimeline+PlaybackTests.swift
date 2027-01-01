@@ -307,6 +307,40 @@ class AnimationTimeline_PlaybackTests: XCTestCase {
     expect(self.events) == []
   }
 
+  func test_changes_areReleasedAfterTheEndAndAfterAStop() {
+    for stops in [false, true] {
+      // given: two timelines that overlap, with changes that ComposeUI animates and changes that the timeline does
+      var weakChanges: [() -> AnyObject?] = []
+      autoreleasepool {
+        let playbacks = [0.2, 0.6].map {
+          let playback = layer.parallel(.opacity(to: $0), .move(by: CGVector(dx: 10, dy: 0)), .color(to: .red))
+            .timing(.linear(duration: stops ? 10 : 0.05))
+            .play()
+          weakChanges += layer.timelineChanges.changes.suffix(3).map { change in { [weak change] in change } }
+          return playback
+        }
+        CATransaction.flush()
+        expect(weakChanges.count) == 6
+
+        // when: they end, or stop
+        if stops {
+          playbacks.forEach { $0.stop() }
+        } else {
+          expect(playbacks.contains { $0.isPlaying }).toEventually(beFalse())
+          RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+      }
+
+      // then: they're gone with the next commit, as Core Animation keeps its animations until then on iOS
+      autoreleasepool {
+        layer.zPosition += 1
+        CATransaction.flush()
+      }
+      expect(weakChanges.allSatisfy { $0() == nil }, "stops: \(stops)").toEventually(beTrue())
+      expect(layer.timelineChanges.changes.count, "stops: \(stops)") == 0
+    }
+  }
+
   func test_stop_inBlock() {
     // given:
     var playback: AnimationTimeline.Playback?
