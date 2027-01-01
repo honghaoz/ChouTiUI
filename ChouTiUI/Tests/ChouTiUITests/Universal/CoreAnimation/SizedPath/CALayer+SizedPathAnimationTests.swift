@@ -327,6 +327,101 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
     expect(keyTimes[changes[0]].doubleValue).to(beApproximatelyEqual(to: 0.503, within: 1e-4))
   }
 
+  func test_keyframes_overlappingResizes_accuracy() throws {
+    let timings: [AnimationTiming] = [
+      .easeInEaseOut(duration: 0.3),
+      .easeInEaseOut(duration: 1),
+      .spring(dampingRatio: 0.5, response: 0.6),
+      .spring(dampingRatio: 1, response: 0.5),
+      .spring(dampingRatio: 0.5, response: 0.6, speed: 0.2),
+    ]
+    for timing in timings {
+      // taps that are not on a frame, at many places between two frames
+      for gap in stride(from: 0.0503, through: 0.4, by: 0.0117) {
+        // given: a layer that was resized back and forth, each time before the last resize had ended
+        let now: TimeInterval = 1000
+        let animations = (0 ..< 6).map { index -> CABasicAnimation in
+          let isGrowing = index.isMultiple(of: 2)
+          let animation = CABasicAnimation.makeAnimation(timing)
+          animation.keyPath = "bounds.size"
+          animation.fromValue = CGSize(width: isGrowing ? -200 : 200, height: isGrowing ? -180 : 180)
+          animation.toValue = CGSize.zero
+          animation.isAdditive = true
+          animation.beginTime = now - TimeInterval(5 - index) * gap
+          return animation
+        }
+        layer.bounds.size = CGSize(width: 200, height: 120)
+        let sizes = layer.animatedSizes(animations: animations, commitTime: now)
+
+        // when: the path is made after the last one
+        let pathAnimation = layer.sizedPathAnimation(of: animations, at: now) { CGPath(rect: CGRect(origin: .zero, size: $0), transform: nil) }
+        let keyframes = try unwrap(pathAnimation as? CAKeyframeAnimation)
+
+        // then: it's at the layer's size, except for the moment that a jump takes
+        let end = animations.map { $0.lastChangeTime(ifUncommitted: now) }.max() ?? now
+        let jumps = animations.flatMap { [$0.beginTime, $0.lastChangeTime(ifUncommitted: now)] }
+        let shownWidths = widths(of: keyframes, at: stride(from: now, to: end, by: 1 / 997).filter { time in !jumps.contains { abs($0 - time) < 1e-4 } })
+        for (time, width) in shownWidths {
+          let expectedWidth = try unwrap(sizes(time)).width
+          expect(width, "\(timing) \(gap) \(time)").to(beApproximatelyEqual(to: abs(expectedWidth), within: 0.2))
+        }
+      }
+    }
+  }
+
+  func test_keyframes_pointsJump() throws {
+    // given: a shape that arranges its points in another way from some size on, with the same segments
+    let sizedPath: (CGSize) -> CGPath = { size in
+      let inset: CGFloat = size.width < 150.3 ? 0 : 10
+      return CGPath(rect: CGRect(x: inset, y: 0, width: size.width - 2 * inset, height: size.height), transform: nil)
+    }
+
+    // when: it goes through that size
+    let animation = try (pathAnimation([basic("bounds.size.width", 100, 200)], at: 1000, sizedPath: sizedPath) as? CAKeyframeAnimation).unwrap()
+
+    // then: the points jump at that size within a frame, they don't move there over a few frames
+    expect(self.width(of: animation, at: 1000.5)).to(beApproximatelyEqual(to: 150, within: 0.01))
+    expect(self.width(of: animation, at: 1000.5084)).to(beApproximatelyEqual(to: 130.84, within: 0.01))
+  }
+
+  func test_keyframes_shortPulse() throws {
+    // given: a width that gets larger and back to its value within two frames, and a height that animates along with it
+    let width = CAKeyframeAnimation(keyPath: "bounds.size.width")
+    width.values = [100, 100, 200, 100, 100]
+    width.keyTimes = [0, 0.2, NSNumber(value: 25.0 / 120), NSNumber(value: 26.0 / 120), 1]
+    width.beginTime = 1000
+    width.duration = 1
+
+    // when: the path is made
+    let animation = try (pathAnimation([width, basic("bounds.size.height", 50, 100)], at: 1000) as? CAKeyframeAnimation).unwrap()
+
+    // then: it gets as wide as the layer
+    expect(self.width(of: animation, at: 1000 + 25.0 / 120)).to(beApproximatelyEqual(to: 200, within: 0.1))
+  }
+
+  func test_keyframes_numberOfPaths() throws {
+    let paths: [(CGRect) -> CGPath] = [
+      { CGPath(ellipseIn: $0, transform: nil) },
+      { CGPath(ellipseIn: $0.insetBy(dx: 10, dy: 10), transform: nil) }, // has no finite points when it's smaller than the inset
+      { CGPath(rect: CGRect(x: 0, y: 0, width: $0.width.rounded(), height: $0.height.rounded()), transform: nil) },
+    ]
+    for (index, path) in paths.enumerated() {
+      // given: a layer that shrinks to nothing while its width still animates
+      var pathCount = 0
+      let animations = [basic("bounds.size.width", 100, 200), basic("bounds.size.height", 60, 0)]
+
+      // when: the path is made
+      let animation = pathAnimation(animations, at: 1000) { size in
+        pathCount += 1
+        return path(CGRect(origin: .zero, size: size))
+      }
+
+      // then: there isn't more than one path for each frame, and a few where the path gets other segments
+      expect(animation, "\(index)") != nil
+      expect(pathCount, "\(index)") < 150
+    }
+  }
+
   func test_keyframes_kept() throws {
     // given: a paused animation, and one that runs over it
     let paused = basic("bounds.size.width", 100, 200)
@@ -476,6 +571,20 @@ class CALayer_SizedPathAnimationTests: XCTestCase {
   private func sizes(of animation: CAAnimation) -> [CGSize] {
     let values = (animation as? CABasicAnimation).map { [$0.fromValue, $0.toValue].compactMap { $0 } } ?? (animation as? CAKeyframeAnimation)?.values ?? []
     return values.map { ($0 as! CGPath).boundingBoxOfPath.size } // swiftlint:disable:this force_cast
+  }
+
+  /// Returns the widths that keyframes of rectangles show at increasing times.
+  private func widths(of animation: CAKeyframeAnimation, at times: [TimeInterval]) -> [(time: TimeInterval, width: CGFloat)] {
+    let keyTimes = (animation.keyTimes ?? []).map { animation.beginTime + $0.doubleValue * animation.duration }
+    let widths = sizes(of: animation).map(\.width)
+    var next = 1
+    return times.map { time in
+      while next < keyTimes.count - 1, keyTimes[next] < time {
+        next += 1
+      }
+      let fraction = (time - keyTimes[next - 1]) / (keyTimes[next] - keyTimes[next - 1])
+      return (time, widths[next - 1] + (widths[next] - widths[next - 1]) * min(1, max(0, fraction)))
+    }
   }
 
   /// Returns the width that keyframes of rectangles show at a time.

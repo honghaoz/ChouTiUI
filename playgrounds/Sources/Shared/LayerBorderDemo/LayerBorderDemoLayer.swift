@@ -162,8 +162,11 @@ final class LayerBorderDemoLayer: BaseCALayer {
     let isResize = isLarge != nil
     isLarge = settings.isLarge
     if isResize {
-      for sublayer in [fillLayer, borderLayer] {
-        sublayer.animateFrame(to: borderFrame, timing: settings.timing)
+      fillLayer.animateFrame(to: borderFrame, timing: settings.timing)
+      if borderLayer.isHidden {
+        borderLayer.frame = borderFrame // its work for an animation would slow down the ones that show
+      } else {
+        borderLayer.animateFrame(to: borderFrame, timing: settings.timing)
       }
     } else {
       setNeedsLayout()

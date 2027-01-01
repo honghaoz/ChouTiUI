@@ -100,8 +100,8 @@ extension CALayer {
       tracker.onCornersChange = { $0.updateBorder() }
     }
 
-    if let shape {
-      showBorderLayer(border, along: .shape(shape))
+    if let shapePathTracker {
+      showBorderLayer(border, along: .shape(shapePathTracker))
     } else if case .color(let color) = border.color, cornerRadius <= 0 || !masksToBounds {
       removeBorderLayer()
       setNativeBorder(color: color.cgColor, width: border.width)

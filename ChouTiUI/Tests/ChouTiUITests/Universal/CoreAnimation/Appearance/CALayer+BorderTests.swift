@@ -418,13 +418,15 @@ class CALayer_BorderTests: XCTestCase {
   }
 
   func test_hitTest() throws {
-    // given: a sublayer that covers a part of the layer
+    // given: a sublayer that covers a part of a layer with round corners
     let sublayer = CALayer()
     sublayer.frame = CGRect(x: 0, y: 0, width: 50, height: 60)
     layer.addSublayer(sublayer)
+    layer.cornerRadius = 12
 
-    for border in [solidBorder, gradientBorder] {
-      // when: the layer gets a border
+    for (border, masksToBounds) in [(solidBorder, false), (solidBorder, true), (gradientBorder, false), (gradientBorder, true)] {
+      // when: the layer gets a native border or a border layer
+      layer.masksToBounds = masksToBounds
       layer.border = border
       layer.borderLayer?.layoutIfNeeded()
       CATransaction.flush()
@@ -584,6 +586,89 @@ class CALayer_BorderTests: XCTestCase {
     }
   }
 
+  /// The path is made once, so that the border costs no more than the shape alone and can't be off from it.
+  func test_shape_sameAnimationAsMask() throws {
+    for border in [solidBorder, gradientBorder] {
+      // given: a border on a shape
+      layer.frame = CGRect(x: 0, y: 0, width: 100, height: 60)
+      layer.shape = Ellipse()
+      layer.border = border
+      try expectSameAnimationAsMask(isAnimating: false)
+
+      // when: resizes overlap
+      for index in 0 ..< 10 {
+        let size = index.isMultiple(of: 2) ? CGSize(width: 300, height: 200) : CGSize(width: 100, height: 60)
+        layer.animateFrame(to: CGRect(origin: .zero, size: size), timing: .spring(response: Constants.animationDuration))
+
+        // then: the border has the mask's path and animation
+        try expectSameAnimationAsMask(isAnimating: index < 8) // there are live frames when there are more
+      }
+      layer.removeAllAnimations()
+      try expectSameAnimationAsMask(isAnimating: false)
+
+      // when: the shape animates, also during a resize
+      for isResizing in [false, true] {
+        if isResizing {
+          layer.animateFrame(to: CGRect(x: 0, y: 0, width: 200, height: 160), timing: .linear(duration: Constants.animationDuration))
+        }
+        layer.animateShape(from: Rectangle(cornerRadius: 4), to: Rectangle(cornerRadius: 24), timing: .linear(duration: Constants.animationDuration))
+
+        // then: so does the border
+        try expectSameAnimationAsMask(isAnimating: true)
+      }
+      layer.removeAllAnimations()
+      layer.border = nil
+      layer.shape = nil
+    }
+  }
+
+  func test_shape_borderSetMidResize() throws {
+    // given: a shape in the middle of overlapping resizes
+    layer.shape = Ellipse()
+    layer.animateFrame(to: CGRect(x: 0, y: 0, width: 300, height: 200), timing: .linear(duration: Constants.animationDuration))
+    layer.animateFrame(to: CGRect(x: 0, y: 0, width: 200, height: 160), timing: .linear(duration: Constants.animationDuration))
+    layer.mask?.layoutIfNeeded()
+    CATransaction.flush()
+
+    // when: it gets a border
+    layer.border = solidBorder
+
+    // then: the border has the mask's path and animation
+    try expectSameAnimationAsMask(isAnimating: true)
+
+    // when: the border is removed
+    weak var weakRingLayer = try unwrapShapeRingLayer()
+    layer.border = nil
+
+    // then: the shape doesn't keep its layer
+    expect(weakRingLayer).toEventually(beNil())
+    expect(self.layer.mask?.animation(forKey: "sizedPath")) != nil
+  }
+
+  func test_shape_maskReplacedExternally() throws {
+    // given: a border on a shape, whose mask is taken by something else
+    layer.shape = Ellipse()
+    layer.border = solidBorder
+    let ringLayer = try unwrapShapeRingLayer()
+    layer.mask = CALayer()
+
+    // when: the layer is resized
+    layer.bounds.size.width = 200
+
+    // then: the border still follows the shape
+    expect(ringLayer.path) == Ellipse().path(in: layer.bounds)
+
+    // when: the shape is set again
+    Assert.setTestAssertionFailureHandler { _, _, _, _, _ in } // the mask that was replaced
+    layer.shape = Capsule()
+    Assert.resetTestAssertionFailureHandler()
+
+    // then: the border has the mask's path and animation
+    layer.animateFrame(to: CGRect(x: 0, y: 0, width: 300, height: 200), timing: .linear(duration: Constants.animationDuration))
+    layer.animateFrame(to: CGRect(x: 0, y: 0, width: 200, height: 160), timing: .linear(duration: Constants.animationDuration))
+    try expectSameAnimationAsMask(isAnimating: true)
+  }
+
   /// Core Animation moves a border on round corners on its own, also when resizes overlap. Only a shape needs a path.
   func test_roundCorners_overlappingResizes_noPath() {
     for border in [solidBorder, gradientBorder] {
@@ -660,6 +745,26 @@ class CALayer_BorderTests: XCTestCase {
     let maskCoordinates = points(of: maskPath).flatMap { [$0.x, $0.y] }
     let ringCoordinates = points(of: ringPath).flatMap { [$0.x, $0.y] }
     expect(ringCoordinates, "border's path", file: file, line: line).to(beApproximatelyEqual(to: maskCoordinates, within: 0.1))
+  }
+
+  /// Expects the border to have the path of the layer's mask, and the same animation of it.
+  private func expectSameAnimationAsMask(isAnimating: Bool, file: StaticString = #filePath, line: UInt = #line) throws {
+    let ringLayer = try unwrapShapeRingLayer()
+    let maskLayer = try unwrap(layer.mask as? CAShapeLayer)
+    maskLayer.layoutIfNeeded()
+    ringLayer.layoutIfNeeded()
+
+    let animations = [maskLayer, ringLayer].map { $0.animation(forKey: "sizedPath") as? CAPropertyAnimation }
+    expect(animations[0] != nil, "mask is animating", file: file, line: line) == isAnimating
+    expect(ringLayer.path, "border's path", file: file, line: line) == maskLayer.path
+    expect(that: self.paths(of: animations[1]) == self.paths(of: animations[0]), "border and mask have the same animated paths", file: file, line: line)
+    expect(animations[1]?.duration, "duration", file: file, line: line) == animations[0]?.duration
+    expect(animations[1]?.beginTime, "begin time", file: file, line: line) == animations[0]?.beginTime
+  }
+
+  private func paths(of animation: CAAnimation?) -> [CGPath] {
+    let values = (animation as? CABasicAnimation).map { [$0.fromValue, $0.toValue].compactMap { $0 } } ?? (animation as? CAKeyframeAnimation)?.values ?? []
+    return values.map { $0 as! CGPath } // swiftlint:disable:this force_cast
   }
 
   private func points(of path: CGPath) -> [CGPoint] {

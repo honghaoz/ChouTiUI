@@ -183,18 +183,20 @@ extension CALayer {
     /// How far the change from another path is.
     let progress: CGFloat
 
-    /// Returns the distance to the middle of two other states.
+    /// Returns whether the state is on a straight line between two other states.
     ///
     /// - Parameters:
     ///   - start: The state before.
     ///   - end: The state after.
-    /// - Returns: The distance, in points.
-    func distance(toMiddleOf start: PathState, and end: PathState) -> CGFloat {
-      max(
-        abs(size.width - (start.size.width + end.size.width) / 2),
-        abs(size.height - (start.size.height + end.size.height) / 2),
-        abs(progress - (start.progress + end.progress) / 2) * max(size.width, size.height)
-      )
+    ///   - fraction: How far it is from the state before to the one after, from 0 to 1.
+    /// - Returns: Whether it is, or too close to it for the distance to be seen.
+    func isOnLine(from start: PathState, to end: PathState, at fraction: CGFloat) -> Bool {
+      func distance(_ value: CGFloat, _ start: CGFloat, _ end: CGFloat) -> CGFloat {
+        abs(value - start - (end - start) * fraction)
+      }
+      return distance(size.width, start.size.width, end.size.width) <= Constants.sizeTolerance
+        && distance(size.height, start.size.height, end.size.height) <= Constants.sizeTolerance
+        && distance(progress, start.progress, end.progress) * max(size.width, size.height) <= Constants.sizeTolerance
     }
   }
 
@@ -223,8 +225,10 @@ extension CALayer {
     }
   }
 
-  /// Returns the paths on every frame, and more of them where straight lines between the frames would be off, such as when
-  /// the size jumps, or when the path gets other segments.
+  /// Returns the paths on the frames where the path bends, and more of them where it jumps in between two frames.
+  ///
+  /// The size is checked on every frame, which is cheap. A path is only made where a straight line from one path to another
+  /// would be off on a frame in between, so there are never many more paths than frames.
   ///
   /// - Parameters:
   ///   - begin: The time of the first path.
@@ -233,9 +237,61 @@ extension CALayer {
   ///   - path: Returns the path for a state.
   /// - Returns: The paths, or `nil` if one of the states or the paths isn't known.
   private func sampledPaths(from begin: TimeInterval, duration: TimeInterval, state: (TimeInterval) -> PathState?, path: (PathState) -> CGPath?) -> [PathSample]? {
-    var samples: [PathSample] = []
+    let frameCount = Int((duration / Constants.frameDuration).rounded(.up))
+    var frames: [(time: TimeInterval, state: PathState)] = []
+    for index in 0 ... frameCount {
+      let time = begin + duration * TimeInterval(index) / TimeInterval(frameCount)
+      guard let state = state(time) else {
+        return nil
+      }
+      frames.append((time, state))
+    }
 
-    /// Adds the paths after a sample up to another one.
+    func sample(at index: Int) -> PathSample? {
+      PathSample(time: frames[index].time, state: frames[index].state, path: path)
+    }
+
+    guard let first = sample(at: 0) else {
+      return nil
+    }
+    var samples = [first]
+
+    /// Adds the paths after a sample up to another one, on frames that aren't next to each other.
+    ///
+    /// - Parameters:
+    ///   - start: The last sample that was added, and its frame.
+    ///   - end: The sample to add, after the ones needed in between, and its frame.
+    /// - Returns: `false` if one of the paths in between isn't known.
+    func addSamples(from start: (frame: Int, sample: PathSample), to end: (frame: Int, sample: PathSample)) -> Bool {
+      guard end.frame - start.frame > 1 else {
+        return addSamples(from: start.sample, to: end.sample)
+      }
+      let middleFrame = (start.frame + end.frame) / 2
+      guard let middleSample = sample(at: middleFrame) else {
+        return false
+      }
+      let middle = (frame: middleFrame, sample: middleSample)
+      // the halves are straight when every frame in them is, so a half with only the next frame is always cut up to check the
+      // time in between. only the path itself tells whether its points jump, such as when a corner gets too large for the size
+      let fraction = CGFloat(middleFrame - start.frame) / CGFloat(end.frame - start.frame)
+      if middleFrame - start.frame > 1, isStraight(from: start.frame, to: middleFrame), isStraight(from: middleFrame, to: end.frame),
+         middleSample.points.isOnLine(from: start.sample.points, to: end.sample.points, at: fraction, tolerance: Constants.pointTolerance)
+      {
+        samples += [middleSample, end.sample]
+        return true
+      }
+      return addSamples(from: start, to: middle) && addSamples(from: middle, to: end)
+    }
+
+    /// Returns whether the size changes in a straight line from a frame to another one.
+    func isStraight(from start: Int, to end: Int) -> Bool {
+      (start ..< end).dropFirst().allSatisfy { index in
+        frames[index].state.isOnLine(from: frames[start].state, to: frames[end].state, at: CGFloat(index - start) / CGFloat(end - start))
+      }
+    }
+
+    /// Adds the paths after a sample up to another one, on the next frame. There is none in between, unless the size jumps or
+    /// the path gets other segments.
     ///
     /// - Parameters:
     ///   - start: The last sample that was added.
@@ -247,7 +303,7 @@ extension CALayer {
         guard let middleState = state(middleTime) else {
           return false
         }
-        if middleState.distance(toMiddleOf: start.state, and: end.state) > Constants.sizeTolerance || !end.points.hasSameSegments(as: start.points) {
+        if !middleState.isOnLine(from: start.state, to: end.state, at: 0.5) || !end.points.hasSameSegments(as: start.points) {
           guard let middle = PathSample(time: middleTime, state: middleState, path: path) else {
             return false
           }
@@ -258,19 +314,13 @@ extension CALayer {
       return true
     }
 
-    let frameCount = Int((duration / Constants.frameDuration).rounded(.up))
-    for index in 0 ... frameCount {
-      let time = begin + duration * TimeInterval(index) / TimeInterval(frameCount)
-      guard let state = state(time), let sample = PathSample(time: time, state: state, path: path) else {
+    var last = (frame: 0, sample: first)
+    while last.frame < frameCount {
+      let frame = min(last.frame + Constants.stepFrameCount, frameCount)
+      guard let end = sample(at: frame), addSamples(from: last, to: (frame, end)) else {
         return nil
       }
-      guard let last = samples.last else {
-        samples.append(sample)
-        continue
-      }
-      guard addSamples(from: last, to: sample) else {
-        return nil
-      }
+      last = (frame, end)
     }
     return samples
   }
@@ -282,11 +332,18 @@ extension CALayer {
     /// The number of parts that an animation is split into to find the smallest and the largest size.
     static let rangeSampleCount = 120
 
-    /// The time between two keyframes. Core Animation draws straight lines between them.
+    /// The time between two frames.
     static let frameDuration: TimeInterval = 1 / 120
+
+    /// The number of frames that are checked as one piece. Two keyframes are made for it, or more where the path needs them.
+    static let stepFrameCount = 8
 
     /// The distance that the size can be from a straight line between two keyframes, too short to be seen.
     static let sizeTolerance: CGFloat = 0.1
+
+    /// The distance that the path's points can be from a straight line between two keyframes that have another one in the
+    /// middle. It's larger, since the one in the middle takes most of the distance away.
+    static let pointTolerance: CGFloat = 0.2
 
     /// The time that a jump takes, too short to be seen.
     static let jumpDuration: TimeInterval = 1e-5
@@ -356,5 +413,26 @@ private extension CAAnimation {
     }
     copy.isAdditive = false
     return copy
+  }
+}
+
+private extension PathPoints {
+
+  /// Returns whether every point is on a straight line between the same points of two other paths.
+  ///
+  /// - Parameters:
+  ///   - start: The points of the path before.
+  ///   - end: The points of the path after.
+  ///   - fraction: How far it is from the path before to the one after, from 0 to 1.
+  ///   - tolerance: The distance that a point can be off by.
+  /// - Returns: Whether they are. They can't be when the paths have different segments.
+  func isOnLine(from start: PathPoints, to end: PathPoints, at fraction: CGFloat, tolerance: CGFloat) -> Bool {
+    guard hasSameSegments(as: start), hasSameSegments(as: end) else {
+      return false
+    }
+    return points.indices.allSatisfy { index in
+      let point = points[index], start = start.points[index], end = end.points[index]
+      return abs(point.x - start.x - (end.x - start.x) * fraction) <= tolerance && abs(point.y - start.y - (end.y - start.y) * fraction) <= tolerance
+    }
   }
 }

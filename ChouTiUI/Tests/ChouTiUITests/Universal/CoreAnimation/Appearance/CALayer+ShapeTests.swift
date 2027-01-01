@@ -297,7 +297,7 @@ class CALayer_ShapeTests: XCTestCase {
 
   // MARK: - Size Change No Animation
 
-  func test_shape_onLiveFrameChange_updatesMaskPath_whenMaskBoundsChanges() throws {
+  func test_shape_noAnimation_boundsChanged_requestsPathOfNewSize() throws {
     // given: a layer with a shape that records every path request
     let layer = CALayer()
     layer.bounds = CGRect(x: 0, y: 0, width: 100, height: 100)
@@ -308,11 +308,11 @@ class CALayer_ShapeTests: XCTestCase {
     let maskLayer = try (layer.mask as? CAShapeLayer).unwrap()
     recorder.rects.removeAll()
 
-    // when: mask layer bounds changes (which should trigger onLiveFrameChange)
-    maskLayer.bounds = CGRect(x: 0, y: 0, width: 220, height: 330)
+    // when: the layer's bounds change
+    layer.bounds = CGRect(x: 0, y: 0, width: 220, height: 330)
     wait(timeout: Constants.nextRunLoopWait) // wait until next runloop
 
-    // then: shape.path(in:) should be called with the updated live frame size and mask path should be updated
+    // then: the shape is asked for the path of the new size, and the mask has it
     expect(recorder.rects.count) > 0
     try expect(recorder.rects.last.unwrap()) == CGRect(x: 0, y: 0, width: 220, height: 330)
     expect(maskLayer.path?.pathElements()) == Rectangle().path(in: CGRect(x: 0, y: 0, width: 220, height: 330)).pathElements()

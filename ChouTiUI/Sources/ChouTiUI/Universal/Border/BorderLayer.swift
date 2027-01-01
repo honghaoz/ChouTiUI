@@ -197,7 +197,9 @@ public final class BorderLayer: CALayer {
     case corners(isClipped: Bool)
 
     /// The shape that the host layer is cut to.
-    case shape(_ shape: any Shape)
+    ///
+    /// - Parameter pathTracker: The tracker that makes the path of the shape.
+    case shape(_ pathTracker: SizedPathTracker)
   }
 
   /// The edge that the border is inside of. It takes the place of `borderMask`.
@@ -288,12 +290,12 @@ public final class BorderLayer: CALayer {
       corners = .host
       ringLayer = self.ringLayer as? CornersRingLayer ?? CornersRingLayer()
       ringLayer.ringWidth = borderWidth + expansion
-    case .shape(let shape):
+    case .shape(let pathTracker):
       expansion = 0
       corners = .own
-      let shapeRingLayer = self.ringLayer as? ShapeRingLayer ?? ShapeRingLayer(cutsOuterHalf: false)
+      let shapeRingLayer = self.ringLayer as? ShapeRingLayer ?? ShapeRingLayer()
       shapeRingLayer.ringWidth = borderWidth
-      shapeRingLayer.outerPath = { shape.path(in: $0) }
+      shapeRingLayer.pathTracker = pathTracker
       ringLayer = shapeRingLayer
     }
     ringLayer.contentsScale = contentsScale
@@ -318,19 +320,6 @@ public final class BorderLayer: CALayer {
     } else {
       return mask as? RingLayer
     }
-  }
-
-  /// Animates the border along with the host layer's shape.
-  ///
-  /// - Parameters:
-  ///   - fromPath: Returns the path of the shape to start from, for a size. If `nil`, it starts from the shape on screen.
-  ///   - toPath: Returns the path of the shape to end at, for a size.
-  ///   - timing: The timing of the animation.
-  func animateHostShape(from fromPath: ((CGSize) -> CGPath)?, to toPath: @escaping (CGSize) -> CGPath, timing: AnimationTiming) {
-    if let hostEdge, needsLayout() {
-      updateRingLayer(hostEdge: hostEdge) // the shape can be new
-    }
-    (ringLayer as? ShapeRingLayer)?.animateSizedPath(from: fromPath, to: toPath, timing: timing)
   }
 
   // MARK: - Helpers
@@ -429,8 +418,8 @@ public final class BorderLayer: CALayer {
       maskLayer.contentsScale = contentsScale
       maskLayer.ringWidth = borderWidth
       setFullSizeMask(maskLayer, expandedBy: contentExpansion)
-      maskLayer.outerPath = { [contentExpansion] maskBounds in
-        let bounds = maskBounds.expanded(by: -contentExpansion)
+      maskLayer.setOuterPath { [contentExpansion] size in
+        let bounds = CGRect(origin: .zero, size: size).expanded(by: -contentExpansion)
         if let shape = shape as? any OffsetableShape {
           return shape.path(in: bounds, offset: offset)
         } else {
@@ -498,19 +487,15 @@ private final class CornersRingLayer: BaseCALayer, RingLayer {
   }
 }
 
-/// A layer that draws a ring along the inside of a path. The path follows the layer's size.
+/// A layer that draws a ring along the inside of its path.
+///
+/// Another layer cuts off the ring's outer half: the layer that the ring is in, along the same path, or the ring layer's
+/// own mask, see `setOuterPath(_:)`.
 private final class ShapeRingLayer: BaseCAShapeLayer, RingLayer {
-
-  /// Returns the outer edge of the ring for the bounds of the layer.
-  var outerPath: (CGRect) -> CGPath = { CGPath(rect: $0, transform: nil) } {
-    didSet {
-      updateSizedPaths()
-    }
-  }
 
   var ringWidth: CGFloat = 0 {
     didSet {
-      lineWidth = 2 * ringWidth // the line is centered on the path, and the mask cuts off its outer half
+      lineWidth = 2 * ringWidth // the line is centered on the path, and its outer half is cut off
     }
   }
 
@@ -519,38 +504,46 @@ private final class ShapeRingLayer: BaseCAShapeLayer, RingLayer {
     set { strokeColor = newValue }
   }
 
+  /// The tracker that the layer gets its path from, when it doesn't keep a path of its own.
+  var pathTracker: SizedPathTracker? {
+    didSet {
+      guard pathTracker !== oldValue else {
+        return
+      }
+      oldValue?.removePathLayer(self)
+      pathTracker?.addPathLayer(self)
+    }
+  }
+
   override var contentsScale: CGFloat {
     didSet {
       mask?.contentsScale = contentsScale
     }
   }
 
-  /// Makes a ring layer.
-  ///
-  /// - Parameter cutsOuterHalf: Whether the layer cuts off the outer half of the line. Pass `false` when another layer cuts
-  ///   it along the same path.
-  init(cutsOuterHalf: Bool = true) {
+  override init() {
     super.init()
 
     fillColor = nil
     strokeColor = Color.black.cgColor
-
-    // order matters here, the layer's own path comes before the mask, which observes the layer's properties, so that
-    // the interceptor only changes this layer's class instead of `CALayer`'s methods, see `InstanceMethodInterceptor`
-    updateSizedPaths()
-    if cutsOuterHalf {
-      setFullSizeMask(BaseCAShapeLayer())
-      updateSizedPaths()
-    }
   }
 
   override init(layer: Any) {
     super.init(layer: layer)
   }
 
-  private func updateSizedPaths() {
-    let sizedPath = { [outerPath] size in outerPath(CGRect(origin: .zero, size: size)) }
-    self.sizedPath = sizedPath
-    (mask as? BaseCAShapeLayer)?.sizedPath = sizedPath
+  /// Makes the layer keep a path of its own, and cut off the ring's outer half along it.
+  ///
+  /// - Parameter outerPath: Returns the outer edge of the ring for the size of the layer.
+  func setOuterPath(_ outerPath: @escaping (CGSize) -> CGPath) {
+    // order matters here, the layer's own path comes before the mask, which observes the layer's properties, so that
+    // the interceptor only changes this layer's class instead of `CALayer`'s methods, see `InstanceMethodInterceptor`
+    sizedPath = outerPath
+    if mask == nil {
+      let maskLayer = BaseCAShapeLayer()
+      maskLayer.contentsScale = contentsScale
+      setFullSizeMask(maskLayer)
+      sizedPathTracker?.addPathLayer(maskLayer)
+    }
   }
 }

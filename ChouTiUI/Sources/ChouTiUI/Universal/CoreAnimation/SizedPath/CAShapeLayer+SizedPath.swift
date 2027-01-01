@@ -58,7 +58,7 @@ extension CAShapeLayer {
       if let sizedPathTracker {
         sizedPathTracker.sizedPath = newValue
       } else {
-        sizedPathTracker = SizedPathTracker(layer: self, sizedPath: newValue)
+        sizedPathTracker = SizedPathTracker(hostLayer: self, pathLayer: self, sizedPath: newValue)
       }
     }
   }
@@ -76,7 +76,8 @@ extension CAShapeLayer {
     sizedPathTracker?.animate(from: fromPath, to: toPath, timing: timing)
   }
 
-  private var sizedPathTracker: SizedPathTracker? {
+  /// The tracker of `sizedPath`, for other layers to have the same path, see `SizedPathTracker.addPathLayer(_:)`.
+  private(set) var sizedPathTracker: SizedPathTracker? {
     get { getAssociatedObject(for: AssociateKey.sizedPathTracker) as? SizedPathTracker }
     set { setAssociatedObject(newValue, for: AssociateKey.sizedPathTracker) }
   }

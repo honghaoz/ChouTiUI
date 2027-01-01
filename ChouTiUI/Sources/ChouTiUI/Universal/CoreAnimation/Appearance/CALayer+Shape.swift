@@ -43,6 +43,7 @@ import ChouTi
 private enum AssociateKey {
   static let shape = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   static let shapeMaskLayer = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let shapePathTracker = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 }
 
 public extension CALayer {
@@ -106,6 +107,7 @@ public extension CALayer {
         mask = nil
       }
       shapeMaskLayer = nil
+      shapePathTracker = nil
 
     case (nil, .some):
       // none -> new shape
@@ -114,7 +116,7 @@ public extension CALayer {
     case (.some, .some(let newShape)):
       let existingMaskLayer = (mask as? CAShapeLayer).assertNotNil("should have mask layer")
       if let existingMaskLayer, existingMaskLayer === shapeMaskLayer {
-        existingMaskLayer.sizedPath = Self.sizedPath(of: newShape)
+        shapePathTracker?.sizedPath = Self.sizedPath(of: newShape)
       } else {
         // the mask is missing or replaced externally, reinstall the mask layer to restore the shape
         ChouTi.assert(existingMaskLayer == nil, "mask layer should be the shape-installed mask layer")
@@ -130,13 +132,12 @@ public extension CALayer {
     }
 
     let maskLayer = BaseCAShapeLayer()
+    shapePathTracker = SizedPathTracker(hostLayer: self, pathLayer: maskLayer, sizedPath: Self.sizedPath(of: shape))
     setFullSizeMask(maskLayer)
     shapeMaskLayer = maskLayer
-
-    maskLayer.sizedPath = Self.sizedPath(of: shape)
   }
 
-  /// Returns a block that makes a shape's path for a size, for `CAShapeLayer.sizedPath`.
+  /// Returns a block that makes a shape's path for a size, for `SizedPathTracker.sizedPath`.
   ///
   /// - Parameter shape: The shape.
   /// - Returns: The block.
@@ -166,17 +167,24 @@ public extension CALayer {
       shape = fromShape
     }
 
-    guard let maskLayer = mask as? CAShapeLayer, maskLayer === shapeMaskLayer else {
+    guard let shapePathTracker, let maskLayer = mask as? CAShapeLayer, maskLayer === shapeMaskLayer else {
       ChouTi.assertFailure("no mask layer")
       // the mask is missing or replaced externally, skip the animation and set the shape directly to restore the shape
       shape = toShape
       return
     }
 
-    let fromPath = fromShape.map { Self.sizedPath(of: $0) }
-    let toPath = Self.sizedPath(of: toShape)
-    maskLayer.animateSizedPath(from: fromPath, to: toPath, timing: timing)
-    borderLayer?.animateHostShape(from: fromPath, to: toPath, timing: timing)
+    shapePathTracker.animate(from: fromShape.map { Self.sizedPath(of: $0) }, to: Self.sizedPath(of: toShape), timing: timing)
     shape = toShape
+  }
+}
+
+extension CALayer {
+
+  /// The tracker that makes the path of the layer's `shape`, `nil` when the layer has no shape. The mask has the path, and
+  /// so has the border.
+  fileprivate(set) var shapePathTracker: SizedPathTracker? {
+    get { getAssociatedObject(for: AssociateKey.shapePathTracker) as? SizedPathTracker }
+    set { setAssociatedObject(newValue, for: AssociateKey.shapePathTracker) }
   }
 }
