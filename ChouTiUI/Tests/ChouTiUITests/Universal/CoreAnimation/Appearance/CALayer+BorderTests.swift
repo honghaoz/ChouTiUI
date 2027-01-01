@@ -418,13 +418,15 @@ class CALayer_BorderTests: XCTestCase {
   }
 
   func test_hitTest() throws {
-    // given: a sublayer that covers a part of the layer
+    // given: a sublayer that covers a part of a layer with round corners
     let sublayer = CALayer()
     sublayer.frame = CGRect(x: 0, y: 0, width: 50, height: 60)
     layer.addSublayer(sublayer)
+    layer.cornerRadius = 12
 
-    for border in [solidBorder, gradientBorder] {
-      // when: the layer gets a border
+    for (border, masksToBounds) in [(solidBorder, false), (solidBorder, true), (gradientBorder, false), (gradientBorder, true)] {
+      // when: the layer gets a native border or a border layer
+      layer.masksToBounds = masksToBounds
       layer.border = border
       layer.borderLayer?.layoutIfNeeded()
       CATransaction.flush()
