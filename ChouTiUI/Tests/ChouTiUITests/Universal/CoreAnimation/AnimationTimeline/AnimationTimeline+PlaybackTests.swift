@@ -480,8 +480,8 @@ class AnimationTimeline_PlaybackTests: XCTestCase {
     )
     .repeated()
     .play()
-    let animationCount = layer.animationKeys()?.count ?? 0
-    expect((self.layer.animationKeys()?.count ?? 0) > animationCount).toEventually(beTrue(), timeout: 5)
+    let firstPassTime = layer.timelineChanges.changes.last?.beginTime
+    expect(self.layer.timelineChanges.changes.last?.beginTime != firstPassTime).toEventually(beTrue(), timeout: 5)
 
     // when: the main thread is busy until the second pass has played for more than a second
     Thread.sleep(forTimeInterval: max(0, 2.7 - (CACurrentMediaTime() - startTime)))

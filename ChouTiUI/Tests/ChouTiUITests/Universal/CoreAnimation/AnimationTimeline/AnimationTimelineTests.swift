@@ -83,6 +83,11 @@ class AnimationTimelineTests: XCTestCase {
     }
   }
 
+  /// Reads the opacity that Core Animation draws, which is limited to 0 to 1, unlike the one of `presentation()`.
+  private func drawnOpacity(_ layer: CALayer) -> CGFloat {
+    min(max(CGFloat(layer.opacity), 0), 1)
+  }
+
   /// Reads a number at a key path.
   private func value(_ keyPath: String) -> (CALayer) -> CGFloat {
     { $0.value(forKeyPath: keyPath) as? CGFloat ?? .nan }
@@ -154,7 +159,7 @@ class AnimationTimelineTests: XCTestCase {
     try expect(self.shown(\.position, at: 0)[0]) == CGPoint(x: 100, y: 30)
 
     // when:
-    layer.play(.move(by: CGVector(dx: 0, dy: 100), isAdditive: false).timing(.linear(duration: 1)))
+    layer.play(.move(by: CGVector(dx: 0, dy: 100)).additive(false).timing(.linear(duration: 1)))
 
     // then: it starts from what the layer shows, and the earlier moves don't come back when it ends
     expect(self.layer.animationKeys()?.count) == 1
@@ -167,7 +172,7 @@ class AnimationTimelineTests: XCTestCase {
     // when:
     AnimationTimeline.parallel(
       layer.sequence(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4))),
-      layer.sequence(.move(by: CGVector(dx: 0, dy: 100), isAdditive: false).timing(.linear(duration: 1))).delay(1)
+      layer.sequence(.move(by: CGVector(dx: 0, dy: 100)).additive(false).timing(.linear(duration: 1))).delay(1)
     )
     .play()
 
@@ -177,27 +182,27 @@ class AnimationTimelineTests: XCTestCase {
     try expectShown({ $0.position.y }, [0: 50, 0.999: 50, 1.5: 100, 2: 150, 3: 150, 5: 150])
   }
 
-  func test_move_notAdditive_blendsWithLaterAdditiveMoves() throws {
+  func test_move_notAdditive_laterAdditiveMovesReplaceIt() throws {
     // when: additive moves begin while the second move runs, and while it covers the rest of the first one
     AnimationTimeline.parallel(
       layer.sequence(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4))),
-      layer.sequence(.move(by: CGVector(dx: 0, dy: 100), isAdditive: false).timing(.linear(duration: 1))).delay(1),
+      layer.sequence(.move(by: CGVector(dx: 0, dy: 100)).additive(false).timing(.linear(duration: 1))).delay(1),
       layer.sequence(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 1))).delay(1.5),
       layer.sequence(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 2))).delay(3)
     )
     .play()
 
-    // then:
-    expect(self.layer.position) == CGPoint(x: 275, y: 150)
+    // then: each move starts from what the layer shows, and the ones before don't go on
+    expect(self.layer.position) == CGPoint(x: 275, y: 100)
     try expectShown({ $0.position.x }, [0: 50, 0.5: 62.5, 1.25: 75, 1.5: 75, 2: 125, 2.5: 175, 2.9: 175, 3.5: 200, 4.5: 250, 5: 275, 6: 275])
-    try expectShown({ $0.position.y }, [0: 50, 0.5: 50, 1.5: 100, 2: 150, 3.5: 150, 5: 150])
+    try expectShown({ $0.position.y }, [0: 50, 0.5: 50, 1.5: 100, 2: 100, 3.5: 100, 5: 100])
   }
 
   func test_move_notAdditive_replacesMoveThatBeginsWithIt() throws {
     // when:
     layer.parallel(
       .move(by: CGVector(dx: 100, dy: 0)).timing(.spring(dampingRatio: 0.3, response: 1)),
-      .move(by: CGVector(dx: 0, dy: 100), isAdditive: false).timing(.linear(duration: 1))
+      .move(by: CGVector(dx: 0, dy: 100)).additive(false).timing(.linear(duration: 1))
     )
     .delay(1)
     .play()
@@ -210,8 +215,8 @@ class AnimationTimelineTests: XCTestCase {
   func test_move_notAdditive_twice() throws {
     // when: the second one begins while the first one runs
     AnimationTimeline.parallel(
-      layer.sequence(.move(by: CGVector(dx: 100, dy: 0), isAdditive: false).timing(.linear(duration: 4))),
-      layer.sequence(.move(by: CGVector(dx: 100, dy: 0), isAdditive: false).timing(.linear(duration: 1))).delay(2)
+      layer.sequence(.move(by: CGVector(dx: 100, dy: 0)).additive(false).timing(.linear(duration: 4))),
+      layer.sequence(.move(by: CGVector(dx: 100, dy: 0)).additive(false).timing(.linear(duration: 1))).delay(2)
     )
     .play()
 
@@ -229,7 +234,7 @@ class AnimationTimelineTests: XCTestCase {
     layer.play(
       .sequence(
         .move(to: CGPoint(x: 200, y: 50)),
-        .move(to: CGPoint(x: 0, y: 50), isAdditive: false)
+        .move(to: CGPoint(x: 0, y: 50)).additive(false)
       )
       .timing(.linear(duration: 1))
     )
@@ -242,7 +247,7 @@ class AnimationTimelineTests: XCTestCase {
     // when:
     layer.play {
       for _ in 0 ..< 4 {
-        $0.move(by: CGVector(dx: 10, dy: 0), isAdditive: false).timing(.linear(duration: 1))
+        $0.move(by: CGVector(dx: 10, dy: 0)).additive(false).timing(.linear(duration: 1))
       }
     }
 
@@ -256,21 +261,21 @@ class AnimationTimelineTests: XCTestCase {
     // when:
     layer.play {
       for _ in 0 ..< 20 {
-        $0.move(by: CGVector(dx: 10, dy: 0), isAdditive: false).timing(.linear(duration: 1)).delay(1)
+        $0.move(by: CGVector(dx: 10, dy: 0)).additive(false).timing(.linear(duration: 1)).delay(1)
       }
     }
 
-    // then: each move needs one animation
+    // then: each move needs an animation, and one that holds the layer until it begins
     expect(self.layer.position.x) == 250
-    expect(self.layer.animationKeys()?.count) == 20
+    expect(self.layer.animationKeys()?.count) == 40
     try expectShown({ $0.position.x }, [0: 50, 0.5: 50, 1.5: 55, 2.5: 60, 3.5: 65, 38.5: 240, 39.5: 245, 41: 250])
   }
 
-  func test_move_duringNotAdditiveMoveOfAnotherPlayback_blends() throws {
+  func test_move_duringNotAdditiveMoveOfAnotherPlayback_replacesIt() throws {
     // given: a move that replaces a longer one, which would still run
     layer.parallel(
       .move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4)),
-      .move(by: CGVector(dx: 0, dy: 100), isAdditive: false).timing(.linear(duration: 2)).delay(1)
+      .move(by: CGVector(dx: 0, dy: 100)).additive(false).timing(.linear(duration: 2)).delay(1)
     )
     .play()
     _ = try shown(\.position, at: 2)
@@ -278,17 +283,17 @@ class AnimationTimelineTests: XCTestCase {
     // when:
     layer.play(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 2)))
 
-    // then:
-    expect(self.layer.position) == CGPoint(x: 175, y: 150)
+    // then: it starts from what the layer shows, and the other move doesn't go on
+    expect(self.layer.position) == CGPoint(x: 175, y: 100)
     try expectShown({ $0.position.x }, [2: 75, 3: 125, 4: 175, 5: 175])
-    try expectShown({ $0.position.y }, [2: 100, 3: 150, 5: 150])
+    try expectShown({ $0.position.y }, [2: 100, 3: 100, 5: 100])
   }
 
   func test_position_explicitFrom_afterNotAdditiveMove() throws {
     // when:
     layer.play(
       .delay(1),
-      .move(by: CGVector(dx: 10, dy: 0), isAdditive: false).timing(.linear(duration: 1)),
+      .move(by: CGVector(dx: 10, dy: 0)).additive(false).timing(.linear(duration: 1)),
       .move(from: CGPoint(x: 200, y: 50), to: CGPoint(x: 300, y: 50)).timing(.linear(duration: 1))
     )
 
@@ -300,7 +305,7 @@ class AnimationTimelineTests: XCTestCase {
     // when:
     AnimationTimeline.parallel(
       layer.sequence(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4))),
-      layer.sequence(.move(to: CGPoint(x: 300, y: 50), isAdditive: false).timing(.linear(duration: 0))).delay(1)
+      layer.sequence(.move(to: CGPoint(x: 300, y: 50)).additive(false).timing(.linear(duration: 0))).delay(1)
     )
     .play()
 
@@ -310,7 +315,7 @@ class AnimationTimelineTests: XCTestCase {
 
   func test_position_notAdditive_explicitFrom() throws {
     // when:
-    layer.sequence(.move(from: CGPoint(x: 200, y: 50), to: CGPoint(x: 300, y: 50), isAdditive: false).timing(.linear(duration: 1))).delay(1).play()
+    layer.sequence(.move(from: CGPoint(x: 200, y: 50), to: CGPoint(x: 300, y: 50)).additive(false).timing(.linear(duration: 1))).delay(1).play()
 
     // then:
     try expectShown({ $0.position.x }, [0: 50, 0.999: 50, 1.001: 200.1, 1.5: 250, 2: 300, 3: 300])
@@ -318,7 +323,7 @@ class AnimationTimelineTests: XCTestCase {
 
   func test_move_notAdditive_autoreversed_returnsToTheStart() throws {
     // when:
-    layer.sequence(.move(by: CGVector(dx: 100, dy: 0), isAdditive: false).timing(.linear(duration: 1))).autoreversed().play()
+    layer.sequence(.move(by: CGVector(dx: 100, dy: 0)).additive(false).timing(.linear(duration: 1))).autoreversed().play()
 
     // then:
     expect(self.layer.position.x) == 50
@@ -336,7 +341,7 @@ class AnimationTimelineTests: XCTestCase {
     try expect(self.shown(\.bounds.width, at: 0)[0]) == 200
 
     // when:
-    layer.play(.frame(to: CGRect(x: 0, y: 0, width: 400, height: 100), isAdditive: false).timing(.linear(duration: 1)))
+    layer.play(.frame(to: CGRect(x: 0, y: 0, width: 400, height: 100)).additive(false).timing(.linear(duration: 1)))
 
     // then:
     expect(self.layer.animation(forKey: "bounds")) == nil
@@ -405,7 +410,7 @@ class AnimationTimelineTests: XCTestCase {
     layer.sequence(.opacity(from: 0.2, to: 0.6).timing(.linear(duration: 1))).delay(1).play()
 
     // then:
-    try expectShown({ CGFloat($0.opacity) }, [0: 1, 0.999: 1, 1: 0.2, 1.5: 0.4, 2: 0.6])
+    try expectShown({ CGFloat($0.opacity) }, [0: 1, 0.999: 1, 1.001: 0.2, 1.5: 0.4, 2: 0.6])
   }
 
   func test_opacity_withoutDuration_jumpsWhenItBegins() throws {
@@ -422,45 +427,47 @@ class AnimationTimelineTests: XCTestCase {
     try expectShown({ CGFloat($0.opacity) }, [0: 1, 0.5: 0.75, 0.999: 0.5, 1.001: 1, 1.999: 1, 2.001: 0])
   }
 
-  func test_opacity_overlapping_laterChangeWins() throws {
+  func test_opacity_overlapping_notAdditive_laterChangeWins() throws {
     // when:
     AnimationTimeline.parallel(
       layer.sequence(.opacity(to: 0).timing(.linear(duration: 4))),
       layer.sequence(.opacity(to: 1).timing(.linear(duration: 1))).delay(2)
     )
+    .additive(false)
     .play()
 
     // then: it starts from what the layer shows, and the earlier change doesn't come back when it ends
     try expectShown({ CGFloat($0.opacity) }, [0: 1, 1: 0.75, 2: 0.5, 2.5: 0.75, 3: 1, 3.5: 1, 4: 1])
   }
 
-  func test_opacity_overlapping_manyChanges_latestWins() throws {
+  func test_opacity_overlapping_notAdditive_latestOfManyWins() throws {
     // when: the third change runs past the end of the second one, while the first one would still run
     AnimationTimeline.parallel(
       layer.sequence(.opacity(to: 0).timing(.linear(duration: 4))),
       layer.sequence(.opacity(to: 1).timing(.linear(duration: 1))).delay(1),
       layer.sequence(.opacity(to: 0).timing(.linear(duration: 1))).delay(1.5)
     )
+    .additive(false)
     .play()
 
     // then:
     try expectShown({ CGFloat($0.opacity) }, [0: 1, 1: 0.75, 1.499: 0.87, 1.501: 0.87, 2.25: 0.22, 2.5: 0, 3: 0, 5: 0])
   }
 
-  func test_opacity_takesOverRunningAnimation() throws {
+  func test_opacity_notAdditive_takesOverRunningAnimation() throws {
     // given: an animation of the property at its middle
     let animation = CABasicAnimation(keyPath: "opacity")
     animation.fromValue = 0
     animation.toValue = 1
     animation.duration = 10
     animation.beginTime = Constants.startTime - 5
-    layer.add(animation, forKey: "opacity")
+    layer.add(animation, forKey: "running")
 
     // when:
-    layer.sequence(.opacity(to: 0).timing(.linear(duration: 1))).delay(1).play()
+    layer.sequence(.opacity(to: 0).timing(.linear(duration: 1))).delay(1).additive(false).play()
 
     // then:
-    expect(self.layer.animation(forKey: "opacity")) == nil
+    expect(self.layer.animation(forKey: "running")) == nil
     try expectShown({ CGFloat($0.opacity) }, [0: 0.5, 0.999: 0.5, 1.5: 0.25, 2: 0, 5: 0])
   }
 
@@ -840,7 +847,7 @@ class AnimationTimelineTests: XCTestCase {
       .sequence(.move(to: CGPoint(x: 100, y: 50)), .move(from: CGPoint(x: 200, y: 50), to: CGPoint(x: 300, y: 50))),
       .sequence(
         .resize(to: CGSize(width: 110, height: 100)),
-        .resize(from: CGSize(width: 104, height: 100), to: CGSize(width: 106, height: 100), isAdditive: false)
+        .resize(from: CGSize(width: 104, height: 100), to: CGSize(width: 106, height: 100)).additive(false)
       ),
       .sequence(.rotate(from: 0, to: 2 * .pi), .rotate(from: 1, to: 0))
     )
@@ -956,7 +963,7 @@ class AnimationTimelineTests: XCTestCase {
     // when: the second change replaces the first one right away
     layer.parallel(
       .opacity(to: 0).timing(.linear(duration: 4)),
-      .opacity(from: 0.2, to: 0.3).timing(.linear(duration: 1))
+      .opacity(from: 0.2, to: 0.3).additive(false).timing(.linear(duration: 1))
     )
     .autoreversed()
     .play()
@@ -971,12 +978,31 @@ class AnimationTimelineTests: XCTestCase {
       .opacity(from: 0, to: 0.1).timing(.linear(duration: 4)),
       .opacity(from: 0.2, to: 0.3).timing(.linear(duration: 1))
     )
+    .additive(false)
     .autoreversed()
     .play()
 
     // then:
     expect(self.layer.opacity) == 0.2
     try expectShown({ CGFloat($0.opacity) }, [0: 0.2, 1: 0.3, 7: 0.3, 8: 0.2, 9: 0.2])
+  }
+
+  func test_autoreversed_explicitFromAfterMoveThatNeverShows_returnsToTheStart() throws {
+    // when: a move that begins with a hidden one, and has an explicit start, after another move
+    layer.position.x = 25
+    layer.sequence(
+      .move(by: CGVector(dx: 50, dy: 0)),
+      .parallel(
+        .move(by: CGVector(dx: 100, dy: 0)),
+        .move(from: CGPoint(x: 200, y: 50), to: CGPoint(x: 300, y: 50)).additive(false)
+      )
+    )
+    .timing(.linear(duration: 1))
+    .autoreversed()
+    .play()
+
+    // then: the way back jumps to where the first move ended
+    try expectShown({ $0.position.x }, [0: 25, 0.5: 50, 0.99: 74.5, 1.01: 201, 1.5: 250, 2: 300, 2.5: 250, 2.99: 201, 3.01: 74.5, 3.5: 50, 4: 25, 5: 25])
   }
 
   func test_autoreversed_explicitFromInSequence_atOtherSpeeds_returnsToTheStart() throws {
@@ -1067,9 +1093,9 @@ class AnimationTimelineTests: XCTestCase {
     // when: it's played again, as by a second tap
     layer.play(timeline)
 
-    // then: the moves add up without a jump, and everything ends where it started
+    // then: they add up without a jump, and everything ends where it started
     for (time, expected) in [
-      (1, [100, 125, 0]), (1.5, [150, 150, 1]), (2.5, [200, 175, -1]), (3.5, [150, 150, -1]), (4.5, [75, 112.5, 1]), (5, [50, 100, 0]), (9, [50, 100, 0]),
+      (1, [100, 125, 0]), (1.25, [125, 137.5, -1]), (2.5, [200, 175, 0]), (3.25, [175, 162.5, 1]), (4.5, [75, 112.5, 1]), (5, [50, 100, 0]), (9, [50, 100, 0]),
     ] as [(TimeInterval, [CGFloat])] {
       for (value, expectedValue) in try zip(shownValues(at: time), expected) {
         expect(value, "\(time)").to(beApproximatelyEqual(to: expectedValue, within: 0.01))
@@ -1077,6 +1103,31 @@ class AnimationTimelineTests: XCTestCase {
     }
     expect(self.layer.position.x).to(beApproximatelyEqual(to: 50, within: 1e-9))
     expect(self.layer.bounds.width).to(beApproximatelyEqual(to: 100, within: 1e-9))
+  }
+
+  func test_play_reversedAgain_endsAtTheOriginalValues() throws {
+    // given:
+    layer.opacity = 0.9
+    let pulse = AnimationTimeline.parallel(.scale(to: 1.2), .opacity(to: 0.3)).timing(.linear(duration: 1)).autoreversed()
+    layer.play(pulse)
+    try expectShown(value("transform.scale.x"), [0.5: 1.1])
+    try expectShown({ CGFloat($0.opacity) }, [0.5: 0.6])
+
+    // when: it plays again while it plays
+    layer.play(pulse)
+
+    // then: both add up
+    try expectShown(value("transform.scale.x"), [0.5: 1.1, 1: 1.3, 1.5: 1.3, 2: 1.1, 2.5: 1, 3: 1])
+    try expectShown({ CGFloat($0.opacity) }, [0.5: 0.6, 1: 0, 1.5: 0, 2: 0.6, 2.5: 0.9, 3: 0.9])
+
+    // when: it plays again after that
+    layer.play(pulse)
+
+    // then:
+    try expectShown(value("transform.scale.x"), [3: 1, 4: 1.2, 5: 1, 6: 1])
+    try expectShown({ CGFloat($0.opacity) }, [3: 0.9, 4: 0.3, 5: 0.9, 6: 0.9])
+    expect(abs(self.layer.transform.m11 - 1) < 1e-6) == true
+    expect(abs(self.layer.opacity - 0.9) < 1e-6) == true
   }
 
   func test_play_repeatedAgainWhileItPlays_endsAtTheEnd() throws {
@@ -1101,7 +1152,7 @@ class AnimationTimelineTests: XCTestCase {
       layer.timeOffset = Constants.startTime
       layer.parallel(
         .move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4)),
-        .move(by: CGVector(dx: 50, dy: 0), isAdditive: isAdditive).timing(.linear(duration: 2)).delay(1)
+        .move(by: CGVector(dx: 50, dy: 0)).additive(isAdditive).timing(.linear(duration: 2)).delay(1)
       )
       .autoreversed()
       .play()
@@ -1126,6 +1177,7 @@ class AnimationTimelineTests: XCTestCase {
         .opacity(to: 0).timing(.linear(duration: 4)),
         .opacity(to: 0.25).timing(.linear(duration: duration)).delay(1)
       )
+      .additive(false)
       .autoreversed()
       .play()
 
@@ -1142,9 +1194,9 @@ class AnimationTimelineTests: XCTestCase {
     // when: another change begins with it
     layer.parallel(
       .opacity(to: 0).timing(.linear(duration: 4)),
-      .opacity(to: 0.5).timing(.linear(duration: 1)),
+      .opacity(to: 0.5).additive(false).timing(.linear(duration: 1)),
       .move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4)),
-      .move(by: CGVector(dx: 50, dy: 0), isAdditive: false).timing(.linear(duration: 1))
+      .move(by: CGVector(dx: 50, dy: 0)).additive(false).timing(.linear(duration: 1))
     )
     .autoreversed()
     .play()
@@ -1171,8 +1223,8 @@ class AnimationTimelineTests: XCTestCase {
     .timing(.linear(duration: 1))
     .play()
 
-    // then:
-    try expectShown(value("transform.rotation.z"), [0.5: 0.5, 1: 1, 1.5: 2, 2: 3, 2.999: 3, 3.001: 0.999, 3.5: 0.5, 4: 0])
+    // then: the way back starts from what the layer shows, and keeps the other rotation
+    try expectShown(value("transform.rotation.z"), [0.5: 0.5, 1: 1, 1.5: 2, 2: 3, 2.999: 3, 3.001: 2.999, 3.5: 2.5, 4: 2])
   }
 
   func test_rotate_withoutFrom_startsFromTheAngleOfTheTransform() throws {
@@ -1198,8 +1250,8 @@ class AnimationTimelineTests: XCTestCase {
   func test_repeatedForever_notAdditiveMovesThatOverlap() throws {
     // when: the second move of a pass replaces the first one at its middle
     layer.parallel(
-      .move(to: CGPoint(x: 100, y: 50), isAdditive: false).timing(.linear(duration: 0.4)),
-      .move(to: CGPoint(x: 0, y: 50), isAdditive: false).timing(.linear(duration: 0.2)).delay(0.2)
+      .move(to: CGPoint(x: 100, y: 50)).additive(false).timing(.linear(duration: 0.4)),
+      .move(to: CGPoint(x: 0, y: 50)).additive(false).timing(.linear(duration: 0.2)).delay(0.2)
     )
     .repeated()
     .play()
@@ -1212,12 +1264,12 @@ class AnimationTimelineTests: XCTestCase {
     // when: the passes after the second move are already added when it replaces the one that runs
     layer.parallel(
       .move(by: CGVector(dx: 10, dy: 0)).timing(.linear(duration: 0.2)).repeated(),
-      .move(by: CGVector(dx: 100, dy: 0), isAdditive: false).timing(.linear(duration: 0.2)).delay(0.5)
+      .move(by: CGVector(dx: 100, dy: 0)).additive(false).timing(.linear(duration: 0.2)).delay(0.5)
     )
     .play()
 
-    // then:
-    try expectShown({ $0.position.x }, [0: 50, 0.4: 70, 0.499: 74.95, 0.501: 75.5, 0.6: 125, 0.7: 180, 0.8: 185, 0.9: 190])
+    // then: the passes that are already added go on from where they would have been
+    try expectShown({ $0.position.x }, [0: 50, 0.4: 70, 0.499: 74.95, 0.501: 75.5, 0.599: 124.5, 0.601: 80.05, 0.7: 85, 0.8: 90, 0.9: 95])
   }
 
   func test_repeatedForever_beginsWithTheOthers() {
@@ -1295,15 +1347,15 @@ class AnimationTimelineTests: XCTestCase {
     .timing(.linear(duration: 1))
     .play()
 
-    // then:
+    // then: it starts from where the stopped timeline would have ended
     try expectShown({ CGFloat($0.opacity) }, [0: 1, 0.5: 0.5, 1.5: 0.5, 2: 1])
-    try expectShown({ $0.position.x }, [0: 50, 0.5: 100, 1: 150])
+    try expectShown({ $0.position.x }, [0: 150, 0.5: 200, 1: 250])
     try expectShown({ $0.position.y }, [0: 50, 0.5: 100, 1: 150])
   }
 
   // MARK: - Stop
 
-  func test_stop_keepsWhatTheLayerShows() throws {
+  func test_stop_showsTheModelValues() throws {
     // given:
     let playback = AnimationTimeline.sequence(
       layer.parallel(
@@ -1323,19 +1375,19 @@ class AnimationTimelineTests: XCTestCase {
     _ = try shown(\.position, at: 0.25)
     playback.stop()
 
-    // then:
+    // then: the layer shows the ends of all changes, also of the ones that hadn't begun
     expect(playback.isPlaying) == false
     expect(self.layer.animationKeys()) == nil
-    expect(self.layer.position.x).to(beApproximatelyEqual(to: 75, within: 0.01))
-    expect(self.layer.opacity).to(beApproximatelyEqual(to: 0.75, within: 0.01))
-    expect(self.layer.transform.m11).to(beApproximatelyEqual(to: 1.5, within: 0.01))
+    expect(self.layer.position.x).to(beApproximatelyEqual(to: 250, within: 0.01))
+    expect(self.layer.opacity).to(beApproximatelyEqual(to: 1, within: 0.01))
+    expect(self.layer.transform.m11).to(beApproximatelyEqual(to: 3, within: 0.01))
   }
 
-  func test_stop_notAdditiveMove_keepsWhatTheLayerShows() throws {
+  func test_stop_notAdditiveMove_showsTheModelValue() throws {
     // given: an additive move on top of one that isn't
     let playback = AnimationTimeline.parallel(
       layer.sequence(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4))),
-      layer.sequence(.move(by: CGVector(dx: 0, dy: 100), isAdditive: false).timing(.linear(duration: 1))).delay(1),
+      layer.sequence(.move(by: CGVector(dx: 0, dy: 100)).additive(false).timing(.linear(duration: 1))).delay(1),
       layer.sequence(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 1))).delay(1.5)
     )
     .play()
@@ -1346,11 +1398,28 @@ class AnimationTimelineTests: XCTestCase {
 
     // then:
     expect(self.layer.animationKeys()) == nil
-    expect(self.layer.position.x).to(beApproximatelyEqual(to: 100, within: 0.01))
-    expect(self.layer.position.y).to(beApproximatelyEqual(to: 125, within: 0.01))
+    expect(self.layer.position.x).to(beApproximatelyEqual(to: 175, within: 0.01))
+    expect(self.layer.position.y).to(beApproximatelyEqual(to: 100, within: 0.01))
   }
 
-  func test_stop_rightAfterPlay_keepsTheStart() {
+  func test_stop_afterALayout_leavesTheLayerInItsPlace() throws {
+    // given: a shake, and a layout by ComposeUI that puts the layer in its place while it shakes
+    let playback = layer.play(
+      .sequence(.move(by: CGVector(dx: 80, dy: 0)), .move(by: CGVector(dx: -160, dy: 0)), .move(by: CGVector(dx: 80, dy: 0)))
+        .timing(.linear(duration: 1))
+    )
+    _ = try shown(\.position, at: 1.25)
+    layer.animateFrame(to: CGRect(x: 5, y: 0, width: 100, height: 100), timing: .linear(duration: 0))
+
+    // when:
+    playback.stop()
+
+    // then:
+    expect(self.layer.animationKeys()) == nil
+    expect(self.layer.position) == CGPoint(x: 55, y: 50)
+  }
+
+  func test_stop_rightAfterPlay_showsTheModelValues() {
     // when: it stops before Core Animation shows anything
     layer.parallel(
       .move(by: CGVector(dx: 100, dy: 0)),
@@ -1364,13 +1433,13 @@ class AnimationTimelineTests: XCTestCase {
 
     // then:
     expect(self.layer.animationKeys()) == nil
-    expect(self.layer.position.x) == 50
-    expect(self.layer.opacity) == 1
-    expect(self.layer.transform.m11).to(beApproximatelyEqual(to: 1, within: 1e-9))
-    expect(self.layer.transform.m12).to(beApproximatelyEqual(to: 0, within: 1e-9))
+    expect(self.layer.position.x) == 150
+    expect(self.layer.opacity) == 0
+    expect(self.layer.transform.m11).to(beApproximatelyEqual(to: 3 * cos(1), within: 1e-9))
+    expect(self.layer.transform.m12).to(beApproximatelyEqual(to: 3 * sin(1), within: 1e-9))
   }
 
-  func test_stop_atLayerTimeOfZero_keepsTheStart() {
+  func test_stop_atLayerTimeOfZero_removesTheAnimation() {
     // given:
     layer.timeOffset = 0
     let playback = layer.play(.opacity(to: 0).timing(.linear(duration: 1)))
@@ -1379,7 +1448,8 @@ class AnimationTimelineTests: XCTestCase {
     playback.stop()
 
     // then:
-    expect(self.layer.opacity) == 1
+    expect(self.layer.animationKeys()) == nil
+    expect(self.layer.opacity) == 0
   }
 
   func test_stop_scaleToZero_keepsTheRotation() throws {
@@ -1394,12 +1464,12 @@ class AnimationTimelineTests: XCTestCase {
     _ = try shown(\.transform, at: 0.5)
     playback.stop()
 
-    // then:
-    expect(self.layer.transform.m11).to(beApproximatelyEqual(to: 0.5 * cos(0.5), within: 0.001))
-    expect(self.layer.transform.m12).to(beApproximatelyEqual(to: 0.5 * sin(0.5), within: 0.001))
+    // then: the scale isn't quite 0, as a transform scaled to 0 has no rotation
+    expect(self.layer.transform.m11).to(beApproximatelyEqual(to: 0, within: 0.001))
+    expect(self.value("transform.rotation.z")(self.layer)).to(beApproximatelyEqual(to: 1, within: 0.001))
   }
 
-  func test_stop_scaleDuringTransform_keepsWhatTheLayerShows() throws {
+  func test_stop_scaleDuringTransform_showsTheModelValue() throws {
     // given:
     let playback = layer.parallel(
       .transform(to: Constants.movedTransform).timing(.linear(duration: 4)),
@@ -1413,13 +1483,13 @@ class AnimationTimelineTests: XCTestCase {
 
     // then:
     expect(self.layer.animationKeys()) == nil
-    expect(self.layer.transform.m11).to(beApproximatelyEqual(to: 1.5, within: 0.001))
-    expect(self.layer.transform.m41).to(beApproximatelyEqual(to: 62.5, within: 0.01))
+    expect(self.layer.transform.m11).to(beApproximatelyEqual(to: 1, within: 0.001))
+    expect(self.layer.transform.m41).to(beApproximatelyEqual(to: 100, within: 0.01))
   }
 
-  func test_stop_transformBeforeScale_keepsWhatTheLayerShows() throws {
+  func test_stop_transformBeforeScale_showsTheModelValue() throws {
     // given: the stop comes before Core Animation shows anything, or while the scale waits for the transform
-    for (time, scale) in [(0, 1), (0.5, 0.75)] as [(TimeInterval, CGFloat)] {
+    for time in [0, 0.5] as [TimeInterval] {
       layer.timeOffset = Constants.startTime
       layer.transform = CATransform3DIdentity
       let playback = layer.play(.sequence(.transform(to: CATransform3DMakeScale(0.5, 0.5, 1)), .scale(to: 1)).timing(.linear(duration: 1)))
@@ -1432,16 +1502,16 @@ class AnimationTimelineTests: XCTestCase {
 
       // then:
       expect(self.layer.animationKeys()) == nil
-      expect(self.layer.transform.m11).to(beApproximatelyEqual(to: scale, within: 0.001))
+      expect(self.layer.transform.m11).to(beApproximatelyEqual(to: 1, within: 0.001))
     }
   }
 
-  func test_stop_transformsThatOverlap_keepsWhatTheLayerShows() throws {
+  func test_stop_transformsThatOverlap_showsTheModelValue() throws {
     // given: a transform with different scales before a scale, and one on top of a scale
     let transform = AnimationTimeline.transform(to: CATransform3DMakeScale(2, 3, 1))
     for (timeline, expected) in [
-      (.sequence(transform, .scale(to: 1)), (1.5, 2)),
-      (.parallel(.scale(to: 4), transform), (1.5, 2)),
+      (.sequence(transform, .scale(to: 1)), (1, 1)),
+      (.parallel(.scale(to: 4), transform), (2, 3)),
     ] as [(AnimationTimeline, (CGFloat, CGFloat))] {
       layer.timeOffset = Constants.startTime
       layer.transform = CATransform3DIdentity
@@ -1459,7 +1529,7 @@ class AnimationTimelineTests: XCTestCase {
   }
 
   func test_stop_moveBeforeAnotherPlayback_leavesTheOtherChange() throws {
-    for (timeline, end) in [(.move(to: CGPoint(x: 200, y: 0)), 150), (.move(by: CGVector(dx: 100, dy: 0)), 150)] as [(AnimationTimeline, CGFloat)] {
+    for timeline in [.move(to: CGPoint(x: 200, y: 0)), .move(by: CGVector(dx: 100, dy: 0))] as [AnimationTimeline] {
       // given: a move over 4 s, and one of another playback from 1 to 3 s
       layer.removeAllAnimations()
       layer.position = .zero
@@ -1471,9 +1541,9 @@ class AnimationTimelineTests: XCTestCase {
       let positionBefore = try shown({ $0.position.x }, at: 2)[0]
       playback.stop()
 
-      // then: the layer doesn't jump, and the other one moves on as before, so it ends short by the 50 that were left
+      // then: the layer jumps by the 50 that were left, and the other one goes on to its end
       expect(positionBefore).to(beApproximatelyEqual(to: 100, within: 0.01))
-      try expectShown({ $0.position.x }, [2: 100, 2.5: 125, 3: end, 5: end])
+      try expectShown({ $0.position.x }, [2: 150, 2.5: 175, 3: 200, 5: 200])
 
       // when: the other one stops too
       _ = try shown({ $0.position.x }, at: 2.5)
@@ -1481,11 +1551,11 @@ class AnimationTimelineTests: XCTestCase {
 
       // then:
       expect(self.layer.animationKeys()) == nil
-      expect(self.layer.position.x).to(beApproximatelyEqual(to: 125, within: 0.01))
+      expect(self.layer.position.x).to(beApproximatelyEqual(to: 200, within: 0.01))
     }
   }
 
-  func test_stop_moveAfterAnotherPlaybackEnded_staysWhereItIs() throws {
+  func test_stop_moveAfterAnotherPlaybackEnded_showsTheModelValue() throws {
     // given: the other move, to a fixed value, ended before the stop
     let playback = layer.play(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4)))
     layer.play(.move(to: CGPoint(x: 250, y: 50)).timing(.linear(duration: 1)))
@@ -1496,7 +1566,7 @@ class AnimationTimelineTests: XCTestCase {
 
     // then:
     expect(positionBefore).to(beApproximatelyEqual(to: 200, within: 0.01))
-    expect(self.layer.position.x).to(beApproximatelyEqual(to: 200, within: 0.01))
+    expect(self.layer.position.x).to(beApproximatelyEqual(to: 250, within: 0.01))
   }
 
   func test_stop_transformBeforeScaleOfAnotherPlayback_keepsTheScale() throws {
@@ -1509,9 +1579,9 @@ class AnimationTimelineTests: XCTestCase {
     // when:
     playback.stop()
 
-    // then: the scale goes on to its end
+    // then: the transform jumps to its end, and the scale goes on to its own
     try expectShown(\.transform.m11, [2: 3.25, 2.9: 4.825, 3.1: 5, 5: 5])
-    try expectShown(\.transform.m41, [2: 50, 5: 50])
+    try expectShown(\.transform.m41, [2: 100, 5: 100])
   }
 
   func test_ended_forgetsItsChanges() throws {
@@ -1540,8 +1610,8 @@ class AnimationTimelineTests: XCTestCase {
     expect(self.layer.opacity) == 0.5
   }
 
-  func test_stop_afterAnotherAnimationTookOver_leavesTheLayer() throws {
-    // given: a timeline whose property ComposeUI animates now
+  func test_stop_duringAnimationOfComposeUI_removesOnlyItsOwnPart() throws {
+    // given: a timeline whose property ComposeUI animates too
     let playback = layer.play(.cornerRadius(to: 10).timing(.linear(duration: 4)))
     _ = try shown(\.cornerRadius, at: 1)
     layer.animate(keyPath: "cornerRadius", to: 20, timing: .linear(duration: 4))
@@ -1549,11 +1619,11 @@ class AnimationTimelineTests: XCTestCase {
     // when:
     playback.stop()
 
-    // then:
-    try expectShown(\.cornerRadius, [1: 2.5, 3: 12.5, 5: 20])
+    // then: the layer jumps by the 7.5 that the timeline had left, and the other animation goes on
+    try expectShown(\.cornerRadius, [1: 10, 2: 12.5, 3: 15, 5: 20, 6: 20])
   }
 
-  func test_stop_moveBeforeAutoreversedMoveOfAnotherPlayback_goesBackToWhereItStopped() throws {
+  func test_stop_moveBeforeAutoreversedMoveOfAnotherPlayback_goesBackToTheModelValue() throws {
     // given:
     let playback = layer.play(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 4)))
     layer.play(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 2)).autoreversed().repeated(2))
@@ -1562,8 +1632,8 @@ class AnimationTimelineTests: XCTestCase {
     try expectShown({ $0.position.x }, [1: 125])
     playback.stop()
 
-    // then: every pass goes back to where the first move stopped
-    try expectShown({ $0.position.x }, [1: 125, 2: 175, 3: 125, 4: 75, 5: 125, 6: 175, 8: 75, 9: 75])
+    // then: every pass goes back to where the first move would have ended
+    try expectShown({ $0.position.x }, [1: 200, 2: 250, 3: 200, 4: 150, 5: 200, 6: 250, 8: 150, 9: 150])
   }
 
   func test_stop_moveBeforeExplicitFromOfAnotherPlayback_leavesTheOtherChange() throws {
@@ -1575,8 +1645,8 @@ class AnimationTimelineTests: XCTestCase {
     // when:
     playback.stop()
 
-    // then: it doesn't jump at the stop, and the other move is as long as before, 50 short
-    try expectShown({ $0.position.x }, [2: 100, 2.999: 100, 3.001: 200.1, 3.5: 250, 4: 300, 5: 300])
+    // then: the layer shows the end of the first move until the other one begins
+    try expectShown({ $0.position.x }, [2: 150, 2.999: 150, 3.001: 250.1, 3.5: 300, 4: 350, 5: 350])
   }
 
   func test_stop_rotation_keepsScaleWithoutDurationThatWaits() throws {
@@ -1613,8 +1683,9 @@ class AnimationTimelineTests: XCTestCase {
     _ = try shown(\.opacity, at: 0.5)
     playback?.stop()
 
-    // then: the other layer stays as it looks
-    expect(self.layer.opacity).to(beApproximatelyEqual(to: 0.5, within: 0.01))
+    // then: it removes the animation of the other layer
+    expect(self.layer.animationKeys()) == nil
+    expect(self.layer.opacity) == 0
   }
 
   func test_stop_duringAnotherAnimationOfOneAxis() throws {
@@ -1632,8 +1703,8 @@ class AnimationTimelineTests: XCTestCase {
     try expect(self.shown(\.position, at: 0.5)[0]) == CGPoint(x: 10, y: 100)
     playback.stop()
 
-    // then:
-    try expect(self.shown(\.position, at: 0.5)[0]) == CGPoint(x: 10, y: 100)
+    // then: the other one goes on
+    try expect(self.shown(\.position, at: 0.5)[0]) == CGPoint(x: 10, y: 150)
   }
 
   func test_stop_animationOfNamedSublayer_leavesTheSublayer() {
@@ -1668,13 +1739,13 @@ class AnimationTimelineTests: XCTestCase {
     let playback = layer.play(.move(by: CGVector(dx: 100, dy: 0)).timing(.linear(duration: 1)))
 
     // when:
-    let positionBefore = try shown(\.position, at: 0.5)[0]
+    try expectShown({ $0.position.x }, [0.5: 60])
     playback.stop()
 
     // then:
     expect(self.layer.animationKeys()) == ["other"]
-    expect(self.layer.position.x).to(beApproximatelyEqual(to: 100, within: 0.01))
-    try expect(self.shown(\.position, at: 0.5)[0].x).to(beApproximatelyEqual(to: positionBefore.x, within: 0.01))
+    expect(self.layer.position.x).to(beApproximatelyEqual(to: 150, within: 0.01))
+    try expectShown({ $0.position.x }, [0.5: 110, 1: 150])
   }
 
   // MARK: - View
@@ -1696,6 +1767,396 @@ class AnimationTimelineTests: XCTestCase {
 
     // then:
     expect(view.frame) == CGRect(x: 10, y: 20, width: 30, height: 40)
+  }
+
+  // MARK: - Additive
+
+  func test_additive_numbers_addUp() throws {
+    // given: changes that begin while others of the same property run
+    let timelines: [(AnimationTimeline, AnimationTimeline, (CALayer) -> CGFloat, start: CGFloat, middle: CGFloat, end: CGFloat)] = [
+      (.anchorPoint(to: CGPoint(x: 4, y: 0)), .anchorPoint(to: CGPoint(x: 8, y: 0)), { $0.anchorPoint.x }, 0, 4, 8),
+      (.borderWidth(to: 4), .borderWidth(to: 8), \.borderWidth, 0, 4, 8),
+      (.cornerRadius(to: 4), .cornerRadius(to: 8), \.cornerRadius, 0, 4, 8),
+      (.shadow(opacity: 0.4), .shadow(opacity: 0.8), { CGFloat($0.shadowOpacity) }, 0, 0.4, 0.8),
+      (.shadow(radius: 4), .shadow(radius: 8), \.shadowRadius, 0, 4, 8),
+      (.shadow(offset: CGSize(width: 4, height: 0)), .shadow(offset: CGSize(width: 8, height: 0)), \.shadowOffset.width, 0, 4, 8),
+      (.rotate(to: 0.4), .rotate(to: 0.8), value("transform.rotation.z"), 0, 0.4, 0.8),
+      (.scale(to: 5), .scale(to: 9), value("transform.scale.x"), 1, 5, 9),
+      (.keyPath("zPosition", to: 4.0).additive(), .keyPath("zPosition", to: 8.0).additive(), \.zPosition, 0, 4, 8),
+    ]
+    layer.anchorPoint = .zero
+    layer.shadowRadius = 0
+    layer.shadowOffset = .zero
+
+    for (first, second, value, start, middle, end) in timelines {
+      // when:
+      layer.timeOffset = Constants.startTime
+      layer.play(.parallel(first.timing(.linear(duration: 4)), second.timing(.linear(duration: 4)).delay(2)))
+
+      // then: the first one goes on under the second one
+      let half = (middle - start) / 2
+      try expectShown(value, [0: start, 2: start + half, 3: start + half * 1.5 + (end - middle) / 4, 4: middle + (end - middle) / 2, 6: end, 7: end])
+    }
+  }
+
+  func test_additive_opacity_beginsInThePast() throws {
+    // when: a change is made two seconds late
+    let animator = AnimationTimeline.LayerAnimator(startTime: CACurrentMediaTime())
+    let change = AnimationTimeline.PropertyChange(keyPath: "opacity", to: 0.0)
+    _ = animator.animate(change, on: layer, timing: .timingFunction(4, CAMediaTimingFunction(name: .linear)), at: -2)
+
+    // then: it's as far as if it had begun on time
+    try expectShown({ CGFloat($0.opacity) }, [0: 0.5, 1: 0.25, 2: 0])
+  }
+
+  func test_additive_opacity_staysInRange() throws {
+    // when: a layer that fades out comes back
+    layer.play(
+      .parallel(
+        .opacity(to: 0).timing(.linear(duration: 4)),
+        .opacity(to: 1).timing(.linear(duration: 1)).delay(2)
+      )
+    )
+
+    // then: both fades add up
+    try expectShown(drawnOpacity, [0: 1, 2: 0.5, 2.25: 0.6875, 2.5: 0.875, 3: 1, 3.5: 1, 4: 1, 5: 1])
+    expect(self.layer.opacity) == 1
+  }
+
+  func test_additive_opacity_afterOneOfTwoEnds_theOtherGoesOn() throws {
+    // given: two fades that add up, one of which has ended
+    layer.play(
+      .parallel(
+        .opacity(to: 0).timing(.linear(duration: 4)),
+        .opacity(to: 0.5).timing(.linear(duration: 1))
+      )
+    )
+    _ = try shown(\.opacity, at: 2)
+
+    // when: another timeline plays, which forgets the changes that ended
+    layer.play(.move(by: CGVector(dx: 100, dy: 0)))
+
+    // then: the other fade doesn't jump to its end
+    try expectShown(drawnOpacity, [2: 1, 3: 0.75, 4: 0.5, 5: 0.5])
+  }
+
+  func test_additive_opacity_ofTwoPlaybacks() throws {
+    // given: a fade, and one that waits
+    layer.play(.sequence(.opacity(to: 0.5).timing(.linear(duration: 2)), .delay(2), .opacity(to: 1).timing(.linear(duration: 2))))
+    try expectShown({ CGFloat($0.opacity) }, [1: 0.75])
+
+    // when:
+    layer.play(.opacity(to: 0.6).timing(.linear(duration: 4)))
+
+    // then: all three add up
+    try expectShown({ CGFloat($0.opacity) }, [1: 0.75, 2: 0.4, 3: 0.3, 4: 0.2, 5: 0.35, 6: 0.6, 7: 0.6])
+  }
+
+  func test_additive_opacity_addsToAnimationsOfOthers() throws {
+    // given: an app's animation that adds to a fade of ComposeUI, both at their middle
+    layer.opacity = 0
+    layer.animate(keyPath: "opacity", to: Float(1), timing: .linear(duration: 4))
+    let animation = CABasicAnimation(keyPath: "opacity")
+    animation.fromValue = -0.4
+    animation.toValue = 0
+    animation.isAdditive = true
+    animation.duration = 4
+    animation.beginTime = Constants.startTime
+    layer.add(animation, forKey: "additive")
+    try expectShown({ CGFloat($0.opacity) }, [2: 0.3])
+
+    // when:
+    let playback = layer.play(.opacity(to: 0.1).timing(.linear(duration: 4)))
+
+    // then: it starts from what the layer shows, and the others go on under it
+    try expectShown({ CGFloat($0.opacity) }, [2: 0.3, 3: 0.425, 4: 0.55, 5: 0.325, 6: 0.1, 7: 0.1])
+
+    // when:
+    _ = try shown(\.opacity, at: 4)
+    playback.stop()
+
+    // then:
+    try expectShown({ CGFloat($0.opacity) }, [4: 0.1, 6: 0.1])
+  }
+
+  func test_additive_cornerRadius_takesOverAnimationThatDoesNotEndAtTheValue() throws {
+    // given: an app's endless animation at its middle
+    let animation = CABasicAnimation(keyPath: "cornerRadius")
+    animation.fromValue = 0
+    animation.toValue = 10
+    animation.duration = 4
+    animation.repeatCount = .infinity
+    animation.beginTime = Constants.startTime - 2
+    layer.add(animation, forKey: "loop")
+
+    // when:
+    layer.play(.cornerRadius(to: 20).timing(.linear(duration: 2)))
+
+    // then: it can't add up, so the change starts from what the layer shows
+    expect(self.layer.animation(forKey: "loop")) == nil
+    try expectShown(\.cornerRadius, [0: 5, 1: 12.5, 2: 20, 3: 20])
+  }
+
+  func test_additive_borderWidth_takesOverAnimationThatReplaces() throws {
+    // given: two of an app's animations at their middle, one of which adds to the other
+    for (from, to, isAdditive) in [(0, 10, false), (4, 0, true)] {
+      let animation = CABasicAnimation(keyPath: "borderWidth")
+      animation.fromValue = from
+      animation.toValue = to
+      animation.isAdditive = isAdditive
+      animation.duration = 4
+      animation.beginTime = Constants.startTime - 2
+      layer.add(animation, forKey: "borderWidth-\(isAdditive)")
+    }
+
+    // when:
+    layer.play(.borderWidth(to: 20).timing(.linear(duration: 2)))
+
+    // then:
+    try expectShown(\.borderWidth, [0: 7, 1: 13.5, 2: 20, 3: 20])
+  }
+
+  func test_additive_sumPastTheRange_endsInRange() throws {
+    // when: the way back of a change adds to another change, to an opacity of 2 and a radius of -10
+    layer.play(
+      .parallel(
+        .parallel(.opacity(to: 0), .cornerRadius(to: 10)).timing(.linear(duration: 1)).autoreversed(),
+        .parallel(.opacity(to: 1), .cornerRadius(to: 0)).timing(.linear(duration: 1)).delay(0.5)
+      )
+    )
+
+    // then:
+    expect(self.layer.opacity) == 1
+    expect(self.layer.cornerRadius) == 0
+    try expectShown({ CGFloat($0.opacity) }, [0.5: 0.5, 1: 0.5, 1.25: 0.75, 1.5: 1, 2: 1, 3: 1])
+    try expectShown(\.cornerRadius, [0.5: 5, 1: 5, 1.25: 2.5, 1.5: 0, 2: 0, 3: 0])
+
+    // when: it changes again
+    layer.play(.opacity(to: 0).timing(.linear(duration: 1)))
+
+    // then: it starts from the value that the layer shows
+    try expectShown({ CGFloat($0.opacity) }, [3: 1, 3.5: 0.5, 4: 0])
+  }
+
+  func test_additive_stop_overlappingOpacities() throws {
+    // given: two playbacks that overlap
+    layer.opacity = 0
+    let first = layer.play(.opacity(to: 1).timing(.linear(duration: 4)))
+    let second = layer.play(.opacity(to: 0.5).timing(.linear(duration: 4)).delay(1))
+    try expectShown({ CGFloat($0.opacity) }, [2: 0.375])
+
+    // when: the first one stops
+    first.stop()
+
+    // then: the opacity jumps by what the first one had left, and the second one goes on to its end
+    try expectShown({ CGFloat($0.opacity) }, [2: 0.875, 3.5: 0.6875, 5: 0.5, 6: 0.5])
+
+    // when:
+    _ = try shown(\.opacity, at: 3.5)
+    second.stop()
+
+    // then:
+    try expectShown({ CGFloat($0.opacity) }, [3.5: 0.5, 5: 0.5])
+  }
+
+  func test_additive_stop_removesOnlyItsOwnPart() throws {
+    // given: changes that go up, and ones of another playback that go back down
+    layer.opacity = 0
+    layer.shadowOpacity = 0
+    let up = layer.play(.parallel(.opacity(to: 1), .shadow(opacity: 1), .cornerRadius(to: 20)).timing(.linear(duration: 4)))
+    layer.play(.parallel(.opacity(to: 0), .shadow(opacity: 0), .cornerRadius(to: 0)).timing(.linear(duration: 4)).delay(2))
+    let values: [(CALayer) -> CGFloat] = [{ CGFloat($0.opacity) }, { CGFloat($0.shadowOpacity) }, { $0.cornerRadius / 20 }]
+    for value in values {
+      try expectShown(value, [2: 0.5, 3: 0.5])
+    }
+
+    // when: the changes up stop
+    up.stop()
+
+    // then: the values jump by what the changes up had left, and the changes down go on
+    for value in values {
+      expect(value(self.layer)) == 0
+      try expectShown(value, [3: 0.75, 4: 0.5, 5: 0.25, 6: 0, 7: 0])
+    }
+
+    // when: they change again before the changes down end
+    _ = try shown(\.opacity, at: 4)
+    layer.play(.parallel(.opacity(to: 1), .shadow(opacity: 1), .cornerRadius(to: 20)).timing(.linear(duration: 4)))
+
+    // then: they end at the new values
+    for value in values {
+      expect(value(self.layer)) == 1
+      try expectShown(value, [4: 0.5, 5: 0.5, 5.999: 0.5, 6.001: 0.5, 8: 1, 9: 1])
+    }
+  }
+
+  func test_additive_stop_leavesOpacityAtMostOne() throws {
+    // given: a fade out, and a fade in of another playback
+    let fadeOut = layer.play(.opacity(to: 0).timing(.linear(duration: 4)))
+    layer.play(.opacity(to: 1).timing(.linear(duration: 4)).delay(2))
+
+    // when:
+    try expectShown({ CGFloat($0.opacity) }, [3: 0.5])
+    fadeOut.stop()
+
+    // then: the fade in goes on to 1
+    expect(self.layer.opacity) == 1
+    try expectShown({ CGFloat($0.opacity) }, [3: 0.25, 4: 0.5, 5: 0.75, 6: 1, 7: 1])
+  }
+
+  func test_additive_stop_afterAnotherPlaybackTookOver_leavesTheLayer() throws {
+    // given: fades with one that isn't additive, which another playback takes over
+    let first = layer.play(
+      .parallel(
+        .opacity(to: 0.2).timing(.linear(duration: 4)),
+        .opacity(to: 0.8).additive(false).timing(.linear(duration: 1)).delay(2)
+      )
+    )
+    layer.play(.opacity(to: 0.7).timing(.linear(duration: 4)))
+    try expectShown({ CGFloat($0.opacity) }, [1: 0.925, 2: 0.85, 3: 0.775, 4: 0.7, 5: 0.7])
+
+    // when:
+    _ = try shown(\.opacity, at: 1)
+    first.stop()
+
+    // then: the other fade goes on
+    try expectShown({ CGFloat($0.opacity) }, [1: 0.925, 2: 0.85, 4: 0.7, 5: 0.7])
+  }
+
+  func test_additive_stop_pastTheRange() throws {
+    // given: fades that add up to more than 1
+    let playback = layer.play(
+      .parallel(
+        .opacity(to: 0).timing(.linear(duration: 4)),
+        .opacity(to: 1).timing(.linear(duration: 1)).delay(2)
+      )
+    )
+    try expectShown(drawnOpacity, [3: 1])
+
+    // when:
+    playback.stop()
+
+    // then:
+    expect(self.layer.opacity) == 1
+  }
+
+  func test_additive_opacity_jumpDuringFade() throws {
+    // when: a change without a duration, and one with an explicit start, during another one
+    layer.opacity = 0
+    layer.play(
+      .parallel(
+        .opacity(to: 0.4).timing(.linear(duration: 4)),
+        .opacity(to: 0.6).timing(.linear(duration: 0)).delay(1),
+        .opacity(from: 0.4, to: 0.8).timing(.linear(duration: 1)).delay(2)
+      )
+    )
+
+    // then: they add up
+    try expectShown({ CGFloat($0.opacity) }, [0.999: 0.1, 1.001: 0.3, 1.999: 0.4, 2.001: 0.2, 2.5: 0.45, 3: 0.7, 4: 0.8, 5: 0.8])
+  }
+
+  func test_additive_opacity_notAdditiveOneInBetween() throws {
+    // given: a fade of another playback that goes on
+    layer.play(.opacity(to: 0.6).timing(.linear(duration: 4)))
+    layer.play(
+      .parallel(
+        .opacity(to: 0.2).timing(.linear(duration: 4)),
+        .opacity(to: 0.4).timing(.linear(duration: 1)).delay(1).additive(false)
+      )
+    )
+
+    // then: the change that replaces takes over all animations of the property at the start
+    try expectShown({ CGFloat($0.opacity) }, [0: 1, 1: 0.8, 1.5: 0.6, 2: 0.4, 4: 0.4])
+  }
+
+  func test_additive_opacity_duringNotAdditiveOne_replacesIt() throws {
+    // given: a change that replaces the playback's first one while a change of another playback runs
+    layer.play(
+      .parallel(
+        .opacity(to: 0.6).timing(.linear(duration: 4)),
+        .opacity(to: 0.8).additive(false).timing(.linear(duration: 1)).delay(2)
+      )
+    )
+    try expectShown({ CGFloat($0.opacity) }, [1: 0.9])
+
+    // when:
+    layer.play(.opacity(to: 0.4).timing(.linear(duration: 4)))
+
+    // then: it starts from what the layer shows, and the first playback's changes don't go on
+    try expectShown({ CGFloat($0.opacity) }, [1: 0.9, 2: 0.775, 2.5: 0.7125, 3: 0.65, 4: 0.525, 5: 0.4, 6: 0.4])
+  }
+
+  func test_additive_opacity_repeatedForever_overlapsItself() throws {
+    // when: each pass overlaps the next one of another loop
+    layer.opacity = 0
+    layer.play(.opacity(to: 0.5).timing(.linear(duration: 1)).autoreversed().repeated())
+    layer.play(.sequence(.opacity(to: 0.25), .opacity(to: 0)).timing(.linear(duration: 0.5)).repeated())
+
+    // then:
+    try expectShown({ CGFloat($0.opacity) }, [0: 0, 0.5: 0.5, 1: 0.5])
+  }
+
+  func test_additive_doubledScale_keepsTheRotation() throws {
+    // the first change alone takes the scale to 0 or below
+    for scale in [2, 3] as [CGFloat] {
+      // given:
+      layer.removeAllAnimations()
+      layer.timeOffset = Constants.startTime
+      layer.setValue(0.5, forKeyPath: "transform.rotation.z")
+
+      // when:
+      layer.play(.sequence(.scale(to: scale), .scale(to: 1)).timing(.linear(duration: 1)).delay(1))
+
+      // then:
+      let middle = (1 + scale) / 2
+      try expectShown(value("transform.scale.x"), [0: 1, 1: 1, 1.5: middle, 2: scale, 2.5: middle, 3: 1])
+      try expectShown(value("transform.rotation.z"), [0: 0.5, 1: 0.5, 1.5: 0.5, 2: 0.5, 3: 0.5])
+    }
+  }
+
+  func test_autoreversed_fullTurnDuringTransform_turnsBack() throws {
+    // when: a rotation next to a whole transform, which replace each other
+    layer.parallel(
+      .transform(to: CATransform3DMakeTranslation(100, 0, 0)).timing(.linear(duration: 1)),
+      .rotate(to: 2 * .pi).timing(.linear(duration: 4)).delay(1)
+    )
+    .autoreversed()
+    .play()
+
+    // then:
+    try expectShown(value("transform.rotation.z"), [2: .pi / 2, 4: -.pi / 2, 6: -.pi / 2, 8: .pi / 2])
+  }
+
+  func test_additive_innermostWins() throws {
+    // when:
+    layer.play(.borderWidth(to: 4).timing(.linear(duration: 4)))
+    layer.play(.borderWidth(to: 8).timing(.linear(duration: 4)).delay(2).additive().additive(false))
+
+    // then: the second change adds up
+    try expectShown(\.borderWidth, [2: 2, 4: 6, 6: 8])
+  }
+
+  func test_additive_color_replaces() throws {
+    // when: a color can't add up
+    layer.play(
+      .parallel(
+        .color(from: Color(white: 0, alpha: 1), to: Color(white: 1, alpha: 1)).timing(.linear(duration: 4)),
+        .color(to: Color(white: 0, alpha: 1)).timing(.linear(duration: 1)).delay(2)
+      )
+      .additive()
+    )
+
+    // then:
+    try expectShown({ $0.backgroundColor?.components?.first ?? .nan }, [2: 0.5, 2.5: 0.25, 3: 0, 4: 0])
+  }
+
+  func test_moveBy_withFrom() throws {
+    // when:
+    layer.play(.parallel(.move(from: CGPoint(x: 200, y: 50), by: CGVector(dx: 100, dy: 0)), .resize(from: CGSize(width: 50, height: 100), by: CGSize(width: 10, height: 0))).timing(.linear(duration: 1)))
+
+    // then:
+    try expectShown({ $0.position.x }, [0: 200, 0.5: 250, 1: 300])
+    try expectShown({ $0.bounds.width }, [0: 50, 0.5: 55, 1: 60])
   }
 
   /// Counts the animations that stop.

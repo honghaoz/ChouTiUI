@@ -96,14 +96,12 @@ public extension AnimationTimeline {
   /// - Parameters:
   ///   - from: The frame to start from. `nil` to start from the current one.
   ///   - to: The frame to end at.
-  ///   - isAdditive: Whether the change blends with the running animations. When it's `false`, the change removes them and
-  ///     starts from what the layer shows.
   /// - Returns: A timeline.
-  static func frame(from: CGRect? = nil, to: CGRect, isAdditive: Bool = true) -> AnimationTimeline {
+  static func frame(from: CGRect? = nil, to: CGRect) -> AnimationTimeline {
     AnimationTimeline(content: .change { layer in
       [
-        .geometry(.position, from: from.map { layer.position(from: $0).asVector() }, to: .value(layer.position(from: to).asVector()), isAdditive: isAdditive),
-        .geometry(.size, from: from.map { CGVector($0.size) }, to: .value(CGVector(to.size)), isAdditive: isAdditive),
+        PropertyChange(keyPath: "position", from: from.map { layer.position(from: $0) }, to: layer.position(from: to)),
+        PropertyChange(keyPath: "bounds.size", from: from?.size, to: to.size),
       ]
     })
   }
@@ -113,22 +111,19 @@ public extension AnimationTimeline {
   /// - Parameters:
   ///   - from: The position to start from. `nil` to start from the current one.
   ///   - to: The position to end at.
-  ///   - isAdditive: Whether the change blends with the running animations. When it's `false`, the change removes them and
-  ///     starts from what the layer shows.
   /// - Returns: A timeline.
-  static func move(from: CGPoint? = nil, to: CGPoint, isAdditive: Bool = true) -> AnimationTimeline {
-    geometry(.position, from: from?.asVector(), to: .value(to.asVector()), isAdditive: isAdditive)
+  static func move(from: CGPoint? = nil, to: CGPoint) -> AnimationTimeline {
+    change("position", from: from, to: to)
   }
 
-  /// Makes an animation that moves a layer from its current position.
+  /// Makes an animation that moves a layer by a distance.
   ///
   /// - Parameters:
+  ///   - from: The position to start from. `nil` to start from the current one.
   ///   - offset: The distance to move.
-  ///   - isAdditive: Whether the change blends with the running animations. When it's `false`, the change removes them and
-  ///     starts from what the layer shows.
   /// - Returns: A timeline.
-  static func move(by offset: CGVector, isAdditive: Bool = true) -> AnimationTimeline {
-    geometry(.position, from: nil, to: .offset(offset), isAdditive: isAdditive)
+  static func move(from: CGPoint? = nil, by offset: CGVector) -> AnimationTimeline {
+    change("position", from: from, to: CGPoint(x: offset.dx, y: offset.dy), isOffset: true)
   }
 
   /// Makes an animation of the size, around the anchor point.
@@ -136,26 +131,19 @@ public extension AnimationTimeline {
   /// - Parameters:
   ///   - from: The size to start from. `nil` to start from the current one.
   ///   - to: The size to end at.
-  ///   - isAdditive: Whether the change blends with the running animations. When it's `false`, the change removes them and
-  ///     starts from what the layer shows.
   /// - Returns: A timeline.
-  static func resize(from: CGSize? = nil, to: CGSize, isAdditive: Bool = true) -> AnimationTimeline {
-    geometry(.size, from: from.map { CGVector($0) }, to: .value(CGVector(to)), isAdditive: isAdditive)
+  static func resize(from: CGSize? = nil, to: CGSize) -> AnimationTimeline {
+    change("bounds.size", from: from, to: to)
   }
 
-  /// Makes an animation that grows or shrinks a layer from its current size, around the anchor point.
+  /// Makes an animation that grows or shrinks a layer, around the anchor point.
   ///
   /// - Parameters:
+  ///   - from: The size to start from. `nil` to start from the current one.
   ///   - offset: The width and the height to add.
-  ///   - isAdditive: Whether the change blends with the running animations. When it's `false`, the change removes them and
-  ///     starts from what the layer shows.
   /// - Returns: A timeline.
-  static func resize(by offset: CGSize, isAdditive: Bool = true) -> AnimationTimeline {
-    geometry(.size, from: nil, to: .offset(CGVector(offset)), isAdditive: isAdditive)
-  }
-
-  private static func geometry(_ property: GeometryProperty, from: CGVector?, to: PropertyChange.Target, isAdditive: Bool) -> AnimationTimeline {
-    AnimationTimeline(content: .change { _ in [.geometry(property, from: from, to: to, isAdditive: isAdditive)] })
+  static func resize(from: CGSize? = nil, by offset: CGSize) -> AnimationTimeline {
+    change("bounds.size", from: from, to: offset, isOffset: true)
   }
 
   /// Makes an animation of the anchor point.
@@ -165,7 +153,7 @@ public extension AnimationTimeline {
   ///   - to: The anchor point to end at.
   /// - Returns: A timeline.
   static func anchorPoint(from: CGPoint? = nil, to: CGPoint) -> AnimationTimeline {
-    keyPath("anchorPoint", from: from, to: to)
+    change("anchorPoint", from: from, to: to)
   }
 }
 
@@ -180,7 +168,7 @@ public extension AnimationTimeline {
   ///   - to: The transform to end at.
   /// - Returns: A timeline.
   static func transform(from: CATransform3D? = nil, to: CATransform3D) -> AnimationTimeline {
-    keyPath("transform", from: from, to: to)
+    change("transform", from: from, to: to)
   }
 
   /// Makes an animation of the scale of the transform.
@@ -195,7 +183,7 @@ public extension AnimationTimeline {
     func rotatable(_ scale: CGFloat) -> CGFloat {
       scale == 0 ? Constants.tinyScale : scale
     }
-    return keyPath("transform.scale", from: from.map(rotatable), to: rotatable(to))
+    return change("transform.scale", from: from.map(rotatable), to: rotatable(to))
   }
 
   /// Makes an animation of the rotation of the transform around the z axis.
@@ -209,7 +197,7 @@ public extension AnimationTimeline {
   ///   - to: The angle to end at, in radians.
   /// - Returns: A timeline.
   static func rotate(from: CGFloat? = nil, to: CGFloat) -> AnimationTimeline {
-    keyPath("transform.rotation.z", from: from, to: to)
+    change("transform.rotation.z", from: from, to: to)
   }
 }
 
@@ -224,7 +212,7 @@ public extension AnimationTimeline {
   ///   - to: The opacity to end at.
   /// - Returns: A timeline.
   static func opacity(from: CGFloat? = nil, to: CGFloat) -> AnimationTimeline {
-    keyPath("opacity", from: from.map { Float($0) }, to: Float(to))
+    change("opacity", from: from.map { Float($0) }, to: Float(to))
   }
 
   /// Makes an animation of the background color.
@@ -234,7 +222,7 @@ public extension AnimationTimeline {
   ///   - to: The color to end at.
   /// - Returns: A timeline.
   static func color(from: Color? = nil, to: Color) -> AnimationTimeline {
-    keyPath("backgroundColor", from: from?.cgColor, to: to.cgColor)
+    change("backgroundColor", from: from?.cgColor, to: to.cgColor)
   }
 
   /// Makes an animation of the corner radius.
@@ -244,7 +232,7 @@ public extension AnimationTimeline {
   ///   - to: The radius to end at.
   /// - Returns: A timeline.
   static func cornerRadius(from: CGFloat? = nil, to: CGFloat) -> AnimationTimeline {
-    keyPath("cornerRadius", from: from, to: to)
+    change("cornerRadius", from: from, to: to)
   }
 
   /// Makes an animation of the border color.
@@ -254,7 +242,7 @@ public extension AnimationTimeline {
   ///   - to: The color to end at.
   /// - Returns: A timeline.
   static func borderColor(from: Color? = nil, to: Color) -> AnimationTimeline {
-    keyPath("borderColor", from: from?.cgColor, to: to.cgColor)
+    change("borderColor", from: from?.cgColor, to: to.cgColor)
   }
 
   /// Makes an animation of the border width.
@@ -264,7 +252,7 @@ public extension AnimationTimeline {
   ///   - to: The width to end at.
   /// - Returns: A timeline.
   static func borderWidth(from: CGFloat? = nil, to: CGFloat) -> AnimationTimeline {
-    keyPath("borderWidth", from: from, to: to)
+    change("borderWidth", from: from, to: to)
   }
 
   /// Makes an animation of the shadow. The values that are `nil` stay the same.
@@ -290,7 +278,7 @@ public extension AnimationTimeline {
       ("shadowPath", path),
     ]
     let changes = values.compactMap { keyPath, value in
-      value.map { PropertyChange.value(keyPath: keyPath, from: nil, to: $0) }
+      value.map { PropertyChange(keyPath: keyPath, to: $0) }
     }
     return AnimationTimeline(content: .change { _ in changes })
   }
@@ -302,6 +290,10 @@ public extension AnimationTimeline {
 
   /// Makes an animation of any animatable property, such as `strokeEnd` of a `CAShapeLayer`.
   ///
+  /// It replaces the property's other animations, unless it's `additive(_:)` and changes a number, a point or a size.
+  /// The named animations, such as `opacity(from:to:)` and `scale(from:to:)`, add up on their own, so use them where you can
+  /// for smoother motion.
+  ///
   /// - Important: The values must have the property's type. Otherwise, a crash can occur.
   ///
   /// - Parameters:
@@ -310,7 +302,12 @@ public extension AnimationTimeline {
   ///   - to: The value to end at.
   /// - Returns: A timeline.
   static func keyPath(_ keyPath: String, from: Any? = nil, to: Any) -> AnimationTimeline {
-    AnimationTimeline(content: .change { _ in [.value(keyPath: keyPath, from: from, to: to)] })
+    change(keyPath, from: from, to: to, isAdditive: false)
+  }
+
+  private static func change(_ keyPath: String, from: Any?, to: Any, isOffset: Bool = false, isAdditive: Bool = true) -> AnimationTimeline {
+    let change = PropertyChange(keyPath: keyPath, from: from, to: to, isOffset: isOffset, isAdditive: isAdditive)
+    return AnimationTimeline(content: .change { _ in [change] })
   }
 }
 

@@ -28,84 +28,45 @@
 //  IN THE SOFTWARE.
 //
 
-import QuartzCore
+import CoreGraphics
 
-import ChouTi
+@_spi(Private) import ComposeUI
 
 extension AnimationTimeline {
 
   /// A change of one property of a layer.
-  enum PropertyChange {
+  struct PropertyChange {
 
-    /// Where a geometry change ends.
-    enum Target {
+    /// The key path of the property.
+    let keyPath: String
 
-      case value(CGVector)
-      case offset(CGVector)
+    /// The value to start from. `nil` to start from the current one.
+    let from: Any?
+
+    /// The value to end at, or the offset to add.
+    let to: Any
+
+    /// Whether the change adds an offset, instead of ending at a value.
+    let isOffset: Bool
+
+    /// Whether the change adds to the property's other animations. Otherwise, it replaces them.
+    let isAdditive: Bool
+
+    init(keyPath: String, from: Any? = nil, to: Any, isOffset: Bool = false, isAdditive: Bool = true) {
+      self.keyPath = keyPath
+      self.from = from
+      self.to = to
+      self.isOffset = isOffset
+      // colors, paths and transforms can't add up, and Core Animation makes the size of a rect positive before it adds it
+      self.isAdditive = isAdditive && AdditiveValue(to) != nil && !(to is CGRect)
     }
 
-    /// A change of the position or the size. An additive one adds to the property's other animations, so overlapping moves
-    /// blend. Otherwise, it replaces them.
-    case geometry(GeometryProperty, from: CGVector?, to: Target, isAdditive: Bool)
-
-    /// A change of any other property. It replaces the property's other animations, since Core Animation can't add values
-    /// such as colors, and clamps opacities after each animation it adds.
-    case value(keyPath: String, from: Any?, to: Any)
-
-    /// The key path of the property whose other animations the change replaces, or `nil` when it adds to them.
-    var replacedKeyPath: String? {
-      switch self {
-      case .geometry(let property, _, _, let isAdditive):
-        return isAdditive ? nil : property.rawValue
-      case .value(let keyPath, _, _):
-        return keyPath
-      }
-    }
-  }
-
-  /// A layer property whose animations can add up.
-  enum GeometryProperty: String, CaseIterable {
-
-    case position
-    case size = "bounds.size"
-
-    /// Reads the property.
+    /// Sets whether the change adds to the property's other animations, if it can.
     ///
-    /// - Parameter layer: The layer.
-    /// - Returns: The model value.
-    func value(of layer: CALayer) -> CGVector {
-      switch self {
-      case .position:
-        return layer.position.asVector()
-      case .size:
-        return CGVector(layer.bounds.size)
-      }
-    }
-
-    /// Converts a vector to the property's type.
-    ///
-    /// - Parameter vector: The vector.
-    /// - Returns: The value for Core Animation.
-    func boxed(_ vector: CGVector) -> Any {
-      switch self {
-      case .position:
-        return CGPoint(x: vector.dx, y: vector.dy)
-      case .size:
-        return CGSize(width: vector.dx, height: vector.dy)
-      }
-    }
-
-    /// Converts a value of the property's type to a vector.
-    ///
-    /// - Parameter value: The value from Core Animation.
-    /// - Returns: The vector, or `nil` for a value of another type.
-    func unboxed(_ value: Any?) -> CGVector? {
-      switch self {
-      case .position:
-        return (value as? CGPoint)?.asVector()
-      case .size:
-        return (value as? CGSize).map { CGVector($0) }
-      }
+    /// - Parameter isAdditive: Whether it does.
+    /// - Returns: A new change.
+    func additive(_ isAdditive: Bool) -> PropertyChange {
+      PropertyChange(keyPath: keyPath, from: from, to: to, isOffset: isOffset, isAdditive: isAdditive)
     }
   }
 }

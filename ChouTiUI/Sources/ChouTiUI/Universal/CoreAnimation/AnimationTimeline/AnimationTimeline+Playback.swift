@@ -154,9 +154,10 @@ public extension AnimationTimeline {
       runTurn(isFirst: true)
     }
 
-    /// Stops the timeline. The layers stay as they look now, and the remaining blocks don't run.
+    /// Stops the timeline. It removes the timeline's animations, and the remaining blocks don't run.
     ///
-    /// Other timelines go on. A move of theirs that was added on top ends short by what this timeline's moves had left.
+    /// The layers keep their values, which are already the ones at the end of the timeline, so they jump there. Other
+    /// timelines go on.
     public func stop() {
       assertOnMainThread()
       guard isPlaying else {
