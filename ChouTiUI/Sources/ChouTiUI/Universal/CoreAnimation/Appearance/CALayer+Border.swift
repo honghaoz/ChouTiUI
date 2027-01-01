@@ -110,7 +110,7 @@ public extension CALayer {
       shownBorder = endBorder
 
       if let borderLayer {
-        borderLayer.animate(from: animatingColor, to: endBorder.color, width: endBorder.width, timing: timing)
+        borderLayer.animate(from: animatingColor, to: endBorder, timing: timing)
       } else if let fromColor = animatingColor ?? fromBorder.color.solidColor, let endColor = endBorder.color.solidColor {
         nativeBorder.animateColor(from: fromColor, to: endColor, timing: timing)
         nativeBorder.animateWidth(to: endBorder.width, timing: timing, completion: { [weak self] in self?.updateBorder() })
@@ -133,9 +133,9 @@ extension CALayer {
 
   /// The layer that draws the border, `nil` when there is no border or the layer's own `borderColor` and `borderWidth`
   /// show it.
-  private(set) var borderLayer: BorderLayer? {
+  private(set) var borderLayer: HostBorderLayer? {
     get {
-      getAssociatedObject(for: AssociateKey.borderLayer) as? BorderLayer
+      getAssociatedObject(for: AssociateKey.borderLayer) as? HostBorderLayer
     }
     set {
       setAssociatedObject(newValue, for: AssociateKey.borderLayer)
@@ -194,15 +194,13 @@ extension CALayer {
     }
   }
 
-  private func showBorderLayer(_ border: Border, along edge: BorderLayer.HostEdge) {
+  private func showBorderLayer(_ border: Border, along hostEdge: HostBorderLayer.HostEdge) {
     nativeBorder.set(width: 0, color: nil)
 
     let isNew = borderLayer == nil
-    let borderLayer = borderLayer ?? makeBorderLayer(along: edge)
+    let borderLayer = borderLayer ?? makeBorderLayer()
     self.borderLayer = borderLayer
-    borderLayer.hostEdge = edge
-    borderLayer.borderWidth = border.width
-    borderLayer.borderContent = BorderLayer.BorderContent(border.color)
+    borderLayer.show(border, along: hostEdge)
     addFullSizeSublayer(borderLayer, corners: .host)
 
     if isNew, nativeBorder.isAnimating {
@@ -210,8 +208,8 @@ extension CALayer {
     }
   }
 
-  private func makeBorderLayer(along edge: BorderLayer.HostEdge) -> BorderLayer {
-    let borderLayer = BorderLayer(hostEdge: edge)
+  private func makeBorderLayer() -> HostBorderLayer {
+    let borderLayer = HostBorderLayer()
     borderLayer.zPosition = Constants.borderZPosition
     borderLayer.contentsScale = contentsScale
     borderLayer.hostObservation = observe(\.contentsScale) { [weak borderLayer] layer, _ in
