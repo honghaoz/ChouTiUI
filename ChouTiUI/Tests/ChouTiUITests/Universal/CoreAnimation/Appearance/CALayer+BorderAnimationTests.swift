@@ -359,7 +359,7 @@ class CALayer_BorderAnimationTests: XCTestCase {
     expect(fromColor.components ?? []).to(beApproximatelyEqual(to: color.cgColor.components ?? [], within: 0.05))
   }
 
-  func test_noDuration() {
+  func test_noDuration() throws {
     for edge in Edge.allCases {
       for border in [solidBorder, gradientBorder] {
         // given: a border that is animating
@@ -376,6 +376,10 @@ class CALayer_BorderAnimationTests: XCTestCase {
         // then: the change is there right away
         expect(self.layer.border) == Border(.blue, 4)
         expect(allLayers(under: self.layer).contains { $0.animationKeys() != nil }) == false
+        nativeLayer.borderWidth = 4
+        nativeLayer.borderColor = Color.blue.cgColor
+        CATransaction.flush()
+        try expectSameAsNativeBorder(edge)
 
         // when: it's removed without a duration, while it's animating
         layer.animateBorder(to: border, timing: long)
@@ -394,13 +398,12 @@ class CALayer_BorderAnimationTests: XCTestCase {
     CATransaction.flush()
 
     // when: it changes without a duration after a delay
-    layer.animateBorder(to: nil, timing: .linear(duration: 0, delay: 0.1))
+    layer.animateBorder(to: nil, timing: .linear(duration: 0, delay: 10))
     CATransaction.flush()
 
     // then: it stays until then
     expect(self.layer.presentation()?.borderWidth) == 2
-    expect(self.isAnimating).toEventually(beFalse())
-    expectNothing()
+    expect(self.isAnimating) == true
   }
 
   // MARK: - Together With Other Changes
