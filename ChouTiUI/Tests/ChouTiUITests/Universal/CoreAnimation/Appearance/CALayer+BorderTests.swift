@@ -417,6 +417,25 @@ class CALayer_BorderTests: XCTestCase {
     expect(try self.unwrapBorderLayer().zPosition) > 1000 // the one of `TopHighlightLayer`
   }
 
+  func test_hitTest() throws {
+    // given: a sublayer that covers a part of the layer
+    let sublayer = CALayer()
+    sublayer.frame = CGRect(x: 0, y: 0, width: 50, height: 60)
+    layer.addSublayer(sublayer)
+
+    for border in [solidBorder, gradientBorder] {
+      // when: the layer gets a border
+      layer.border = border
+      layer.borderLayer?.layoutIfNeeded()
+      CATransaction.flush()
+
+      // then: a point hits the same layer with any border, also in the layers on screen
+      expect(layer.hitTest(CGPoint(x: 25, y: 30))) === sublayer
+      expect(layer.hitTest(CGPoint(x: 75, y: 30))) === layer
+      expect(try unwrap(layer.presentation()).hitTest(CGPoint(x: 25, y: 30))?.model()) === sublayer
+    }
+  }
+
   func test_sameBorderLayer() throws {
     // given: a border layer
     layer.shape = Capsule()
@@ -558,13 +577,13 @@ class CALayer_BorderTests: XCTestCase {
         wait(timeout: 0.05)
         let cornerRadius = try unwrap(layer.presentation()).cornerRadius
         expect(cornerRadius) < 24
+        expect(borderLayer.presentation()?.cornerRadius).to(beApproximatelyEqual(to: cornerRadius, within: 0.1))
         expect(ringLayer.presentation()?.cornerRadius).to(beApproximatelyEqual(to: cornerRadius + 1, within: 0.1))
       }
       layer.removeAllAnimations()
     }
   }
 
-  /// The path is made once, so that the border costs no more than the shape alone and can't be off from it.
   /// Core Animation moves a border on round corners on its own, also when resizes overlap. Only a shape needs a path.
   func test_roundCorners_overlappingResizes_noPath() {
     for border in [solidBorder, gradientBorder] {

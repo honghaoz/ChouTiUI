@@ -235,11 +235,19 @@ public final class BorderLayer: CALayer {
 
   override public init(layer: Any) {
     super.init(layer: layer)
+    hostEdge = (layer as? BorderLayer)?.hostEdge // a presentation layer gets the corner radius on screen too
   }
 
   @available(*, unavailable)
   public required init?(coder: NSCoder) {
     fatalError("init(coder:) is unavailable") // swiftlint:disable:this fatal_error
+  }
+
+  // MARK: - Hit Testing
+
+  override public func hitTest(_ p: CGPoint) -> CALayer? {
+    // the border is a part of the host layer then, as a native border is
+    hostEdge == nil ? super.hitTest(p) : nil
   }
 
   // MARK: - Layout

@@ -295,6 +295,7 @@ final class LayerBorderDemoView: BaseView {
 
   private func select(_ index: Int, inPickerAt pickerIndex: Int) {
     pickers[pickerIndex].select(index)
+    pickerControls[1].isEnabled = settings.api == .borderLayer // `CALayer.border` has no offset
     bordersView.refresh(animated: false)
   }
 
