@@ -79,11 +79,8 @@ struct BorderRing {
 
   /// The color on screen while the color is animating, otherwise `nil`.
   var animatingColor: Color? {
-    guard let animation = propertyAnimation(forKey: colorKeyPath) as? CABasicAnimation else {
-      return nil
-    }
-    // a layer that isn't on screen yet has no presentation layer, its animation is at the start
-    guard let color = layer.presentation()?.value(forKeyPath: colorKeyPath) ?? animation.fromValue else {
+    // it's computed, since a layer that isn't on screen yet has no presentation layer
+    guard propertyAnimation(forKey: colorKeyPath) != nil, let color = layer.shownValue(forKeyPath: colorKeyPath, at: layer.currentMediaTime) else {
       return nil
     }
     return Color.from(cgColor: color as! CGColor) // swiftlint:disable:this force_cast

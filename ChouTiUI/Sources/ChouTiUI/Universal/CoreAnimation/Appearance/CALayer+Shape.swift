@@ -73,7 +73,7 @@ public extension CALayer {
       let oldShape = shape
       setAssociatedObject(newValue, for: AssociateKey.shape)
       updateShape(oldShape: oldShape)
-      if border != nil {
+      if shownBorder != nil { // also while the last border animates away
         updateBorder()
       }
     }

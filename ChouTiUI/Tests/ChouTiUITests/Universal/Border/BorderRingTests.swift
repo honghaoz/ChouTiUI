@@ -116,7 +116,7 @@ class BorderRingTests: XCTestCase {
       ring.animateColor(from: .red, to: .blue, timing: .linear(duration: 10))
 
       // then: it starts at the first color, also before the layer is on screen
-      expect(ring.animatingColor) == .red
+      expect(ring.animatingColor?.cgColor.components ?? []).to(beApproximatelyEqual(to: [1, 0, 0, 1], within: 0.05))
 
       // when: the animation runs
       CATransaction.flush()
@@ -157,7 +157,7 @@ class BorderRingTests: XCTestCase {
       expect(Set(animations.map { $0.fromValue as? CGFloat })) == [-16, 12]
       expect(animations.map(\.isAdditive)) == [true, true]
       expect(animations.map { $0.beginTime.isApproximatelyEqual(to: beginTime, absoluteTolerance: 0.1) }) == [true, true]
-      expect(ring.animatingColor) == (includesColor ? .red : nil)
+      expect(ring.animatingColor?.cgColor.components ?? []).to(beApproximatelyEqual(to: includesColor ? [1, 0, 0, 1] : [], within: 0.05))
 
       // then: the old ring only keeps what isn't the border's
       expect(oldRing.layer.animationKeys()) == ["position"]

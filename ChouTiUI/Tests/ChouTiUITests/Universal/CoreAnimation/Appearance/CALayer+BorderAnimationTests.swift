@@ -338,21 +338,69 @@ class CALayer_BorderAnimationTests: XCTestCase {
     expect(self.layer.animationKeys()) == nil
   }
 
+  func test_edgeChangesWithNewAnimation_colorOnScreen() throws {
+    // given: a border in the middle of a color animation
+    layer.border = solidBorder
+    wait(timeout: 0.01) // an animation begins at the time of the run loop turn
+    layer.animateBorder(to: Border(.blue, 2), timing: .linear(duration: 2))
+    CATransaction.flush()
+    wait(timeout: 0.5)
+    let color = try unwrap(BorderRing(nativeBorderOf: layer).animatingColor)
+    expect(color.cgColor.components ?? []).to(beApproximatelyEqual(to: layer.presentation()?.borderColor?.components ?? [], within: 0.05))
+
+    // when: the layer gets a shape, and the border animates to another color at the same time
+    layer.shape = Rectangle(cornerRadius: 12)
+    layer.animateBorder(to: Border(.green, 2), timing: .linear(duration: 1))
+
+    // then: the color goes on from the one on screen
+    let ringLayer = try unwrap(layer.borderLayer?.sublayers?.first)
+    let animation = try unwrap(ringLayer.animation(forKey: "strokeColor") as? CABasicAnimation)
+    let fromColor = animation.fromValue as! CGColor // swiftlint:disable:this force_cast
+    expect(fromColor.components ?? []).to(beApproximatelyEqual(to: color.cgColor.components ?? [], within: 0.05))
+  }
+
   func test_noDuration() {
     for edge in Edge.allCases {
-      // given: a border that is animating
-      setUpLayer(edge)
-      layer.border = solidBorder
-      CATransaction.flush()
+      for border in [solidBorder, gradientBorder] {
+        // given: a border that is animating
+        setUpLayer(edge)
+        layer.border = solidBorder
+        CATransaction.flush()
+        layer.animateBorder(to: Border(border.color, 10), timing: long)
+        CATransaction.flush()
 
-      // when: it changes without a duration
-      layer.animateBorder(to: gradientBorder, timing: .linear(duration: 0))
-      expect(self.layer.borderLayer?.isAnimating) == false
-      layer.animateBorder(to: nil, timing: .linear(duration: 0))
+        // when: it changes without a duration
+        layer.animateBorder(to: Border(.blue, 4), timing: .linear(duration: 0))
+        layer.borderLayer?.layoutIfNeeded()
 
-      // then: the change is there right away
-      expectNothing()
+        // then: the change is there right away
+        expect(self.layer.border) == Border(.blue, 4)
+        expect(allLayers(under: self.layer).contains { $0.animationKeys() != nil }) == false
+
+        // when: it's removed without a duration, while it's animating
+        layer.animateBorder(to: border, timing: long)
+        layer.animateBorder(to: nil, timing: .linear(duration: 0))
+
+        // then: so is that
+        expectNothing()
+        expect(self.layer.animationKeys()) == nil
+      }
     }
+  }
+
+  func test_noDuration_delayed() {
+    // given: a border
+    layer.border = solidBorder
+    CATransaction.flush()
+
+    // when: it changes without a duration after a delay
+    layer.animateBorder(to: nil, timing: .linear(duration: 0, delay: 0.1))
+    CATransaction.flush()
+
+    // then: it stays until then
+    expect(self.layer.presentation()?.borderWidth) == 2
+    expect(self.isAnimating).toEventually(beFalse())
+    expectNothing()
   }
 
   // MARK: - Together With Other Changes
@@ -380,6 +428,26 @@ class CALayer_BorderAnimationTests: XCTestCase {
         let drawnEdge = edge != .corners && newEdge == .corners ? Edge.corners : newEdge
         try expectSameAsNativeBorder(drawnEdge)
       }
+    }
+  }
+
+  func test_toNil_shapeChanges() throws {
+    for (shape, newShape) in [(nil, Ellipse()), (Ellipse(), nil)] as [(Ellipse?, Ellipse?)] {
+      // given: a border that animates out
+      layer.shape = shape
+      layer.border = solidBorder
+      CATransaction.flush()
+      layer.animateBorder(to: nil, timing: long)
+      CATransaction.flush()
+
+      // when: the layer gets a shape, or loses it
+      layer.shape = newShape
+      layer.borderLayer?.layoutIfNeeded()
+
+      // then: the border follows the new edge, and still animates out
+      expect(self.isAnimating) == true
+      let ringLayer = try unwrap(layer.borderLayer?.sublayers?.first)
+      expect(ringLayer is CAShapeLayer) == (newShape != nil)
     }
   }
 

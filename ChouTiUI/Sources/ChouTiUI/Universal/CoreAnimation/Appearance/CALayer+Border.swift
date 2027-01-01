@@ -88,6 +88,11 @@ public extension CALayer {
   ///   - toBorder: The border to animate to. If `nil`, the border will shrink to no width and be removed.
   ///   - timing: The timing of the animation.
   func animateBorder(from fromBorder: Border? = nil, to toBorder: Border?, timing: AnimationTiming) {
+    guard timing.timing.duration > 0 || timing.delay > 0 else {
+      setBorder(toBorder)
+      return
+    }
+
     if let fromBorder {
       setBorder(fromBorder)
     }
@@ -110,7 +115,6 @@ public extension CALayer {
         nativeBorder.animateColor(from: fromColor, to: endColor, timing: timing)
         nativeBorder.animateWidth(to: endBorder.width, timing: timing, completion: { [weak self] in self?.updateBorder() })
       }
-      updateBorder() // the timing can have no duration
     }
   }
 }
@@ -118,7 +122,7 @@ public extension CALayer {
 extension CALayer {
 
   /// The border that the layer shows: the `border`, or one without a width while the last border animates away.
-  private var shownBorder: Border? {
+  private(set) var shownBorder: Border? {
     get {
       getAssociatedObject(for: AssociateKey.shownBorder) as? Border
     }
