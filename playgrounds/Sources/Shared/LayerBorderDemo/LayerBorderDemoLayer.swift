@@ -39,15 +39,33 @@ import ChouTiUI
 /// What a border in the demo is, and how its size changes.
 struct LayerBorderDemoSettings {
 
-  var api: LayerBorderDemoAPI = .borderLayer
+  var api: LayerBorderDemoAPI = .border
   var width: CGFloat = 3
   var offset: CGFloat = 0
 
   /// Whether the border has the larger one of its two sizes.
   var isLarge = false
 
-  /// The timing of a change between the sizes.
+  /// Whether the border has the wide width instead of `width`.
+  var isWide = false
+
+  /// Which of its colors the border has, one of `LayerBorderDemoSettings.colorCount`.
+  var colorIndex = 0
+
+  /// Whether the outline has its other corners. An outline without corners stays the same.
+  var hasOtherCorners = false
+
+  /// Whether the border is removed.
+  var isRemoved = false
+
+  /// How many changes of the border and its outline animated. Each one increases it, so that a layer animates to the
+  /// change once. Changes of the size always animate.
+  var animationCount = 0
+
+  /// The timing of the animations.
   var timing: AnimationTiming = .easeInEaseOut(duration: 1)
+
+  static let colorCount = 3
 }
 
 /// What draws a border in the demo.
@@ -89,8 +107,12 @@ enum LayerBorderDemoOutline: String, CaseIterable {
   case someCorners = "Two Corners"
   case notOffsetable = "Not Offsetable"
 
-  /// The shape, `nil` for a corner radius.
-  fileprivate var shape: (any Shape)? {
+  /// Returns the shape, `nil` for a corner radius.
+  ///
+  /// - Parameter hasOtherCorners: Whether the shape has its other corners.
+  /// - Returns: The shape.
+  fileprivate func shape(hasOtherCorners: Bool) -> (any Shape)? {
+    let cornerRadius = hasOtherCorners ? Constants.otherCornerRadius : Constants.cornerRadius
     switch self {
     case .cornerRadius:
       return nil
@@ -101,11 +123,15 @@ enum LayerBorderDemoOutline: String, CaseIterable {
     case .ellipse:
       return Ellipse()
     case .superEllipse:
-      return SuperEllipse(cornerRadius: SuperEllipse.CornerRadius(topLeft: 4, topRight: 10, bottomRight: 16, bottomLeft: 22))
+      return SuperEllipse(
+        cornerRadius: hasOtherCorners
+          ? SuperEllipse.CornerRadius(topLeft: 22, topRight: 16, bottomRight: 10, bottomLeft: 4)
+          : SuperEllipse.CornerRadius(topLeft: 4, topRight: 10, bottomRight: 16, bottomLeft: 22)
+      )
     case .someCorners:
-      return Rectangle(cornerRadius: Constants.cornerRadius, roundingCorners: [.topLeft, .bottomRight])
+      return Rectangle(cornerRadius: cornerRadius, roundingCorners: [.topLeft, .bottomRight])
     case .notOffsetable:
-      return NotOffsetableRectangle(cornerRadius: Constants.cornerRadius)
+      return NotOffsetableRectangle(cornerRadius: cornerRadius)
     }
   }
 }
@@ -117,7 +143,8 @@ final class LayerBorderDemoLayer: BaseCALayer {
   private let borderLayer = BorderLayer()
   private lazy var customContentLayer = Self.makeCustomContentLayer()
 
-  private var isLarge: Bool?
+  private var isLarge = false
+  private var animationCount = 0
 
   override init() {
     super.init()
@@ -130,7 +157,7 @@ final class LayerBorderDemoLayer: BaseCALayer {
     super.init(layer: layer)
   }
 
-  /// Shows a border. When only its size changes, the change animates.
+  /// Shows a border. A change of its size animates, the other changes do when the settings have another animation count.
   ///
   /// - Parameters:
   ///   - content: What the border is filled with.
@@ -138,30 +165,46 @@ final class LayerBorderDemoLayer: BaseCALayer {
   ///   - settings: The other settings of the border.
   func update(content: LayerBorderDemoContent, outline: LayerBorderDemoOutline, settings: LayerBorderDemoSettings) {
     fillLayer.backgroundColor = Color.systemGray.cgColor
-    fillLayer.cornerRadius = outline == .cornerRadius ? Constants.cornerRadius : 0
     fillLayer.cornerCurve = .continuous
-    fillLayer.shape = outline.shape
-
     fillLayer.contentsScale = contentsScale
     fillLayer.masksToBounds = settings.api == .clippedBorder
-    fillLayer.border = settings.api == .borderLayer ? nil : border(content, width: settings.width)
 
-    borderLayer.isHidden = settings.api != .borderLayer
+    let shape = outline.shape(hasOtherCorners: settings.hasOtherCorners)
+    let cornerRadius = settings.hasOtherCorners ? Constants.otherCornerRadius : Constants.cornerRadius
+    let width = settings.isWide ? Constants.wideWidth : settings.width
+    let borderContent = borderContent(content, colorIndex: settings.colorIndex)
+    let border = settings.api == .borderLayer || settings.isRemoved ? nil : border(borderContent, width: width)
+    let hasLayout = !fillLayer.bounds.isEmpty // a layer that scrolls into view has nothing to animate from yet
+    let isAnimated = hasLayout && animationCount != settings.animationCount
+    animationCount = settings.animationCount
+    if isAnimated {
+      if let shape {
+        fillLayer.animateShape(to: shape, timing: settings.timing)
+      } else {
+        fillLayer.animate(keyPath: "cornerRadius", to: cornerRadius, timing: settings.timing)
+      }
+      fillLayer.animateBorder(to: border, timing: settings.timing)
+    } else {
+      fillLayer.shape = shape
+      fillLayer.cornerRadius = shape == nil ? cornerRadius : 0
+      fillLayer.border = border
+    }
+
+    borderLayer.isHidden = settings.api != .borderLayer || settings.isRemoved
     borderLayer.contentsScale = contentsScale
-    borderLayer.borderWidth = settings.width
-    borderLayer.borderContent = borderContent(content)
-    if let shape = outline.shape {
+    borderLayer.borderWidth = width
+    borderLayer.borderContent = borderContent
+    if let shape {
       borderLayer.borderMask = .shape(shape, offset: settings.offset)
     } else {
-      borderLayer.borderMask = .cornerRadius(Constants.cornerRadius, offset: settings.offset)
+      borderLayer.borderMask = .cornerRadius(cornerRadius, offset: settings.offset)
     }
 
     guard isLarge != settings.isLarge else {
       return
     }
-    let isResize = isLarge != nil
     isLarge = settings.isLarge
-    if isResize {
+    if hasLayout {
       fillLayer.animateFrame(to: borderFrame, timing: settings.timing)
       if borderLayer.isHidden {
         borderLayer.frame = borderFrame // its work for an animation would slow down the ones that show
@@ -181,12 +224,12 @@ final class LayerBorderDemoLayer: BaseCALayer {
   }
 
   private var borderFrame: CGRect {
-    let size = isLarge == true ? Constants.largeSize : Constants.smallSize
+    let size = isLarge ? Constants.largeSize : Constants.smallSize
     return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
   }
 
-  private func border(_ content: LayerBorderDemoContent, width: CGFloat) -> Border? {
-    switch borderContent(content) {
+  private func border(_ content: BorderLayer.BorderContent, width: CGFloat) -> Border? {
+    switch content {
     case .color(let color):
       return Border(.color(color), width)
     case .gradient(let gradient):
@@ -196,16 +239,29 @@ final class LayerBorderDemoLayer: BaseCALayer {
     }
   }
 
-  private func borderContent(_ content: LayerBorderDemoContent) -> BorderLayer.BorderContent {
+  /// Returns what a border is filled with.
+  ///
+  /// - Parameters:
+  ///   - content: The content.
+  ///   - colorIndex: `0` for the content's first color, `1` for another one, and `2` for a gradient instead of a solid
+  ///     color or the other way around.
+  private func borderContent(_ content: LayerBorderDemoContent, colorIndex: Int) -> BorderLayer.BorderContent {
+    let isSwitched = colorIndex == 2
+    let colors = colorIndex == 1 ? Constants.otherGradientColors : Constants.gradientColors
     switch content {
-    case .solid:
+    case .solid where !isSwitched:
+      return .color(colorIndex == 1 ? .systemRed : .systemBlue)
+    case .linear where isSwitched,
+         .radial where isSwitched,
+         .angular where isSwitched:
       return .color(.systemBlue)
-    case .linear:
-      return .gradient(.linearGradient(LinearGradientColor(colors: Constants.gradientColors, startPoint: .topLeft, endPoint: .bottomRight)))
+    case .solid,
+         .linear:
+      return .gradient(.linearGradient(LinearGradientColor(colors: colors, startPoint: .topLeft, endPoint: .bottomRight)))
     case .radial:
-      return .gradient(.radialGradient(RadialGradientColor(colors: Constants.gradientColors, centerPoint: .topLeft, endPoint: .bottomRight)))
+      return .gradient(.radialGradient(RadialGradientColor(colors: colors, centerPoint: .topLeft, endPoint: .bottomRight)))
     case .angular:
-      return .gradient(.angularGradient(AngularGradientColor(colors: Constants.gradientColors + Constants.gradientColors.prefix(1), centerPoint: .center, aimingPoint: .right)))
+      return .gradient(.angularGradient(AngularGradientColor(colors: colors + colors.prefix(1), centerPoint: .center, aimingPoint: .right)))
     case .custom:
       return .layer(customContentLayer)
     }
@@ -242,11 +298,15 @@ private struct NotOffsetableRectangle: Shape {
 private enum Constants {
 
   static let cornerRadius: CGFloat = 10
+  static let otherCornerRadius: CGFloat = 3
+
+  static let wideWidth: CGFloat = 10
 
   static let smallSize = CGSize(width: 60, height: 46)
   static let largeSize = CGSize(width: 92, height: 72)
 
   static let gradientColors: [Color] = [.systemRed, .systemYellow, .systemBlue]
+  static let otherGradientColors: [Color] = [.systemGreen, .systemPurple, .systemOrange]
 
   /// How many squares a side of the checkerboard has.
   static let checkerboardSize = 12

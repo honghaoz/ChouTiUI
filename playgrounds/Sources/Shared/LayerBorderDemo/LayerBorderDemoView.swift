@@ -76,15 +76,19 @@ final class LayerBorderDemoView: BaseView {
     Picker(title: "Speed", options: ["Normal", "Slow"], selectedIndex: 0) { [weak self] in
       self?.isSlow = $0 == 1
     },
-    Picker(title: "API", options: LayerBorderDemoAPI.allCases.map(\.rawValue), selectedIndex: 0) { [weak self] in
+    Picker(title: "API", options: LayerBorderDemoAPI.allCases.map(\.rawValue), selectedIndex: 1) { [weak self] in
       self?.settings.api = LayerBorderDemoAPI.allCases[$0]
     },
   ]
 
-  /// The buttons that animate all borders.
+  /// The buttons that animate all borders. `BorderLayer` only animates its size.
   private lazy var actions: [(title: String, action: () -> Void)] = [
     ("Resize", { [weak self] in self?.resize() }),
     ("Resize and Turn Back", { [weak self] in self?.resizeAndTurnBack() }),
+    ("Width", { [weak self] in self?.animate { $0.isWide.toggle() } }),
+    ("Color", { [weak self] in self?.animate { $0.colorIndex = ($0.colorIndex + 1) % LayerBorderDemoSettings.colorCount } }),
+    ("Corners", { [weak self] in self?.animate { $0.hasOtherCorners.toggle() } }),
+    ("On/Off", { [weak self] in self?.animate { $0.isRemoved.toggle() } }),
   ]
 
   private lazy var pickerControls = pickers.indices.map { makeControl(for: pickers[$0], tag: $0) }
@@ -107,6 +111,7 @@ final class LayerBorderDemoView: BaseView {
 
     addSubview(bordersView)
     addSubview(controlsView)
+    updateOffsetControl()
   }
 
   @available(*, unavailable)
@@ -138,7 +143,7 @@ final class LayerBorderDemoView: BaseView {
   #endif
 
   private func layoutViews() {
-    let controlsHeight = Constants.controlHeight * CGFloat(pickers.count + 1) + Constants.spacing * CGFloat(pickers.count + 2)
+    let controlsHeight = Constants.controlHeight * CGFloat(pickers.count + 2) + Constants.spacing * CGFloat(pickers.count + 3)
     let bordersHeight = max(0, bounds.height - controlsHeight)
     bordersView.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bordersHeight)
     controlsView.frame = CGRect(x: 0, y: bordersHeight, width: bounds.width, height: controlsHeight)
@@ -192,12 +197,14 @@ final class LayerBorderDemoView: BaseView {
             .frame(width: Constants.pickerWidth, height: Constants.controlHeight)
         }
       }
-      HStack(spacing: Constants.spacing) {
-        for control in actionControls {
-          ViewNode(control)
+      for controls in [actionControls.prefix(Constants.resizeActionCount), actionControls.dropFirst(Constants.resizeActionCount)] {
+        HStack(spacing: Constants.spacing) {
+          for control in controls {
+            ViewNode(control)
+          }
         }
+        .frame(width: .flexible, height: Constants.controlHeight)
       }
-      .frame(width: .flexible, height: Constants.controlHeight)
     }
   }
 
@@ -232,12 +239,24 @@ final class LayerBorderDemoView: BaseView {
   // MARK: - Animations
 
   private func resize() {
-    let speed: CGFloat = isSlow ? Constants.slowSpeed : 1
-    settings.timing = isSpring
-      ? .spring(dampingRatio: Constants.springDampingRatio, response: Constants.springResponse, speed: speed)
-      : .easeInEaseOut(duration: Constants.easeDuration, speed: speed)
+    settings.timing = timing
     settings.isLarge.toggle()
     bordersView.refresh(animated: false)
+  }
+
+  /// Animates a change of the borders other than their size.
+  private func animate(_ change: (inout LayerBorderDemoSettings) -> Void) {
+    change(&settings)
+    settings.timing = timing
+    settings.animationCount += 1
+    bordersView.refresh(animated: false)
+  }
+
+  private var timing: AnimationTiming {
+    let speed: CGFloat = isSlow ? Constants.slowSpeed : 1
+    return isSpring
+      ? .spring(dampingRatio: Constants.springDampingRatio, response: Constants.springResponse, speed: speed)
+      : .easeInEaseOut(duration: Constants.easeDuration, speed: speed)
   }
 
   private func resizeAndTurnBack() {
@@ -295,8 +314,12 @@ final class LayerBorderDemoView: BaseView {
 
   private func select(_ index: Int, inPickerAt pickerIndex: Int) {
     pickers[pickerIndex].select(index)
-    pickerControls[1].isEnabled = settings.api == .borderLayer // `CALayer.border` has no offset
+    updateOffsetControl()
     bordersView.refresh(animated: false)
+  }
+
+  private func updateOffsetControl() {
+    pickerControls[1].isEnabled = settings.api == .borderLayer // `CALayer.border` has no offset
   }
 
   @objc private func buttonPressed(_ sender: View) {
@@ -320,6 +343,9 @@ final class LayerBorderDemoView: BaseView {
 
     /// The size of a border's cell, with room for the largest border and its title.
     static let cellSize = CGSize(width: 120, height: 124)
+
+    /// How many of the buttons resize, which are in the first row.
+    static let resizeActionCount = 2
 
     static let spacing: CGFloat = 8
     static let controlHeight: CGFloat = 30

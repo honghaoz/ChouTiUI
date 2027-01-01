@@ -35,6 +35,7 @@ import ChouTi
 
 private enum AssociateKey {
   static let border = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
+  static let shownBorder = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
   static let borderLayer = UnsafeMutableRawPointer.allocate(byteCount: 1, alignment: 1)
 }
 
@@ -56,6 +57,8 @@ public extension CALayer {
   /// layer.border = Border(.linearGradient(LinearGradientColor([.red, .blue])), 2)
   /// ```
   ///
+  /// Setting another border ends a running `animateBorder(from:to:timing:)`.
+  ///
   /// - Note: Don't set the layer's `borderColor` and `borderWidth` directly when using this property: a solid color can
   ///   use them, any other border clears them.
   /// - Note: Some borders are a sublayer with a high `zPosition`. They don't show when the layer's `sublayerTransform`
@@ -65,13 +68,64 @@ public extension CALayer {
       getAssociatedObject(for: AssociateKey.border) as? Border
     }
     set {
-      setAssociatedObject(newValue, for: AssociateKey.border)
-      updateBorder()
+      if newValue == border, isAnimatingBorder {
+        return // the animation is on its way to this border
+      }
+      setBorder(newValue)
+    }
+  }
+
+  /// Animate the border of the layer.
+  ///
+  /// The layer's `border` property will be updated to the new border. The color and the width animate together with
+  /// other changes that the border follows, such as the ones of the layer's size, corners and `shape`.
+  ///
+  /// - Note: Animating from one gradient to another requires both gradients to have the same type (e.g. linear ->
+  ///   linear). For mismatched types (e.g. linear -> radial), only the width animates.
+  ///
+  /// - Parameters:
+  ///   - fromBorder: The border to animate from. If `nil`, the border on screen will be used. Default is `nil`.
+  ///   - toBorder: The border to animate to. If `nil`, the border will shrink to no width and be removed.
+  ///   - timing: The timing of the animation.
+  func animateBorder(from fromBorder: Border? = nil, to toBorder: Border?, timing: AnimationTiming) {
+    if let fromBorder {
+      setBorder(fromBorder)
+    }
+
+    guard let fromBorder = shownBorder ?? toBorder.map({ Border($0.color, 0) }) else {
+      return // from no border to no border
+    }
+    let endBorder = toBorder ?? Border(fromBorder.color, 0)
+    let animatingColor = borderLayer == nil ? nativeBorder.animatingColor : borderLayer?.animatingColor
+
+    CATransaction.disableAnimations { // disable the implicit animation
+      showBorder(fromBorder, endColor: endBorder.color)
+
+      setAssociatedObject(toBorder, for: AssociateKey.border)
+      shownBorder = endBorder
+
+      if let borderLayer {
+        borderLayer.animate(from: animatingColor, to: endBorder.color, width: endBorder.width, timing: timing)
+      } else if let fromColor = animatingColor ?? fromBorder.color.solidColor, let endColor = endBorder.color.solidColor {
+        nativeBorder.animateColor(from: fromColor, to: endColor, timing: timing)
+        nativeBorder.animateWidth(to: endBorder.width, timing: timing, completion: { [weak self] in self?.updateBorder() })
+      }
+      updateBorder() // the timing can have no duration
     }
   }
 }
 
 extension CALayer {
+
+  /// The border that the layer shows: the `border`, or one without a width while the last border animates away.
+  private var shownBorder: Border? {
+    get {
+      getAssociatedObject(for: AssociateKey.shownBorder) as? Border
+    }
+    set {
+      setAssociatedObject(newValue, for: AssociateKey.shownBorder)
+    }
+  }
 
   /// The layer that draws the border, `nil` when there is no border or the layer's own `borderColor` and `borderWidth`
   /// show it.
@@ -84,15 +138,41 @@ extension CALayer {
     }
   }
 
-  /// Shows the border in the way that fits the layer's shape, its corners and whether it clips.
+  /// The ring of the layer's own `borderColor` and `borderWidth`.
+  private var nativeBorder: BorderRing {
+    BorderRing(nativeBorderOf: self)
+  }
+
+  private var isAnimatingBorder: Bool {
+    borderLayer?.isAnimating ?? nativeBorder.isAnimating
+  }
+
+  /// Sets the border and ends a running animation.
+  private func setBorder(_ newBorder: Border?) {
+    if isAnimatingBorder {
+      nativeBorder.removeAnimations()
+      removeBorderLayer()
+    }
+    setAssociatedObject(newBorder, for: AssociateKey.border)
+    shownBorder = newBorder
+    updateBorder()
+  }
+
+  /// Shows the border in the way that fits the layer's shape, its corners and whether it clips. A running animation goes
+  /// on.
   func updateBorder() {
-    guard let border, border.width > 0 else {
-      setNativeBorder(color: nil, width: 0)
+    guard let shownBorder, shownBorder.width > 0 || isAnimatingBorder else {
+      shownBorder = border
+      nativeBorder.set(width: 0, color: nil)
       removeBorderLayer()
       fullSizeLayerTracker?.onCornersChange = nil
       return
     }
+    showBorder(shownBorder, endColor: shownBorder.color)
+  }
 
+  /// Shows a border in the way that fits the layer and the color that the border is about to animate to.
+  private func showBorder(_ border: Border, endColor: UnifiedColor) {
     // order matters here, the tracker comes before the border layer, which observes the layer's properties, so that the
     // interceptor only changes this layer's class instead of `CALayer`'s methods, see `InstanceMethodInterceptor`
     let tracker = makeFullSizeLayerTrackerIfNeeded()
@@ -102,35 +182,28 @@ extension CALayer {
 
     if let shapePathTracker {
       showBorderLayer(border, along: .shape(shapePathTracker))
-    } else if case .color(let color) = border.color, cornerRadius <= 0 || !masksToBounds {
+    } else if let color = border.color.solidColor, endColor.solidColor != nil, cornerRadius <= 0 || !masksToBounds, borderLayer?.isAnimating != true {
       removeBorderLayer()
-      setNativeBorder(color: color.cgColor, width: border.width)
+      nativeBorder.set(width: border.width, color: color.cgColor)
     } else {
       showBorderLayer(border, along: .corners(isClipped: masksToBounds))
     }
   }
 
-  private func setNativeBorder(color: CGColor?, width: CGFloat) {
-    disableActions(for: "borderColor", "borderWidth") {
-      borderColor = color
-      borderWidth = width
-    }
-  }
-
   private func showBorderLayer(_ border: Border, along edge: BorderLayer.HostEdge) {
-    setNativeBorder(color: nil, width: 0)
+    nativeBorder.set(width: 0, color: nil)
 
+    let isNew = borderLayer == nil
     let borderLayer = borderLayer ?? makeBorderLayer(along: edge)
     self.borderLayer = borderLayer
     borderLayer.hostEdge = edge
     borderLayer.borderWidth = border.width
-    switch border.color {
-    case .color(let color):
-      borderLayer.borderContent = .color(color)
-    case .gradient(let gradient):
-      borderLayer.borderContent = .gradient(gradient)
-    }
+    borderLayer.borderContent = BorderLayer.BorderContent(border.color)
     addFullSizeSublayer(borderLayer, corners: .host)
+
+    if isNew, nativeBorder.isAnimating {
+      borderLayer.takeOverAnimations(from: nativeBorder)
+    }
   }
 
   private func makeBorderLayer(along edge: BorderLayer.HostEdge) -> BorderLayer {
@@ -140,6 +213,7 @@ extension CALayer {
     borderLayer.hostObservation = observe(\.contentsScale) { [weak borderLayer] layer, _ in
       borderLayer?.contentsScale = layer.contentsScale
     }
+    borderLayer.onAnimationEnd = { [weak self] in self?.updateBorder() }
     return borderLayer
   }
 
