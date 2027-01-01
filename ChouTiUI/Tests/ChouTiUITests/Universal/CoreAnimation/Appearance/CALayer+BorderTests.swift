@@ -725,7 +725,7 @@ class CALayer_BorderTests: XCTestCase {
     [layer] + ((layer.sublayers ?? []) + [layer.mask].compactMap { $0 }).flatMap(allLayers(under:))
   }
 
-  private func unwrapBorderLayer() throws -> BorderLayer {
+  private func unwrapBorderLayer() throws -> HostBorderLayer {
     let borderLayer = try unwrap(layer.borderLayer)
     borderLayer.layoutIfNeeded()
     expect(borderLayer.superlayer) === layer
