@@ -72,15 +72,16 @@ extension CALayer {
       begin = -Constants.jumpDuration
     }
 
-    let duration = max(end - begin, Constants.frameDuration)
-    // a frame more, since the duration can be the longest one with a rounding error
-    guard duration <= Constants.maximumKeyframesDuration + Constants.frameDuration else {
+    let duration = max(end - begin, Constants.minimumKeyframesDuration)
+    // a bit more, since the duration can be the longest one with a rounding error
+    guard duration <= Constants.maximumKeyframesDuration + Constants.minimumKeyframesDuration else {
       return nil
     }
     let sizes = animatedSizes(animations: sizeAnimations, commitTime: now)
+    // the size can jump or turn sharply when an animation begins or ends
+    let changeTimes = animations.flatMap { [$0.beginTime(ifUncommitted: now), $0.lastChangeTime(ifUncommitted: now)] }
     let samples = sampledPaths(
-      from: begin,
-      duration: duration,
+      at: [begin] + changeTimes.filter { $0 > begin && $0 < begin + duration }.sorted() + [begin + duration],
       state: { time in
         sizes(time).map { size in
           PathState(size: size.magnitude, progress: morph?.progress(at: time) ?? 1)
@@ -210,10 +211,10 @@ extension CALayer {
     ///
     /// - Parameters:
     ///   - time: The time.
-    ///   - state: The state at the time.
+    ///   - state: Returns the state at a time. If there is none, there is no sample.
     ///   - path: Returns the path for a state. If there is none, there is no sample.
-    init?(time: TimeInterval, state: PathState, path: (PathState) -> CGPath?) {
-      guard let path = path(state) else {
+    init?(time: TimeInterval, state: (TimeInterval) -> PathState?, path: (PathState) -> CGPath?) {
+      guard let state = state(time), let path = path(state) else {
         return nil
       }
       self.time = time
@@ -223,16 +224,17 @@ extension CALayer {
     }
   }
 
-  /// Returns the paths on every frame, and more of them where straight lines between the frames would be off, such as when
-  /// the size jumps, or when the path gets other segments.
+  /// Returns paths close enough together that straight lines between them can't be told from the real ones.
+  ///
+  /// The time is cut in halves where a line would be off, such as when the size curves or jumps, or when the path gets
+  /// other segments.
   ///
   /// - Parameters:
-  ///   - begin: The time of the first path.
-  ///   - duration: The time from the first path to the last.
+  ///   - times: The times that always have a path, in order, from the first one to the last.
   ///   - state: Returns what the path depends on at a time.
   ///   - path: Returns the path for a state.
   /// - Returns: The paths, or `nil` if one of the states or the paths isn't known.
-  private func sampledPaths(from begin: TimeInterval, duration: TimeInterval, state: (TimeInterval) -> PathState?, path: (PathState) -> CGPath?) -> [PathSample]? {
+  private func sampledPaths(at times: [TimeInterval], state: (TimeInterval) -> PathState?, path: (PathState) -> CGPath?) -> [PathSample]? {
     var samples: [PathSample] = []
 
     /// Adds the paths after a sample up to another one.
@@ -242,34 +244,40 @@ extension CALayer {
     ///   - end: The sample to add, after the ones needed in between.
     /// - Returns: `false` if one of the paths in between isn't known.
     func addSamples(from start: PathSample, to end: PathSample) -> Bool {
-      if end.time - start.time > Constants.jumpDuration {
-        let middleTime = (start.time + end.time) / 2
-        guard let middleState = state(middleTime) else {
-          return false
-        }
-        if middleState.distance(toMiddleOf: start.state, and: end.state) > Constants.sizeTolerance || !end.points.hasSameSegments(as: start.points) {
-          guard let middle = PathSample(time: middleTime, state: middleState, path: path) else {
-            return false
-          }
-          return addSamples(from: start, to: middle) && addSamples(from: middle, to: end)
-        }
+      guard end.time - start.time > Constants.jumpDuration else {
+        samples.append(end)
+        return true
       }
-      samples.append(end)
-      return true
+      let middleTime = (start.time + end.time) / 2
+      guard let middle = PathSample(time: middleTime, state: state, path: path),
+            let firstHalf = state((start.time + middleTime) / 2),
+            let secondHalf = state((middleTime + end.time) / 2)
+      else {
+        return false
+      }
+      // the size tells whether the halves are straight, without making paths for them. only the path itself tells whether its
+      // points jump, such as when a corner gets too large for the size
+      if firstHalf.distance(toMiddleOf: start.state, and: middle.state) <= Constants.sizeTolerance,
+         secondHalf.distance(toMiddleOf: middle.state, and: end.state) <= Constants.sizeTolerance,
+         middle.points.isInMiddle(of: start.points, and: end.points, tolerance: Constants.pointTolerance)
+      {
+        samples += [middle, end]
+        return true
+      }
+      return addSamples(from: start, to: middle) && addSamples(from: middle, to: end)
     }
 
-    let frameCount = Int((duration / Constants.frameDuration).rounded(.up))
-    for index in 0 ... frameCount {
-      let time = begin + duration * TimeInterval(index) / TimeInterval(frameCount)
-      guard let state = state(time), let sample = PathSample(time: time, state: state, path: path) else {
-        return nil
-      }
-      guard let last = samples.last else {
-        samples.append(sample)
-        continue
-      }
-      guard addSamples(from: last, to: sample) else {
-        return nil
+    guard let first = PathSample(time: times[0], state: state, path: path) else {
+      return nil
+    }
+    samples.append(first)
+    for (start, end) in zip(times, times.dropFirst()) {
+      let stepCount = max(1, Int(((end - start) / Constants.stepDuration).rounded(.up)))
+      for step in 1 ... stepCount {
+        let time = step == stepCount ? end : start + Constants.stepDuration * TimeInterval(step)
+        guard let last = samples.last, let sample = PathSample(time: time, state: state, path: path), addSamples(from: last, to: sample) else {
+          return nil
+        }
       }
     }
     return samples
@@ -282,14 +290,21 @@ extension CALayer {
     /// The number of parts that an animation is split into to find the smallest and the largest size.
     static let rangeSampleCount = 120
 
-    /// The time between two keyframes. Core Animation draws straight lines between them.
-    static let frameDuration: TimeInterval = 1 / 120
+    /// The longest time that is checked as one piece. Two keyframes are made for it, or more where the path needs them.
+    static let stepDuration: TimeInterval = 1 / 15
 
     /// The distance that the size can be from a straight line between two keyframes, too short to be seen.
     static let sizeTolerance: CGFloat = 0.1
 
+    /// The distance that the path's points can be from a straight line between two keyframes that have another one in the
+    /// middle. It's larger, since the one in the middle takes most of the distance away.
+    static let pointTolerance: CGFloat = 0.2
+
     /// The time that a jump takes, too short to be seen.
     static let jumpDuration: TimeInterval = 1e-5
+
+    /// The shortest duration of the keyframes, since it can't be 0.
+    static let minimumKeyframesDuration: TimeInterval = 0.01
 
     /// The longest animation to make keyframes for.
     static let maximumKeyframesDuration: TimeInterval = 10
@@ -356,5 +371,24 @@ private extension CAAnimation {
     }
     copy.isAdditive = false
     return copy
+  }
+}
+
+private extension PathPoints {
+
+  /// Returns whether every point is in the middle of the same points of two other paths.
+  ///
+  /// - Parameters:
+  ///   - start: The points of the path before.
+  ///   - end: The points of the path after.
+  ///   - tolerance: The distance that a point can be off by.
+  /// - Returns: Whether they are. They can't be when the paths have different segments.
+  func isInMiddle(of start: PathPoints, and end: PathPoints, tolerance: CGFloat) -> Bool {
+    guard hasSameSegments(as: start), hasSameSegments(as: end) else {
+      return false
+    }
+    return points.indices.allSatisfy { index in
+      abs(points[index].x - (start.points[index].x + end.points[index].x) / 2) <= tolerance && abs(points[index].y - (start.points[index].y + end.points[index].y) / 2) <= tolerance
+    }
   }
 }
