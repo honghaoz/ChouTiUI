@@ -97,6 +97,15 @@ public final class BorderLayer: CALayer {
     /// layer in a CALayer and use the wrapper layer as the border content.
     case layer(_ layer: CALayer)
 
+    init(_ color: UnifiedColor) {
+      switch color {
+      case .color(let color):
+        self = .color(color)
+      case .gradient(let gradient):
+        self = .gradient(gradient)
+      }
+    }
+
     public static func == (lhs: BorderContent, rhs: BorderContent) -> Bool {
       switch (lhs, rhs) {
       case (.color(let lhsColor), .color(let rhsColor)):
@@ -257,8 +266,8 @@ public final class BorderLayer: CALayer {
   override public func layoutSublayers() {
     super.layoutSublayers()
 
-    if let hostEdge {
-      updateRingLayer(hostEdge: hostEdge)
+    if hostEdge != nil {
+      updateRing()
       return
     }
 
@@ -277,48 +286,127 @@ public final class BorderLayer: CALayer {
 
   // MARK: - Host Border
 
-  /// Updates the layer that draws the border along the host layer's edge.
-  ///
-  /// It's the content layer for a solid color, so that the common border needs no mask. For another content, it's the mask.
-  private func updateRingLayer(hostEdge: HostEdge) {
-    let ringLayer: RingLayer
-    let expansion: CGFloat
-    let corners: FullSizeLayerTracker.Corners
-    switch hostEdge {
-    case .corners(let isClipped):
-      expansion = isClipped ? Constants.hostEdgeExpansion : 0
-      corners = .host
-      ringLayer = self.ringLayer as? CornersRingLayer ?? CornersRingLayer()
-      ringLayer.ringWidth = borderWidth + expansion
-    case .shape(let pathTracker):
-      expansion = 0
-      corners = .own
-      let shapeRingLayer = self.ringLayer as? ShapeRingLayer ?? ShapeRingLayer()
-      shapeRingLayer.ringWidth = borderWidth
-      shapeRingLayer.pathTracker = pathTracker
-      ringLayer = shapeRingLayer
-    }
-    ringLayer.contentsScale = contentsScale
+  /// The ring that draws the border along the host layer's edge.
+  private var ring: BorderRing?
 
-    if case .color(let color) = borderContent {
-      ringLayer.ringColor = color.cgColor
-      mask = nil
-      addFullSizeSublayer(ringLayer, expandedBy: expansion, corners: corners)
-      contentLayer = ringLayer
+  /// Whether the ring is the mask of the content. Otherwise, the ring has the solid color of the content itself, so that
+  /// the common border needs no mask.
+  private var isRingMask: Bool = false
+
+  /// Whether the border along the host layer's edge is animating.
+  var isAnimating: Bool {
+    ring?.isAnimating == true
+  }
+
+  /// The solid color on screen while it's animating, otherwise `nil`.
+  var animatingColor: Color? {
+    isRingMask ? nil : ring?.animatingColor
+  }
+
+  /// Called when an animation of the border along the host layer's edge ends or is removed.
+  var onAnimationEnd: (() -> Void)?
+
+  /// Animates the border along the host layer's edge.
+  ///
+  /// - Parameters:
+  ///   - solidColor: The solid color on screen. If `nil`, the current color is used.
+  ///   - color: The color to animate to.
+  ///   - width: The width to animate to, from the one on screen.
+  ///   - timing: The timing of the animation.
+  func animate(from solidColor: Color?, to color: UnifiedColor, width: CGFloat, timing: AnimationTiming) {
+    updateRing()
+
+    switch (borderContent, color) {
+    case (.color(let fromColor), .color(let toColor)) where !isRingMask:
+      ring?.animateColor(from: solidColor ?? fromColor, to: toColor, timing: timing)
+    case (.color(let fromColor), .gradient) where !isRingMask:
+      updateRing(isMask: true)
+      fillLayer.animateBackground(from: .color(solidColor ?? fromColor), to: color, timing: timing)
+    default:
+      if isAnimating || borderContent != BorderContent(color) {
+        fillLayer.animateBackground(to: color, timing: timing)
+      }
+    }
+    borderContent = BorderContent(color)
+
+    borderWidth = width
+    ring?.animateWidth(to: ringWidth, timing: timing, completion: { [weak self] in self?.onAnimationEnd?() })
+  }
+
+  /// Moves the running animations of the host layer's native border to this border, which takes its place.
+  ///
+  /// - Parameter nativeBorder: The host layer's native border.
+  func takeOverAnimations(from nativeBorder: BorderRing) {
+    updateRing()
+    ring?.takeOverAnimations(from: nativeBorder, includesColor: !isRingMask, completion: { [weak self] in self?.onAnimationEnd?() })
+  }
+
+  /// Updates the ring for the host layer's edge and the content. Running animations go on.
+  private func updateRing() {
+    if case .color = borderContent {
+      updateRing(isMask: isRingMask && isAnimating) // a gradient can be animating to the solid color
     } else {
-      ringLayer.ringColor = Color.black.cgColor
-      updateContentLayer()
-      setFullSizeMask(ringLayer, expandedBy: expansion, corners: corners)
+      updateRing(isMask: true)
     }
   }
 
-  /// The layer that draws the border along the host layer's edge. `nil` when it has to be made, since a content layer can't
-  /// become the mask or the other way around.
-  private var ringLayer: RingLayer? {
-    if case .color = borderContent {
-      return contentLayer as? RingLayer
+  private func updateRing(isMask: Bool) {
+    guard let hostEdge else {
+      return
+    }
+    isRingMask = isMask
+
+    let color: Color
+    if case .color(let solidColor) = borderContent, !isMask {
+      color = solidColor
     } else {
-      return mask as? RingLayer
+      color = .black
+    }
+
+    // a content layer can't become the mask or the other way around
+    let oldRing = ring
+    let reusableLayer = isMask ? mask : contentLayer
+    let ring: BorderRing
+    let corners: FullSizeLayerTracker.Corners
+    switch hostEdge {
+    case .corners:
+      corners = .host
+      ring = BorderRing(nativeBorderOf: reusableLayer as? CornersRingLayer ?? CornersRingLayer())
+    case .shape(let pathTracker):
+      corners = .own
+      let shapeRingLayer = reusableLayer as? ShapeRingLayer ?? ShapeRingLayer()
+      shapeRingLayer.pathTracker = pathTracker
+      ring = BorderRing(strokeOf: shapeRingLayer)
+    }
+    ring.layer.contentsScale = contentsScale
+    ring.set(width: ringWidth, color: color.cgColor)
+    self.ring = ring
+
+    if isMask {
+      updateContentLayer()
+      setFullSizeMask(ring.layer, expandedBy: ringExpansion, corners: corners)
+    } else {
+      mask = nil
+      addFullSizeSublayer(ring.layer, expandedBy: ringExpansion, corners: corners)
+      contentLayer = ring.layer
+    }
+
+    if let oldRing, oldRing.layer !== ring.layer {
+      ring.takeOverAnimations(from: oldRing, includesColor: !isMask, completion: { [weak self] in self?.onAnimationEnd?() })
+    }
+  }
+
+  /// The width of the ring, with the part that runs past the host layer's edge.
+  private var ringWidth: CGFloat {
+    borderWidth + ringExpansion
+  }
+
+  /// How far the ring runs past the host layer's edge.
+  private var ringExpansion: CGFloat {
+    if case .corners(isClipped: true) = hostEdge {
+      return Constants.hostEdgeExpansion
+    } else {
+      return 0
     }
   }
 
@@ -416,7 +504,7 @@ public final class BorderLayer: CALayer {
     case .shape(let shape, let offset):
       let maskLayer = mask as? ShapeRingLayer ?? ShapeRingLayer()
       maskLayer.contentsScale = contentsScale
-      maskLayer.ringWidth = borderWidth
+      BorderRing(strokeOf: maskLayer).set(width: borderWidth, color: Color.black.cgColor)
       setFullSizeMask(maskLayer, expandedBy: contentExpansion)
       maskLayer.setOuterPath { [contentExpansion] size in
         let bounds = CGRect(origin: .zero, size: size).expanded(by: -contentExpansion)
@@ -428,9 +516,6 @@ public final class BorderLayer: CALayer {
       }
     }
   }
-
-  // TODO: support animations
-  // public func animate() {}
 
   // MARK: - Constants
 
@@ -462,47 +547,16 @@ extension BorderLayer.Test {
 
 #endif
 
-// MARK: - RingLayer
-
-/// A layer that draws a ring along the inside of its edge.
-private protocol RingLayer: CALayer {
-
-  /// The width of the ring.
-  var ringWidth: CGFloat { get set }
-
-  var ringColor: CGColor? { get set }
-}
+// MARK: - Ring Layers
 
 /// A layer that draws a ring along its round corners.
-private final class CornersRingLayer: BaseCALayer, RingLayer {
-
-  var ringWidth: CGFloat {
-    get { borderWidth }
-    set { borderWidth = newValue }
-  }
-
-  var ringColor: CGColor? {
-    get { borderColor }
-    set { borderColor = newValue }
-  }
-}
+private final class CornersRingLayer: BaseCALayer {}
 
 /// A layer that draws a ring along the inside of its path.
 ///
 /// Another layer cuts off the ring's outer half: the layer that the ring is in, along the same path, or the ring layer's
 /// own mask, see `setOuterPath(_:)`.
-private final class ShapeRingLayer: BaseCAShapeLayer, RingLayer {
-
-  var ringWidth: CGFloat = 0 {
-    didSet {
-      lineWidth = 2 * ringWidth // the line is centered on the path, and its outer half is cut off
-    }
-  }
-
-  var ringColor: CGColor? {
-    get { strokeColor }
-    set { strokeColor = newValue }
-  }
+private final class ShapeRingLayer: BaseCAShapeLayer {
 
   /// The tracker that the layer gets its path from, when it doesn't keep a path of its own.
   var pathTracker: SizedPathTracker? {
@@ -525,7 +579,6 @@ private final class ShapeRingLayer: BaseCAShapeLayer, RingLayer {
     super.init()
 
     fillColor = nil
-    strokeColor = Color.black.cgColor
   }
 
   override init(layer: Any) {

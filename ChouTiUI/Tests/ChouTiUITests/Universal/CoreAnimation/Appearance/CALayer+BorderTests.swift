@@ -645,6 +645,22 @@ class CALayer_BorderTests: XCTestCase {
     expect(self.layer.mask?.animation(forKey: "sizedPath")) != nil
   }
 
+  func test_shape_borderSetWhileShapeAnimates() throws {
+    // given: a shape that animates to another one
+    layer.shape = Rectangle(cornerRadius: 4)
+    layer.animateShape(to: Rectangle(cornerRadius: 24), timing: .linear(duration: Constants.animationDuration))
+    layer.mask?.layoutIfNeeded()
+    CATransaction.flush()
+
+    for border in [solidBorder, gradientBorder, solidBorder] {
+      // when: it gets a border, or another kind of border
+      layer.border = border
+
+      // then: the border has the mask's path and animation
+      try expectSameAnimationAsMask(isAnimating: true)
+    }
+  }
+
   func test_shape_maskReplacedExternally() throws {
     // given: a border on a shape, whose mask is taken by something else
     layer.shape = Ellipse()

@@ -225,10 +225,10 @@ extension CALayer {
     }
   }
 
-  /// Returns the paths on the frames where the path bends, and more of them where it jumps in between two frames.
+  /// Returns the paths on the frames where the path bends, and more of them where it bends or jumps in between two frames.
   ///
-  /// The size is checked on every frame, which is cheap. A path is only made where a straight line from one path to another
-  /// would be off on a frame in between, so there are never many more paths than frames.
+  /// The size is checked on every frame, which is cheap. A path is only made where the size isn't on a straight line, and in
+  /// the middle of a few frames to check its points.
   ///
   /// - Parameters:
   ///   - begin: The time of the first path.
@@ -290,8 +290,8 @@ extension CALayer {
       }
     }
 
-    /// Adds the paths after a sample up to another one, on the next frame. There is none in between, unless the size jumps or
-    /// the path gets other segments.
+    /// Adds the paths after a sample up to another one, on the next frame. There is none in between, unless the size changes
+    /// quickly or jumps, or the path gets other segments.
     ///
     /// - Parameters:
     ///   - start: The last sample that was added.
