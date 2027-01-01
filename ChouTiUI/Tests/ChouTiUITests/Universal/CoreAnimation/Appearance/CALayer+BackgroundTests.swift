@@ -1,5 +1,5 @@
 //
-//  CALayer+BackgroundColorTests.swift
+//  CALayer+BackgroundTests.swift
 //  ChouTiUI
 //
 //  Created by Honghao Zhang on 10/12/24.
@@ -37,7 +37,7 @@ import ChouTiTest
 
 @_spi(Private) @testable import ChouTiUI
 
-class CALayer_BackgroundColorTests: XCTestCase {
+class CALayer_BackgroundTests: XCTestCase {
 
   func test_fromNoColor_toNoColor() {
     let layer = CALayer()

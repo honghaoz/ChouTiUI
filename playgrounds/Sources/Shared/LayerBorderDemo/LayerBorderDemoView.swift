@@ -76,6 +76,9 @@ final class LayerBorderDemoView: BaseView {
     Picker(title: "Speed", options: ["Normal", "Slow"], selectedIndex: 0) { [weak self] in
       self?.isSlow = $0 == 1
     },
+    Picker(title: "API", options: LayerBorderDemoAPI.allCases.map(\.rawValue), selectedIndex: 0) { [weak self] in
+      self?.settings.api = LayerBorderDemoAPI.allCases[$0]
+    },
   ]
 
   /// The buttons that animate all borders.
@@ -149,7 +152,7 @@ final class LayerBorderDemoView: BaseView {
     let columnCount = max(1, Int(bounds.width / Constants.cellSize.width))
 
     VStack(spacing: Constants.spacing) {
-      for content in LayerBorderDemoContent.allCases {
+      for content in settings.api.contents {
         LabelNode(content.rawValue)
           .font(.systemFont(ofSize: 15, weight: .bold))
         for start in stride(from: 0, to: outlines.count, by: columnCount) {
@@ -292,6 +295,7 @@ final class LayerBorderDemoView: BaseView {
 
   private func select(_ index: Int, inPickerAt pickerIndex: Int) {
     pickers[pickerIndex].select(index)
+    pickerControls[1].isEnabled = settings.api == .borderLayer // `CALayer.border` has no offset
     bordersView.refresh(animated: false)
   }
 
@@ -320,6 +324,6 @@ final class LayerBorderDemoView: BaseView {
     static let spacing: CGFloat = 8
     static let controlHeight: CGFloat = 30
     static let pickerTitleWidth: CGFloat = 70
-    static let pickerWidth: CGFloat = 260
+    static let pickerWidth: CGFloat = 270
   }
 }

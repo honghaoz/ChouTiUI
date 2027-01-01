@@ -408,6 +408,67 @@ class FullSizeLayerTrackerTests: XCTestCase {
     expect(backgroundLayer.cornerRadius) == 10
   }
 
+  func test_corners_host() {
+    // given: a layer that has the host layer's corners and extends past its edges
+    hostLayer.cornerRadius = 20
+    hostLayer.maskedCorners = [.layerMinXMinYCorner]
+    let borderLayer = CALayer()
+    hostLayer.addFullSizeSublayer(borderLayer, expandedBy: 2, corners: .host)
+
+    for masksToBounds in [false, true] {
+      // when: the host layer clips or doesn't
+      hostLayer.masksToBounds = masksToBounds
+
+      // then: the layer has the corners, with a radius for its size
+      expect(borderLayer.cornerRadius) == 22
+      expect(borderLayer.maskedCorners) == [.layerMinXMinYCorner]
+    }
+
+    // when: the corners and the expansion change
+    hostLayer.cornerRadius = 30
+    hostLayer.addFullSizeSublayer(borderLayer, expandedBy: 1, corners: .host)
+
+    // then
+    expect(borderLayer.cornerRadius) == 31
+  }
+
+  func test_onCornersChange() {
+    // given: a host layer whose corners are observed, without tracked layers
+    let hostLayer = CALayer()
+    let sublayer = CALayer()
+    var cornerRadii: [CGFloat] = []
+    var clips: [Bool] = []
+    let tracker = hostLayer.makeFullSizeLayerTrackerIfNeeded()
+    tracker.onCornersChange = {
+      cornerRadii.append($0.cornerRadius)
+      clips.append($0.masksToBounds)
+    }
+
+    // when: the corners change, and whether the layer clips
+    hostLayer.cornerRadius = 10
+    hostLayer.masksToBounds = true
+
+    // then
+    expect(cornerRadii) == [10, 10]
+    expect(clips) == [false, true]
+
+    // when: the last tracked layer leaves
+    hostLayer.addFullSizeSublayer(sublayer)
+    sublayer.removeFromSuperlayer()
+
+    // then: the tracker stays
+    expect(hostLayer.fullSizeLayerTracker) === tracker
+
+    // when: nothing observes the corners
+    hostLayer.addFullSizeSublayer(sublayer)
+    tracker.onCornersChange = nil
+
+    // then: the tracker stays for its tracked layer only
+    expect(hostLayer.fullSizeLayerTracker) === tracker
+    sublayer.removeFromSuperlayer()
+    expect(hostLayer.fullSizeLayerTracker) == nil
+  }
+
   // MARK: - Helpers
 
   private func animation(_ keyPath: String, from: Any, to: Any, duration: TimeInterval = 0.3) -> CABasicAnimation {

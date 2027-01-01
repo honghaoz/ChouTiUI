@@ -39,6 +39,7 @@ import ChouTiUI
 /// What a border in the demo is, and how its size changes.
 struct LayerBorderDemoSettings {
 
+  var api: LayerBorderDemoAPI = .borderLayer
   var width: CGFloat = 3
   var offset: CGFloat = 0
 
@@ -47,6 +48,24 @@ struct LayerBorderDemoSettings {
 
   /// The timing of a change between the sizes.
   var timing: AnimationTiming = .easeInEaseOut(duration: 1)
+}
+
+/// What draws a border in the demo.
+enum LayerBorderDemoAPI: String, CaseIterable {
+
+  /// A `BorderLayer` above the filled layer.
+  case borderLayer = "BorderLayer"
+
+  /// The `border` of the filled layer.
+  case border
+
+  /// The `border` of the filled layer, which clips.
+  case clippedBorder = "border, clips"
+
+  /// The contents that the border can have.
+  var contents: [LayerBorderDemoContent] {
+    self == .borderLayer ? LayerBorderDemoContent.allCases : LayerBorderDemoContent.allCases.filter { $0 != .custom }
+  }
 }
 
 /// What a border in the demo is filled with.
@@ -123,6 +142,11 @@ final class LayerBorderDemoLayer: BaseCALayer {
     fillLayer.cornerCurve = .continuous
     fillLayer.shape = outline.shape
 
+    fillLayer.contentsScale = contentsScale
+    fillLayer.masksToBounds = settings.api == .clippedBorder
+    fillLayer.border = settings.api == .borderLayer ? nil : border(content, width: settings.width)
+
+    borderLayer.isHidden = settings.api != .borderLayer
     borderLayer.contentsScale = contentsScale
     borderLayer.borderWidth = settings.width
     borderLayer.borderContent = borderContent(content)
@@ -156,6 +180,17 @@ final class LayerBorderDemoLayer: BaseCALayer {
   private var borderFrame: CGRect {
     let size = isLarge == true ? Constants.largeSize : Constants.smallSize
     return CGRect(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2, width: size.width, height: size.height)
+  }
+
+  private func border(_ content: LayerBorderDemoContent, width: CGFloat) -> Border? {
+    switch borderContent(content) {
+    case .color(let color):
+      return Border(.color(color), width)
+    case .gradient(let gradient):
+      return Border(.gradient(gradient), width)
+    case .layer:
+      return nil
+    }
   }
 
   private func borderContent(_ content: LayerBorderDemoContent) -> BorderLayer.BorderContent {
