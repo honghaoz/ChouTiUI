@@ -44,7 +44,7 @@ class AnimationTimeline_LayerChangeTests: XCTestCase {
   /// Makes a change that begins at 10.
   private func makeChange(_ effect: AnimationTimeline.LayerChange.Effect, keyPath: String = "position", duration: TimeInterval = 4) -> AnimationTimeline.LayerChange {
     let timing = AnimationTiming.Timing.timingFunction(duration, CAMediaTimingFunction(name: .linear))
-    let change = AnimationTimeline.LayerChange(playbackID: UUID(), keyPath: keyPath, effect: effect, timing: timing, beginTime: 10)
+    let change = AnimationTimeline.LayerChange(playbackID: AnimationTimeline.PlaybackID(), keyPath: keyPath, effect: effect, timing: timing, beginTime: 10)
     change.animations = [("key", CABasicAnimation.makeAnimation(AnimationTiming(timing: timing)))]
     return change
   }

@@ -35,6 +35,9 @@ import ChouTi
 
 extension AnimationTimeline {
 
+  /// What tells the changes of a playback from the ones of others.
+  final class PlaybackID {}
+
   /// A change that a playback made to a property of a layer, with the animations that show it.
   ///
   /// A layer keeps the changes of all its playbacks, see `CALayer.timelineChanges`. They tell what a playback shows at any
@@ -52,7 +55,7 @@ extension AnimationTimeline {
     }
 
     /// The playback that made the change.
-    let playbackID: UUID
+    let playbackID: PlaybackID
 
     let keyPath: String
 
@@ -67,6 +70,9 @@ extension AnimationTimeline {
     /// The distance from a move to the explicit start of the playback's next move of the property, if there is one.
     var nextJump: AdditiveValue?
 
+    /// Where the property goes with a move and the ones before it, and what the layer gives back for it.
+    var landing: (value: AdditiveValue, layerValue: AdditiveValue)?
+
     /// How long the change shows. It's shorter than the timing's duration when another change ends it early.
     private(set) var shownDuration: TimeInterval
 
@@ -76,7 +82,7 @@ extension AnimationTimeline {
     /// The animations that show the change, in the order they were added.
     var animations: [(key: String, animation: CAPropertyAnimation)] = []
 
-    init(playbackID: UUID, keyPath: String, effect: Effect, timing: AnimationTiming.Timing, beginTime: TimeInterval) {
+    init(playbackID: PlaybackID, keyPath: String, effect: Effect, timing: AnimationTiming.Timing, beginTime: TimeInterval) {
       self.playbackID = playbackID
       self.keyPath = keyPath
       self.effect = effect

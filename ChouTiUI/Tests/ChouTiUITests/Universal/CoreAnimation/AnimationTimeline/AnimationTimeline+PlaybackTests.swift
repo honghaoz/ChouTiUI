@@ -317,10 +317,12 @@ class AnimationTimeline_PlaybackTests: XCTestCase {
             .timing(.linear(duration: stops ? 10 : 0.05))
             .play()
           weakChanges += layer.timelineChanges.changes.suffix(3).map { change in { [weak change] in change } }
+          // what marks the animations as the playback's
+          weakChanges.append { [weak playbackID = layer.timelineChanges.changes.last?.playbackID] in playbackID }
           return playback
         }
         CATransaction.flush()
-        expect(weakChanges.count) == 6
+        expect(weakChanges.count) == 8
 
         // when: they end, or stop
         if stops {

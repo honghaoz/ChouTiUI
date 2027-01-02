@@ -133,11 +133,14 @@ class AnimationTimeline_AnimationsTests: XCTestCase {
 
   func test_additive_change() {
     // given:
-    let change = AnimationTimeline.PropertyChange(keyPath: "zPosition", to: 1.0, isAdditive: false)
+    func change(_ isAdditive: Bool) -> AnimationTimeline.PropertyChange {
+      AnimationTimeline.PropertyChange(keyPath: "zPosition", to: 1.0, isAdditive: isAdditive)
+    }
 
-    // then:
-    expect(change.additive(true).isAdditive) == true
-    expect(change.additive(true).additive(false).isAdditive) == false
+    // then: a change that replaces can't be made to add up
+    expect(change(true).additive(true).isAdditive) == true
+    expect(change(true).additive(false).isAdditive) == false
+    expect(change(false).additive(true).isAdditive) == false
     expect(AnimationTimeline.PropertyChange(keyPath: "bounds", to: CGRect.zero).isAdditive) == false
   }
 

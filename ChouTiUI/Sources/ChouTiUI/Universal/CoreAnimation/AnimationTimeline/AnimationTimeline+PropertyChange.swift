@@ -61,12 +61,12 @@ extension AnimationTimeline {
       self.isAdditive = isAdditive && AdditiveValue(to) != nil && !(to is CGRect)
     }
 
-    /// Sets whether the change adds to the property's other animations, if it can.
+    /// Limits whether the change adds to the property's other animations.
     ///
     /// - Parameter isAdditive: Whether it does.
     /// - Returns: A new change.
     func additive(_ isAdditive: Bool) -> PropertyChange {
-      PropertyChange(keyPath: keyPath, from: from, to: to, isOffset: isOffset, isAdditive: isAdditive)
+      PropertyChange(keyPath: keyPath, from: from, to: to, isOffset: isOffset, isAdditive: self.isAdditive && isAdditive)
     }
   }
 }

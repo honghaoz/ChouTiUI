@@ -168,10 +168,13 @@ public extension AnimationTimeline {
   /// )
   /// ```
   ///
-  /// By default, all animations add up except for `keyPath(_:from:to:)`. Colors, paths and whole transforms can't, so they
-  /// always replace. A scale or a rotation does too while the whole transform is animated.
+  /// All animations add up by default. Colors, paths, whole transforms and `keyPath(_:from:to:)` can't, so they always
+  /// replace. A scale or a rotation does too while the whole transform is animated.
   ///
-  /// - Parameter isAdditive: Whether the animations add up.
+  /// When one animation of a property replaces, all animations of the property in the timeline that you play do, also the
+  /// ones before and after it. To add some of them up, play them as another timeline.
+  ///
+  /// - Parameter isAdditive: Whether the animations add up, if they can.
   /// - Returns: A new timeline.
   func additive(_ isAdditive: Bool = true) -> AnimationTimeline {
     var copy = self

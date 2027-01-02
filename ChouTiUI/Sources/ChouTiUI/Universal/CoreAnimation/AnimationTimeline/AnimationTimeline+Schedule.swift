@@ -47,8 +47,8 @@ extension AnimationTimeline {
 
       var layer: WeakBox<CALayer>?
 
-      /// Whether they add up. `nil` for what each one does by default.
-      var isAdditive: Bool?
+      /// Whether they add up, if they can.
+      var isAdditive = true
     }
 
     /// Something that happens at a time.
@@ -137,7 +137,7 @@ extension AnimationTimeline {
       case .change(let propertyChanges):
         let timing = defaults.timing.timing.scaled(by: defaults.timing.speed)
         append(
-          .change({ propertyChanges($0).map { $0.additive(defaults.isAdditive ?? $0.isAdditive) } }, layer: defaults.layer, timing: timing),
+          .change({ propertyChanges($0).map { $0.additive(defaults.isAdditive) } }, layer: defaults.layer, timing: timing),
           at: max(0, defaults.timing.delay),
           duration: timing.duration
         )

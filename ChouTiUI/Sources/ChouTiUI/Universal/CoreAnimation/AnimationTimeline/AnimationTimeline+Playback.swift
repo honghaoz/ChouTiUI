@@ -150,6 +150,7 @@ public extension AnimationTimeline {
       let stepEndTimes = schedule.steps.map { $0.beginTime + $0.duration }.filter(\.isFinite)
       endTime = Self.rounded(schedule.duration.isFinite ? schedule.duration : stepEndTimes.max() ?? 0)
       addAnimations(of: schedule, at: 0)
+      animator.addMoves()
       addBlocks(of: schedule, at: 0)
       runTurn(isFirst: true)
     }
@@ -293,6 +294,7 @@ public extension AnimationTimeline {
           // the app can come back from the background long after the next pass was due
           loop.nextPassTime = max(loop.nextPassTime, elapsedTime)
           addPasses(of: loop)
+          animator.addMoves()
         }
       }
 

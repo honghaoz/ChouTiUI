@@ -290,9 +290,8 @@ public extension AnimationTimeline {
 
   /// Makes an animation of any animatable property, such as `strokeEnd` of a `CAShapeLayer`.
   ///
-  /// It replaces the property's other animations, unless it's `additive(_:)` and changes a number, a point or a size.
-  /// The named animations, such as `opacity(from:to:)` and `scale(from:to:)`, add up on their own, so use them where you can
-  /// for smoother motion.
+  /// It always replaces the property's other animations, also with `additive(_:)`. The named animations, such as
+  /// `opacity(from:to:)` and `scale(from:to:)`, add up, so use them where you can for smoother motion.
   ///
   /// - Important: The values must have the property's type. Otherwise, a crash can occur.
   ///

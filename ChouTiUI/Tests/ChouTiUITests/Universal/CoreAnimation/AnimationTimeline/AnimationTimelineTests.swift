@@ -840,6 +840,22 @@ class AnimationTimelineTests: XCTestCase {
     try expectShown({ CGFloat($0.opacity) }, [0: 0, 1: 0.5, 1.5: 0.25, 2: 0])
   }
 
+  func test_explicitFrom_rightAfterAnotherTimeline_jumps() throws {
+    for property in RangedProperty.all {
+      // given: a timeline that begins at the same time
+      layer.removeAllAnimations()
+      layer.timeOffset = Constants.startTime
+      property.set(layer, 1)
+      layer.play(property.change(0.4).timing(.linear(duration: 2)))
+
+      // when: a value starts from another one
+      layer.play(.sequence(property.change(0.2).timing(.linear(duration: 0)), property.change(0.6).timing(.linear(duration: 1))))
+
+      // then: it jumps right away, from where the other timeline goes, and both add up
+      try expectShown(property.value, [0: 0.8, 1: 0.9, 2: 0.6, 3: 0.6])
+    }
+  }
+
   func test_autoreversed_explicitFromThatJumps_jumpsBack() throws {
     // when: each second animation jumps to another start
     layer.parallel(
@@ -1851,6 +1867,27 @@ class AnimationTimelineTests: XCTestCase {
     expect(view.frame) == CGRect(x: 10, y: 20, width: 30, height: 40)
   }
 
+  func test_viewLayer_opacityPastTheRange_returnsToTheStart() {
+    // given:
+    let view = View()
+    #if canImport(AppKit)
+    view.wantsLayer = true
+    #endif
+    window.contentView().addSubview(view)
+    view.unsafeLayer.animate(keyPath: "opacity", to: Float(0.2), timing: .linear(duration: 0))
+
+    // when: the longer fade is undone first, which takes the sum past 1
+    view.unsafeLayer.play(.parallel(.opacity(to: 0).timing(.linear(duration: 2)), .opacity(to: 1).timing(.linear(duration: 1))).autoreversed())
+
+    // then:
+    #if canImport(AppKit)
+    expect(view.alphaValue).to(beApproximatelyEqual(to: 0.2, within: 1e-6))
+    #else
+    expect(view.alpha).to(beApproximatelyEqual(to: 0.2, within: 1e-6))
+    #endif
+    expect(view.unsafeLayer.opacity).to(beApproximatelyEqual(to: 0.2, within: 1e-6))
+  }
+
   // MARK: - Additive
 
   func test_additive_numbers_addUp() throws {
@@ -1864,7 +1901,6 @@ class AnimationTimelineTests: XCTestCase {
       (.shadow(offset: CGSize(width: 4, height: 0)), .shadow(offset: CGSize(width: 8, height: 0)), \.shadowOffset.width, 0, 4, 8),
       (.rotate(to: 0.4), .rotate(to: 0.8), value("transform.rotation.z"), 0, 0.4, 0.8),
       (.scale(to: 5), .scale(to: 9), value("transform.scale.x"), 1, 5, 9),
-      (.keyPath("zPosition", to: 4.0).additive(), .keyPath("zPosition", to: 8.0).additive(), \.zPosition, 0, 4, 8),
     ]
     layer.anchorPoint = .zero
     layer.shadowRadius = 0
@@ -1886,6 +1922,7 @@ class AnimationTimelineTests: XCTestCase {
     let animator = AnimationTimeline.LayerAnimator(startTime: CACurrentMediaTime())
     let change = AnimationTimeline.PropertyChange(keyPath: "opacity", to: 0.0)
     _ = animator.animate(change, on: layer, timing: .timingFunction(4, CAMediaTimingFunction(name: .linear)), at: -2)
+    animator.addMoves()
 
     // then: it's as far as if it had begun on time
     try expectShown({ CGFloat($0.opacity) }, [0: 0.5, 1: 0.25, 2: 0])
@@ -2241,6 +2278,214 @@ class AnimationTimelineTests: XCTestCase {
     try expectShown({ $0.bounds.width }, [0: 50, 0.5: 55, 1: 60])
   }
 
+  // MARK: - Steps Past the Limits
+
+  func test_autoreversed_overlappingOpacities_goBackTheSameWay() throws {
+    // when: the longer fade is undone first, which takes the sum past 1
+    layer.opacity = 0.2
+    layer.play(
+      .parallel(
+        .opacity(to: 0).timing(.linear(duration: 2)),
+        .opacity(to: 1).timing(.linear(duration: 1))
+      )
+      .autoreversed()
+    )
+
+    // then: the way back mirrors the way forward
+    try expectShown(drawnOpacity, [0.5: 0.65, 1: 1, 1.5: 1, 2: 1, 2.5: 1, 3: 1, 3.5: 0.65, 4: 0.2, 5: 0.2])
+  }
+
+  func test_autoreversed_overlappingScales_keepTheRotation() throws {
+    for (first, second, delay) in [(2, 1, 0), (2, 1, 0.25), (1.5, 0.5, 0), (3, 0, 0)] as [(CGFloat, CGFloat, TimeInterval)] {
+      // given:
+      layer.removeAllAnimations()
+      layer.timeOffset = Constants.startTime
+      layer.transform = CATransform3DMakeRotation(0.5, 0, 0, 1)
+
+      // when: the longer scale is undone first, which takes the sum to 0 or near it
+      layer.play(
+        .parallel(
+          .scale(to: first).timing(.linear(duration: 2)),
+          .scale(to: second).timing(.linear(duration: 1)).delay(delay)
+        )
+        .autoreversed()
+      )
+
+      // then: the transform is the one at the start
+      let message = "\(first) and \(second) after \(delay)"
+      expect(self.layer.transform.m11, message).to(beApproximatelyEqual(to: cos(0.5), within: 1e-4))
+      expect(self.layer.transform.m12, message).to(beApproximatelyEqual(to: sin(0.5), within: 1e-4))
+      try expectShown(value("transform.rotation.z"), [0.5: 0.5, 2: 0.5, 3.5: 0.5, 4: 0.5, 5: 0.5])
+    }
+  }
+
+  func test_resizeBy_pastZero_growsFromZero() throws {
+    // given:
+    let steps = AnimationTimeline.sequence(.resize(by: CGSize(width: -40, height: 0)), .resize(by: CGSize(width: 10, height: 0))).timing(.linear(duration: 1))
+    for (timeline, end) in [(steps, 10), (steps.autoreversed(), 20)] as [(AnimationTimeline, CGFloat)] {
+      layer.removeAllAnimations()
+      layer.timeOffset = Constants.startTime
+      layer.bounds.size.width = 20
+
+      // when:
+      layer.play(timeline)
+
+      // then: a width stops at 0, so the next step starts from there
+      expect(self.layer.bounds.width) == end
+      try expectShown({ $0.bounds.width }, [0.5: 10, 1: 0, 1.5: 5, 2: 10, 5: end])
+    }
+  }
+
+  func test_autoreversed_sizeAndWidth_returnToTheStart() throws {
+    let width = AnimationTimeline.keyPath("bounds.size.width", to: CGFloat(0)).additive().timing(.linear(duration: 1))
+    let others: KeyValuePairs<String, AnimationTimeline> = [
+      "size": .resize(to: CGSize(width: 100, height: 100)),
+      "width": .keyPath("bounds.size.width", to: CGFloat(100)).additive(),
+    ]
+    for (name, other) in others {
+      // given:
+      layer.removeAllAnimations()
+      layer.timeOffset = Constants.startTime
+      layer.bounds.size.width = 20
+
+      // when:
+      layer.play(.parallel(other.timing(.linear(duration: 2)), width).autoreversed())
+
+      // then:
+      expect(self.layer.bounds.width, name) == 20
+      try expectShown({ $0.bounds.width }, [5: 20])
+    }
+  }
+
+  func test_keyPathOfAPart_duringAMoveThatReplaces_goesToItsValue() throws {
+    // given: a whole position that runs
+    layer.position = .zero
+    layer.play(.move(to: CGPoint(x: 100, y: 100)).additive(false).timing(.linear(duration: 1)))
+    try expectShown({ $0.position.x }, [0.5: 50])
+
+    // when: its x changes
+    layer.play(.keyPath("position.x", to: CGFloat(200)).additive().timing(.linear(duration: 0.2)))
+
+    // then:
+    try expectShown({ $0.position.x }, [0.5: 50, 0.6: 125, 0.7: 200, 0.9: 200, 2: 200])
+    try expectShown({ $0.position.y }, [0.6: 60, 2: 100])
+  }
+
+  func test_rotate_backPastHalfATurn_turnsBack() throws {
+    for angle in [0.5, 1, -1, 1.5, 2, -3].map({ $0 * .pi }) as [CGFloat] {
+      // given: a rotation that has run for a quarter of its time
+      layer.removeAllAnimations()
+      layer.timeOffset = Constants.startTime
+      layer.transform = CATransform3DIdentity
+      layer.play(.rotate(to: angle).timing(.linear(duration: 4)))
+      _ = try shown(\.zPosition, at: 1)
+
+      // when: it goes back
+      layer.play(.rotate(to: 0).timing(.linear(duration: 4)))
+
+      // then: it turns as far as a move with the same numbers goes, and back the same way
+      for (time, part) in [(1, 0.25), (2, 0.25), (3, 0.25), (4, 0.25), (4.5, 0.125), (5, 0), (6, 0)] as [(TimeInterval, CGFloat)] {
+        let shownAngle = try shown(value("transform.rotation.z"), at: time)[0]
+        expect((shownAngle - part * angle).remainder(dividingBy: 2 * .pi), "\(angle) at \(time)").to(beApproximatelyEqual(to: 0, within: 0.01))
+      }
+    }
+  }
+
+  func test_rotate_manyTimes_turnsLikeAMove() throws {
+    layer.position.x = 0
+    for (time, angle) in [(0, 1.5), (1, -1), (2, 2.5), (3, 0)] as [(TimeInterval, CGFloat)] {
+      // when: a rotation past half a turn and a move with the same number begin while the others run
+      _ = try shown(\.zPosition, at: time)
+      layer.play(.parallel(.rotate(to: angle * .pi), .move(to: CGPoint(x: angle * .pi, y: 50))).timing(.linear(duration: 4)))
+
+      // then: they go the same way
+      for laterTime in [time, time + 0.5, time + 1, time + 3, time + 5] {
+        let (shownAngle, x) = try shown({ ($0.value(forKeyPath: "transform.rotation.z") as? CGFloat ?? .nan, $0.position.x) }, at: laterTime)[0]
+        expect((shownAngle - x).remainder(dividingBy: 2 * .pi), "\(angle) at \(laterTime)").to(beApproximatelyEqual(to: 0, within: 0.01))
+      }
+    }
+  }
+
+  func test_rotate_afterSomethingElseSetTheAngle_startsFromIt() throws {
+    // given: a rotation past half a turn that runs
+    layer.play(.rotate(to: 1.5 * .pi).timing(.linear(duration: 4)))
+    _ = try shown(\.zPosition, at: 1)
+
+    // when: the angle is set, and then it goes back
+    layer.transform = CATransform3DMakeRotation(0.5, 0, 0, 1)
+    layer.play(.rotate(to: 0).timing(.linear(duration: 1)))
+
+    // then: it ends at 0
+    expect(self.layer.transform.m12).to(beApproximatelyEqual(to: 0, within: 1e-6))
+    try expectShown({ $0.transform.m12 }, [5: 0])
+  }
+
+  func test_stop_manySteps_removesThemTogether() {
+    for property in RangedProperty.all.prefix(3) {
+      for count in [1, 20] {
+        // given: a layer that counts the animations it gets, with a pulse
+        let layer = CountingLayer()
+        property.set(layer, 1)
+        window.layer.addSublayer(layer)
+        CATransaction.flush()
+        let playback = layer.play(property.change(0.5).timing(.linear(duration: 1)).autoreversed().repeated(count))
+        let addCount = layer.addCount
+        expect(layer.animationKeys()?.count, "\(property.name) \(count)") == 1
+
+        // when: it stops
+        playback.stop()
+
+        // then: no animation of the steps that are left is made in between
+        expect(layer.addCount, "\(property.name) \(count)") == addCount
+        expect(layer.animationKeys(), "\(property.name) \(count)") == nil
+        expect(property.value(layer), "\(property.name) \(count)") == 1
+      }
+    }
+  }
+
+  func test_stop_oneOfTwoPlays_leavesTheOther() throws {
+    for property in RangedProperty.all {
+      for stopsTheFirst in [true, false] {
+        // given: a pulse that plays twice, 1 s apart
+        layer.removeAllAnimations()
+        layer.timeOffset = Constants.startTime
+        property.set(layer, 0.4)
+        let pulse = property.change(0.8).timing(.linear(duration: 2)).autoreversed()
+        let first = layer.play(pulse)
+        _ = try shown(\.zPosition, at: 1)
+        let second = layer.play(pulse)
+        _ = try shown(\.zPosition, at: 1.5)
+
+        // when: one stops
+        (stopsTheFirst ? first : second).stop()
+
+        // then: the other one goes on, where the second goes to 0.8 from 0.4 as well
+        let peak: TimeInterval = stopsTheFirst ? 3 : 2
+        try expectShown(property.value, [peak - 0.4: 0.72, peak: 0.8, peak + 1: 0.6, peak + 2: 0.4, 6: 0.4])
+        expect(property.value(self.layer), property.name).to(beApproximatelyEqual(to: 0.4, within: 1e-4))
+      }
+    }
+  }
+
+  func test_stop_aPlayThatIsOver_leavesTheOther() throws {
+    for property in RangedProperty.all {
+      // given: a play that is over, and one that runs
+      layer.removeAllAnimations()
+      layer.timeOffset = Constants.startTime
+      property.set(layer, 0.4)
+      let first = layer.play(property.change(0.6).timing(.linear(duration: 1)))
+      _ = try shown(\.zPosition, at: 2)
+      layer.play(property.change(1).timing(.linear(duration: 2)))
+      try expectShown(property.value, [3: 0.8])
+
+      // when:
+      first.stop()
+
+      // then:
+      try expectShown(property.value, [3: 0.8, 3.5: 0.9, 4: 1, 5: 1])
+    }
+  }
+
   /// A property with a value from 0 to 1, or from 0 to a greatest one. A position has no range, for comparison.
   private struct RangedProperty {
 
@@ -2259,6 +2504,17 @@ class AnimationTimelineTests: XCTestCase {
       RangedProperty(name: "size", change: { .resize(to: CGSize(width: $0 * 100, height: 100)) }, value: { $0.bounds.width / 100 }, set: { $0.bounds.size.width = $1 * 100 }),
       RangedProperty(name: "position", change: { .move(to: CGPoint(x: $0 * 100, y: 50)) }, value: { $0.position.x / 100 }, set: { $0.position.x = $1 * 100 }),
     ]
+  }
+
+  /// Counts the animations that are added.
+  private final class CountingLayer: CALayer {
+
+    private(set) var addCount = 0
+
+    override func add(_ animation: CAAnimation, forKey key: String?) {
+      addCount += 1
+      super.add(animation, forKey: key)
+    }
   }
 
   /// Counts the animations that stop.
