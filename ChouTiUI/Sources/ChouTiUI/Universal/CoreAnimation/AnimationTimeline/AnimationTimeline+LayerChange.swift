@@ -59,7 +59,8 @@ extension AnimationTimeline {
 
     let keyPath: String
 
-    /// What the change does. Ending the change early limits it to what the layer has shown.
+    /// What the change does. Ending the change early limits it to what the layer has shown, and a move can end at a value that
+    /// the layer can hold.
     private(set) var effect: Effect
 
     let timing: AnimationTiming.Timing
@@ -89,6 +90,14 @@ extension AnimationTimeline {
       self.changeBeforeJump = changeBeforeJump
       shownDuration = timing.duration
       coveredTime = beginTime + timing.duration
+    }
+
+    /// The distance of a move.
+    var distance: AdditiveValue? {
+      guard case .move(let distance) = effect else {
+        return nil
+      }
+      return distance
     }
 
     /// When the change ends, in the layer's time space.
@@ -122,17 +131,25 @@ extension AnimationTimeline {
       endTime <= time + Constants.timeTolerance
     }
 
+    /// Lets a move go further, or less far.
+    ///
+    /// - Parameter extraDistance: The distance to add.
+    func addDistance(_ extraDistance: AdditiveValue) {
+      if let distance {
+        effect = .move(by: distance + extraDistance)
+      }
+    }
+
     /// Ends a change of a value early.
     ///
     /// - Parameters:
     ///   - time: The time to end at, in the layer's time space.
     ///   - value: What the property shows then.
     func end(at time: TimeInterval, showing value: Any? = nil) {
-      guard case .value(let from, let to) = effect else {
-        return
+      if case .value(let from, let to) = effect {
+        shownDuration = time - beginTime > Constants.timeTolerance ? time - beginTime : 0
+        effect = .value(from: from, to: value ?? to)
       }
-      shownDuration = time - beginTime > Constants.timeTolerance ? time - beginTime : 0
-      effect = .value(from: from, to: value ?? to)
     }
 
     // MARK: - Constants

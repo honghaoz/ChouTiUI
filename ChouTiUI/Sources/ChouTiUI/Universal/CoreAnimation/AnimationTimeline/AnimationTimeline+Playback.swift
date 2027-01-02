@@ -217,7 +217,7 @@ public extension AnimationTimeline {
         case .revert(let undoneStepIndex, let firstStepIndex):
           for undoneChange in (stepChanges[undoneStepIndex] ?? []).reversed() where !undoneChange.change.isHidden {
             if let changeBeforeJump = undoneChange.change.changeBeforeJump,
-               !stepChanges.contains(where: { $0.key >= firstStepIndex && $0.value.contains { $0.change === changeBeforeJump } })
+               !stepChanges.contains(where: { (firstStepIndex ..< task.stepIndex).contains($0.key) && $0.value.contains { $0.change === changeBeforeJump } })
             {
               continue
             }

@@ -975,6 +975,23 @@ class AnimationTimelineTests: XCTestCase {
     try expectShown({ $0.position.x }, [8: 20, 9: 20])
   }
 
+  func test_autoreversed_explicitFromDuringAChangeOutsideOfIt_returnsToTheFromValue() throws {
+    let long = AnimationTimeline.move(to: CGPoint(x: 100, y: 50)).timing(.linear(duration: 4))
+    let pulse = AnimationTimeline.move(from: CGPoint(x: 200, y: 50), to: CGPoint(x: 300, y: 50)).timing(.linear(duration: 1)).autoreversed().delay(1)
+    for timeline in [.parallel(long, pulse), .parallel(pulse, long)] as [AnimationTimeline] {
+      // given:
+      layer.removeAllAnimations()
+      layer.timeOffset = Constants.startTime
+      layer.position.x = 50
+
+      // when:
+      layer.play(timeline)
+
+      // then: the order of the two doesn't matter
+      try expectShown({ $0.position.x }, [0.5: 56.25, 1.5: 218.75, 2.5: 231.25, 3.5: 193.75, 5: 200])
+    }
+  }
+
   func test_autoreversed_explicitFromAfterOtherMoves_returnsToTheFromValue() throws {
     // when:
     layer.play(
@@ -2097,11 +2114,11 @@ class AnimationTimelineTests: XCTestCase {
     )
     layer.play(pulse.repeated(3))
 
-    // then: each time starts from the 1 that the layer shows
+    // then: each time starts from the 1 that the layer shows, and ends there
     for start in [0, 2, 4] as [TimeInterval] {
-      let opacities = try [0.25, 0.5, 0.75, 1].map { try drawnOpacity(shown({ $0 }, at: start + $0)[0]) }
-      for (opacity, expected) in zip(opacities, [0.75, 0.5, 0.5, 0.5] as [CGFloat]) {
-        expect(opacity, "from \(start)").to(beApproximatelyEqual(to: expected, within: 0.01))
+      for (time, expected) in [(0.25, 0.75), (0.5, 0.5), (1, 0.5), (1.25, 0.75), (1.5, 1), (1.75, 1)] as [(TimeInterval, CGFloat)] {
+        let opacity = try drawnOpacity(shown({ $0 }, at: start + time)[0])
+        expect(opacity, "\(time) from \(start)").to(beApproximatelyEqual(to: expected, within: 0.01))
       }
     }
     expect(self.layer.opacity) == 1
@@ -2128,6 +2145,29 @@ class AnimationTimelineTests: XCTestCase {
       try expectShown(property.value, [0.15: 0.3, 0.3: 0.4, 1.2: 0.2, 1.35: 0.3, 1.5: 0.4])
       playback.stop()
     }
+  }
+
+  func test_repeatedForever_besideChangesThatWaitAndPassTheRange_goesToItsOwnValue() throws {
+    // given:
+    layer.opacity = 1
+
+    // when: the changes that wait add up to an opacity of 2
+    let playback = layer.play(
+      .parallel(
+        .opacity(to: 0.5).timing(.linear(duration: 0.3)).autoreversed().repeated(),
+        .parallel(
+          .opacity(to: 0).timing(.linear(duration: 1)).autoreversed(),
+          .opacity(to: 1).timing(.linear(duration: 1)).delay(0.5)
+        )
+        .delay(6)
+      )
+    )
+    let thirdPulseTime = Constants.startTime + 1.2
+    expect(self.layer.timelineChanges.changes.contains { abs($0.beginTime - thirdPulseTime) < 0.01 }).toEventually(beTrue(), timeout: 5)
+
+    // then: the third pulse is like the first one
+    try expectShown({ CGFloat($0.opacity) }, [0.15: 0.75, 0.3: 0.5, 1.2: 1, 1.35: 0.75, 1.5: 0.5])
+    playback.stop()
   }
 
   func test_additive_stop_overlappingOpacities() throws {

@@ -76,8 +76,12 @@ extension AnimationTimeline {
       /// What the moves add up to so far. On the way back, a step can take an opacity past 0 or 1, and a later step returns.
       var end: AdditiveValue
 
+      var changes: [LayerChange] = []
+
       /// The changes, each with its distance.
-      var changes: [(change: LayerChange, distance: AdditiveValue)] = []
+      var distances: [(change: LayerChange, distance: AdditiveValue)] {
+        changes.compactMap { change in change.distance.map { (change, $0) } }
+      }
     }
 
     private let playbackID = PlaybackID()
@@ -130,8 +134,13 @@ extension AnimationTimeline {
       guard addsUp(change, on: layer), var to = AdditiveValue(change.to) else {
         return [changeValue(of: change.keyPath, from: change.from, to: change.to, isOffset: change.isOffset, on: layer, timing: timing, at: layerTime)]
       }
+      let isMoving = layer.timelineChanges.changes.contains { $0.keyPath == change.keyPath && $0.isRunning(at: layerTime) }
+      if !isMoving {
+        land(change.keyPath, on: layer, at: layerTime)
+      }
       let current = currentEnd(of: change.keyPath, on: layer, at: layerTime) ?? to.zero
-      let start = change.from.flatMap { AdditiveValue($0) } ?? heldValue(of: change.keyPath, on: layer, at: layerTime, end: current)
+      // a full turn that is over can turn again
+      let start = change.from.flatMap { AdditiveValue($0) } ?? (!isMoving && change.keyPath == Constants.rotation ? current.withinHalfATurn : current)
       var changes: [LayerChange] = []
       if !(start - current).isZero {
         let changeBefore = layer.timelineChanges.changes.last { $0.playbackID === playbackID && $0.keyPath == change.keyPath }
@@ -256,7 +265,7 @@ extension AnimationTimeline {
       // the passes of a loop are made after the changes that wait next to it
       layer.timelineChanges.changes.reduce(end(of: keyPath, on: layer)) { end, change in
         guard change.beginTime > layerTime + Constants.timeTolerance, change.keyPath == keyPath, change.playbackID === playbackID,
-              case .move(let distance) = change.effect
+              let distance = change.distance
         else {
           return end
         }
@@ -264,13 +273,17 @@ extension AnimationTimeline {
       }
     }
 
-    /// The value that a move starts from: where the other moves go, or what the layer holds when none of them runs.
-    private func heldValue(of keyPath: String, on layer: CALayer, at layerTime: TimeInterval, end: AdditiveValue) -> AdditiveValue {
-      guard !layer.timelineChanges.changes.contains(where: { $0.keyPath == keyPath && $0.isRunning(at: layerTime) }) else {
-        return end
+    /// Lets the moves that have ended at a time end at a value that the layer can hold.
+    private func land(_ keyPath: String, on layer: CALayer, at layerTime: TimeInterval = .infinity) {
+      let id = ObjectIdentifier(layer)
+      guard let end = currentEnd(of: keyPath, on: layer, at: layerTime),
+            let last = layerStates[id]?.moves[keyPath]?.changes.filter({ $0.hasEnded(at: layerTime) }).max(by: { $0.endTime < $1.endTime })
+      else {
+        return
       }
-      // a full turn that is over can turn again
-      return keyPath == Constants.rotation ? end.withinHalfATurn : Self.limited(end, of: keyPath)
+      let correction = Self.limited(end, of: keyPath) - end
+      last.addDistance(correction)
+      layerStates[id]?.moves[keyPath]?.end += correction
     }
 
     /// Moves a property by a distance. The layer gets the animation with `addMoves()`.
@@ -295,7 +308,7 @@ extension AnimationTimeline {
       let change = LayerChange(playbackID: playbackID, keyPath: keyPath, effect: .move(by: distance), timing: timing, beginTime: layerTime, changeBeforeJump: changeBeforeJump)
       layer.timelineChanges.changes.append(change)
       layerStates[ObjectIdentifier(layer)]?.moves[keyPath, default: Moves(end: end)].end = end
-      layerStates[ObjectIdentifier(layer)]?.moves[keyPath]?.changes.append((change, distance))
+      layerStates[ObjectIdentifier(layer)]?.moves[keyPath]?.changes.append(change)
 
       if !Constants.rangedKeyPaths.contains(keyPath) {
         // a later change can depend on it, such as a frame on the anchor point
@@ -307,20 +320,17 @@ extension AnimationTimeline {
     /// Adds the moves made since the last time to their layers.
     func addMoves() {
       for (id, state) in layerStates {
-        layerStates[id]?.moves = [:]
         guard let layer = state.layer else {
           continue
         }
-        for (keyPath, var moves) in state.moves {
-          let landing = Self.limited(moves.end, of: keyPath)
-          if let last = moves.changes.indices.max(by: { moves.changes[$0].change.endTime < moves.changes[$1].change.endTime }) {
-            // the last one ends where the layer can be
-            moves.changes[last].distance += landing - moves.end
-          }
+        state.moves.keys.forEach { land($0, on: layer) }
+        let landedMoves = layerStates[id]?.moves ?? [:]
+        layerStates[id]?.moves = [:]
+        for (keyPath, moves) in landedMoves {
           if Constants.rangedKeyPaths.contains(keyPath) {
-            animate(moves, ofRangedKeyPath: keyPath, to: landing, on: layer)
+            animate(moves, ofRangedKeyPath: keyPath, on: layer)
           } else {
-            for (change, distance) in moves.changes where change.timing.duration > 0 || change.beginTime > state.startTime {
+            for (change, distance) in moves.distances where change.timing.duration > 0 || change.beginTime > state.startTime {
               // the layer keeps its look until the move begins
               let animation = CABasicAnimation.makeAnimation(AnimationTiming(timing: change.timing))
               animation.keyPath = keyPath
@@ -332,7 +342,7 @@ extension AnimationTimeline {
             }
           }
           if keyPath == Constants.rotation, let layerValue = layer.currentValue(forKeyPath: keyPath).flatMap({ AdditiveValue($0) }) {
-            layer.timelineChanges.rotationEnd = (landing, layerValue)
+            layer.timelineChanges.rotationEnd = (moves.end, layerValue)
           }
         }
       }
@@ -340,15 +350,13 @@ extension AnimationTimeline {
 
     /// Adds the moves of a number that Core Animation keeps in a range after each animation, such as the opacity. ComposeUI
     /// adds up the animations instead.
-    private func animate(_ moves: Moves, ofRangedKeyPath keyPath: String, to landing: AdditiveValue, on layer: CALayer) {
-      guard var end = layer.value(forKeyPath: keyPath).flatMap({ AdditiveValue($0) }) else {
-        return
-      }
-      for (index, (change, distance)) in moves.changes.enumerated() {
-        // the layer holds a value past the range until the last move, which lands in it
-        end = index == moves.changes.count - 1 ? landing : end + distance
-        guard let end = end.value as? Double else {
-          return
+    private func animate(_ moves: Moves, ofRangedKeyPath keyPath: String, on layer: CALayer) {
+      var end = layer.value(forKeyPath: keyPath) as? Double ?? 0
+      for (index, (change, distance)) in moves.distances.enumerated() {
+        end += distance.value as? Double ?? 0
+        if index == moves.changes.count - 1 {
+          // the layer holds a value past the range until the last move, which lands in it, without a rounding error
+          end = moves.end.value as? Double ?? end
         }
         // a change without a duration needs a delay to get an animation, and the begin time can be in the past, unlike a delay
         let timing = AnimationTiming(timing: change.timing, delay: max(change.beginTime - layer.currentMediaTime, .leastNormalMagnitude))
@@ -595,10 +603,7 @@ private extension AdditiveValue {
 
   /// Whether another number is the same except for the rounding errors of a transform.
   func isClose(to other: AdditiveValue) -> Bool {
-    guard let number = value as? Double, let otherNumber = other.value as? Double else {
-      return false
-    }
-    return abs(number - otherNumber) < 1e-6
+    ((self - other).value as? Double).map { abs($0) < 1e-6 } ?? false
   }
 }
 

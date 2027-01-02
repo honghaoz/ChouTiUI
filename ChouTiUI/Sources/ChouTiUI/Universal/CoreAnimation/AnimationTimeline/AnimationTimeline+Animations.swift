@@ -193,7 +193,8 @@ public extension AnimationTimeline {
   /// ```
   ///
   /// - Parameters:
-  ///   - from: The angle to start from, in radians. `nil` to start from the current one, between -π and π.
+  ///   - from: The angle to start from, in radians. `nil` to start from the angle that the running rotations go to, or from the
+  ///     current one, between -π and π, when none runs.
   ///   - to: The angle to end at, in radians.
   /// - Returns: A timeline.
   static func rotate(from: CGFloat? = nil, to: CGFloat) -> AnimationTimeline {
