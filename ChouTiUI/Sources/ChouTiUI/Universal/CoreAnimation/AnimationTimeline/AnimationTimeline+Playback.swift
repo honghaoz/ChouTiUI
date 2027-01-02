@@ -216,9 +216,12 @@ public extension AnimationTimeline {
           }
         case .revert(let undoneStepIndex, let firstStepIndex):
           for undoneChange in (stepChanges[undoneStepIndex] ?? []).reversed() where !undoneChange.change.isHidden {
-            if let changeBeforeJump = undoneChange.change.changeBeforeJump,
-               !stepChanges.contains(where: { (firstStepIndex ..< task.stepIndex).contains($0.key) && $0.value.contains { $0.change === changeBeforeJump } })
-            {
+            // the way back ends at the start of its first move, and doesn't jump to where others were
+            if undoneChange.change.isJump, !stepChanges.contains(where: { stepIndex, changes in
+              (firstStepIndex ..< task.stepIndex).contains(stepIndex) && changes.contains {
+                $0.layer === undoneChange.layer && $0.change.keyPath == undoneChange.change.keyPath && ($0.change.beginTime, stepIndex) < (undoneChange.change.beginTime, undoneStepIndex)
+              }
+            }) {
               continue
             }
             // the way back mirrors what showed, so a change that ended early is undone later

@@ -992,6 +992,25 @@ class AnimationTimelineTests: XCTestCase {
     }
   }
 
+  func test_autoreversed_explicitFromAfterAChangeOutsideOfIt_returnsToTheStart() throws {
+    // when: another change, which only moves down, begins between the first move and the one with a start value
+    layer.position.x = 50
+    layer.play(
+      .parallel(
+        .sequence(
+          .move(to: CGPoint(x: 100, y: 50)),
+          .move(from: CGPoint(x: 200, y: 50), to: CGPoint(x: 300, y: 50))
+        )
+        .timing(.linear(duration: 1))
+        .autoreversed(),
+        .move(by: CGVector(dx: 0, dy: 10)).timing(.linear(duration: 0.2)).delay(0.5)
+      )
+    )
+
+    // then:
+    try expectShown({ $0.position.x }, [0.5: 75, 1.5: 250, 2.5: 250, 3.5: 75, 5: 50])
+  }
+
   func test_autoreversed_explicitFromAfterOtherMoves_returnsToTheFromValue() throws {
     // when:
     layer.play(
@@ -2106,22 +2125,51 @@ class AnimationTimelineTests: XCTestCase {
     try expectShown({ CGFloat($0.opacity) }, [3: 1, 3.5: 0.5, 4: 0])
   }
 
+  func test_additive_sumBelowZero_endsAtZero() {
+    layer.borderWidth = 0
+    layer.shadowRadius = 0
+    layer.bounds.size = .zero
+
+    // when: the way back of a change adds to another change, to -10
+    layer.play(
+      .parallel(
+        .parallel(.borderWidth(to: 10), .shadow(radius: 10), .resize(to: CGSize(width: 10, height: 10))).timing(.linear(duration: 1)).autoreversed(),
+        .parallel(.borderWidth(to: 0), .shadow(radius: 0), .resize(to: .zero)).timing(.linear(duration: 1)).delay(0.5)
+      )
+    )
+
+    // then:
+    expect(self.layer.borderWidth) == 0
+    expect(self.layer.shadowRadius) == 0
+    expect(self.layer.bounds.size) == .zero
+  }
+
   func test_repeated_sumPastTheRange_looksTheSameEachTime() throws {
-    // when: the way back of a change adds to another change, to an opacity of 2, each time
+    // the way back of a change adds to another change, to an opacity of 2, each time
     let pulse = AnimationTimeline.parallel(
       .opacity(to: 0).timing(.linear(duration: 1)).autoreversed(),
       .opacity(to: 1).timing(.linear(duration: 1)).delay(0.5)
     )
-    layer.play(pulse.repeated(3))
 
-    // then: each time starts from the 1 that the layer shows, and ends there
-    for start in [0, 2, 4] as [TimeInterval] {
-      for (time, expected) in [(0.25, 0.75), (0.5, 0.5), (1, 0.5), (1.25, 0.75), (1.5, 1), (1.75, 1)] as [(TimeInterval, CGFloat)] {
-        let opacity = try drawnOpacity(shown({ $0 }, at: start + time)[0])
-        expect(opacity, "\(time) from \(start)").to(beApproximatelyEqual(to: expected, within: 0.01))
+    for isOtherRunning in [false, true] {
+      // given: another timeline can animate the opacity at the same time
+      layer.timeOffset = Constants.startTime
+      let other = isOtherRunning ? layer.play(.opacity(to: 1).timing(.linear(duration: 20))) : nil
+
+      // when:
+      let playback = layer.play(pulse.repeated(3))
+
+      // then: each time starts from the 1 that the layer shows, and ends there
+      for start in [0, 2, 4] as [TimeInterval] {
+        for (time, expected) in [(0.25, 0.75), (0.5, 0.5), (1, 0.5), (1.25, 0.75), (1.5, 1), (1.75, 1)] as [(TimeInterval, CGFloat)] {
+          let opacity = try drawnOpacity(shown({ $0 }, at: start + time)[0])
+          expect(opacity, "\(time) from \(start)").to(beApproximatelyEqual(to: expected, within: 0.01))
+        }
       }
+      expect(self.layer.opacity) == 1
+      playback.stop()
+      other?.stop()
     }
-    expect(self.layer.opacity) == 1
   }
 
   func test_repeatedForever_besideAChangeThatWaits_goesToItsOwnValue() throws {
@@ -2167,6 +2215,22 @@ class AnimationTimelineTests: XCTestCase {
 
     // then: the third pulse is like the first one
     try expectShown({ CGFloat($0.opacity) }, [0.15: 0.75, 0.3: 0.5, 1.2: 1, 1.35: 0.75, 1.5: 0.5])
+    playback.stop()
+  }
+
+  func test_repeatedForever_toOtherSizes_besideAChangeThatWaits_looksLikeACountedRepeat() throws {
+    // when: the layer gets smaller in each round, and a change to nothing waits
+    let playback = layer.play(
+      .parallel(
+        .resize(by: CGSize(width: -10, height: 0)).timing(.linear(duration: 0.5)).repeated(),
+        .resize(to: CGSize(width: 0, height: 100)).timing(.linear(duration: 1)).delay(6)
+      )
+    )
+    let fourthRoundTime = Constants.startTime + 1.5
+    expect(self.layer.timelineChanges.changes.contains { abs($0.beginTime - fourthRoundTime) < 0.01 }).toEventually(beTrue(), timeout: 5)
+
+    // then:
+    try expectShown(\.bounds.width, [0.5: 90, 1: 80, 1.5: 70, 2: 60])
     playback.stop()
   }
 

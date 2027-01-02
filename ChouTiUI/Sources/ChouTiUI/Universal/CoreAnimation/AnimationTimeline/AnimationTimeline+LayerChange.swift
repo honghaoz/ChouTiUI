@@ -68,9 +68,8 @@ extension AnimationTimeline {
     /// When the change begins, in the layer's time space.
     let beginTime: TimeInterval
 
-    /// For a jump to where a move starts, the playback's change of the property before it. A way back that doesn't undo that
-    /// one doesn't jump back either.
-    let changeBeforeJump: LayerChange?
+    /// Whether the change is a jump to where the next move starts.
+    let isJump: Bool
 
     /// How long the change shows. It's shorter than the timing's duration when another change ends it early.
     private(set) var shownDuration: TimeInterval
@@ -81,23 +80,15 @@ extension AnimationTimeline {
     /// The animations that show the change, in the order they were added.
     var animations: [(key: String, animation: CAPropertyAnimation)] = []
 
-    init(playbackID: PlaybackID, keyPath: String, effect: Effect, timing: AnimationTiming.Timing, beginTime: TimeInterval, changeBeforeJump: LayerChange? = nil) {
+    init(playbackID: PlaybackID, keyPath: String, effect: Effect, timing: AnimationTiming.Timing, beginTime: TimeInterval, isJump: Bool = false) {
       self.playbackID = playbackID
       self.keyPath = keyPath
       self.effect = effect
       self.timing = timing
       self.beginTime = beginTime
-      self.changeBeforeJump = changeBeforeJump
+      self.isJump = isJump
       shownDuration = timing.duration
       coveredTime = beginTime + timing.duration
-    }
-
-    /// The distance of a move.
-    var distance: AdditiveValue? {
-      guard case .move(let distance) = effect else {
-        return nil
-      }
-      return distance
     }
 
     /// When the change ends, in the layer's time space.
@@ -135,7 +126,7 @@ extension AnimationTimeline {
     ///
     /// - Parameter extraDistance: The distance to add.
     func addDistance(_ extraDistance: AdditiveValue) {
-      if let distance {
+      if case .move(let distance) = effect {
         effect = .move(by: distance + extraDistance)
       }
     }
