@@ -150,13 +150,15 @@ public extension AnimationTimeline {
       let stepEndTimes = schedule.steps.map { $0.beginTime + $0.duration }.filter(\.isFinite)
       endTime = Self.rounded(schedule.duration.isFinite ? schedule.duration : stepEndTimes.max() ?? 0)
       addAnimations(of: schedule, at: 0)
+      animator.addMoves()
       addBlocks(of: schedule, at: 0)
       runTurn(isFirst: true)
     }
 
-    /// Stops the timeline. The layers stay as they look now, and the remaining blocks don't run.
+    /// Stops the timeline. It removes the timeline's animations, and the remaining blocks don't run.
     ///
-    /// Other timelines go on. A move of theirs that was added on top ends short by what this timeline's moves had left.
+    /// The layers keep their values, which are already the ones at the end of the timeline, so they jump there. Other
+    /// timelines go on.
     public func stop() {
       assertOnMainThread()
       guard isPlaying else {
@@ -208,12 +210,20 @@ public extension AnimationTimeline {
         switch step.action {
         case .change(let propertyChanges, let layer, let timing):
           if let layer = layer?.object {
-            stepChanges[task.stepIndex] = propertyChanges(layer).map {
-              StepChange(change: animator.animate($0, on: layer, timing: timing, at: task.beginTime), layer: layer, delay: 0)
-            }
+            stepChanges[task.stepIndex] = propertyChanges(layer)
+              .flatMap { animator.animate($0, on: layer, timing: timing, at: task.beginTime) }
+              .map { StepChange(change: $0, layer: layer, delay: 0) }
           }
-        case .revert(let undoneStepIndex):
+        case .revert(let undoneStepIndex, let firstStepIndex):
           for undoneChange in (stepChanges[undoneStepIndex] ?? []).reversed() where !undoneChange.change.isHidden {
+            // the way back ends at the start of its first move, and doesn't jump to where others were
+            if undoneChange.change.isJump, !stepChanges.contains(where: { stepIndex, changes in
+              (firstStepIndex ..< task.stepIndex).contains(stepIndex) && changes.contains {
+                $0.layer === undoneChange.layer && $0.change.keyPath == undoneChange.change.keyPath && ($0.change.beginTime, stepIndex) < (undoneChange.change.beginTime, undoneStepIndex)
+              }
+            }) {
+              continue
+            }
             // the way back mirrors what showed, so a change that ended early is undone later
             let mirroredTime = Self.rounded(stepBeginTime + step.duration - undoneChange.delay - undoneChange.change.shownDuration)
             // the rounding errors of both ways add up, and changes that begin together have to keep their order
@@ -292,6 +302,7 @@ public extension AnimationTimeline {
           // the app can come back from the background long after the next pass was due
           loop.nextPassTime = max(loop.nextPassTime, elapsedTime)
           addPasses(of: loop)
+          animator.addMoves()
         }
       }
 

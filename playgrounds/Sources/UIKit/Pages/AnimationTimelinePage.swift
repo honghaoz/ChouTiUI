@@ -172,7 +172,7 @@ private struct Demo {
         ),
         right.parallel(
           .move(by: CGVector(dx: 0, dy: 120)),
-          .move(by: CGVector(dx: 60, dy: 0), isAdditive: false).delay(0.75)
+          .move(by: CGVector(dx: 60, dy: 0)).additive(false).delay(0.75)
         )
       )
       .timing(.easeInEaseOut(duration: 1.5))

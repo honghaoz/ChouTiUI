@@ -44,60 +44,29 @@ class AnimationTimeline_LayerChangeTests: XCTestCase {
   /// Makes a change that begins at 10.
   private func makeChange(_ effect: AnimationTimeline.LayerChange.Effect, keyPath: String = "position", duration: TimeInterval = 4) -> AnimationTimeline.LayerChange {
     let timing = AnimationTiming.Timing.timingFunction(duration, CAMediaTimingFunction(name: .linear))
-    let change = AnimationTimeline.LayerChange(playbackID: UUID(), keyPath: keyPath, effect: effect, timing: timing, beginTime: 10)
+    let change = AnimationTimeline.LayerChange(playbackID: AnimationTimeline.PlaybackID(), keyPath: keyPath, effect: effect, timing: timing, beginTime: 10)
     change.animations = [("key", CABasicAnimation.makeAnimation(AnimationTiming(timing: timing)))]
     return change
   }
 
-  private func makeMove(by distance: CGFloat = 100, duration: TimeInterval = 4) -> AnimationTimeline.LayerChange {
-    makeChange(.move(.position, by: CGVector(dx: distance, dy: 0)), duration: duration)
-  }
-
-  func test_remainingDistance() {
-    // given:
-    let move = makeMove()
-
-    // then:
-    expect([0, 10, 11, 13, 14, 20].map { move.remainingDistance(at: $0).dx }) == [100, 100, 75, 25, 0, 0]
-    expect(self.makeMove(duration: 0).remainingDistance(at: 9).dx) == 100
-    expect(self.makeMove(duration: 0).remainingDistance(at: 10).dx) == 0
-    expect(self.makeChange(.value(from: 0, to: 1), keyPath: "opacity").remainingDistance(at: 11)) == .zero
-  }
-
   func test_isRunning() {
     // given:
-    let move = makeMove()
+    let change = makeChange(.value(from: 0.0, to: 1.0))
 
     // then: it doesn't run any more when it ends, whatever the rounding error
-    expect([9, 10, 13, 14 - 1e-9, 14, 15].map { move.isRunning(at: $0) }) == [false, true, true, false, false, false]
-    expect([9, 10, 13, 14 - 1e-9, 14, 15].map { move.hasEnded(at: $0) }) == [false, false, false, true, true, true]
+    expect([9, 10, 13, 14 - 1e-9, 14, 15].map { change.isRunning(at: $0) }) == [false, true, true, false, false, false]
+    expect([9, 10, 13, 14 - 1e-9, 14, 15].map { change.hasEnded(at: $0) }) == [false, false, false, true, true, true]
   }
 
-  func test_end_move() {
+  func test_end_atItsBegin() {
     // given:
-    let move = makeMove()
+    let change = makeChange(.value(from: 0.0, to: 1.0))
 
     // when:
-    move.end(at: 11)
-
-    // then: it only moves by what it showed, and as fast as before
-    expect(move.isHidden) == false
-    expect(move.endTime) == 11
-    expect(move.coveredTime) == 11
-    expect(move.shownTiming.duration) == 1
-    expect([10, 10.5, 11, 13].map { move.remainingDistance(at: $0).dx }) == [25, 12.5, 0, 0]
-  }
-
-  func test_end_move_atItsBegin() {
-    // given:
-    let move = makeMove()
-
-    // when:
-    move.end(at: 10)
+    change.end(at: 10)
 
     // then:
-    expect(move.isHidden) == true
-    expect(move.remainingDistance(at: 9)) == .zero
+    expect(change.isHidden) == true
   }
 
   func test_end_value() {
@@ -108,7 +77,9 @@ class AnimationTimeline_LayerChangeTests: XCTestCase {
       // when:
       change.end(at: 11, showing: value)
 
-      // then: its animations still cover the property
+      // then: it's as fast as before, and its animations still cover the property
+      expect(change.isHidden) == false
+      expect(change.shownTiming.duration) == 1
       expect(change.endTime) == 11
       expect(change.coveredTime) == 14
       switch change.effect {

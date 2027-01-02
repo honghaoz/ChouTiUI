@@ -101,6 +101,9 @@ public struct AnimationTimeline {
   /// The timing for the animations in the timeline without their own. `nil` to use the enclosing timeline's.
   private(set) var defaultTiming: AnimationTiming?
 
+  /// Whether the animations in the timeline without their own setting add up. `nil` to use the enclosing timeline's.
+  private(set) var defaultIsAdditive: Bool?
+
   /// The layer for the animations in the timeline without their own. `nil` to use the enclosing timeline's.
   private(set) var defaultLayer: WeakBox<CALayer>?
 
@@ -123,9 +126,8 @@ public struct AnimationTimeline {
   ///
   /// Play it after its layers are in a window, since Core Animation drops the animations of other layers.
   ///
-  /// - Important: The timeline takes over the properties it animates, except for additive changes of the position and the
-  ///   size, which add to the animations already running. Stop a timeline that repeats forever before animating the same
-  ///   properties again.
+  /// - Important: The animations add to the timelines that already run or replace them, see `additive(_:)`. Stop a timeline
+  ///   that repeats forever before animating the same properties again.
   ///
   /// - Returns: The playback, to stop the timeline. The timeline keeps playing without a reference to it.
   @discardableResult
@@ -151,6 +153,32 @@ public extension AnimationTimeline {
   func timing(_ timing: AnimationTiming) -> AnimationTimeline {
     var copy = self
     copy.defaultTiming = defaultTiming ?? timing
+    return copy
+  }
+
+  /// Sets whether the animations in the timeline that don't have their own setting add up.
+  ///
+  /// An animation that adds up blends with the ones of its property that already run, so the layer keeps its momentum. One
+  /// that doesn't replaces them when it begins, and starts from what the layer shows.
+  ///
+  /// ```swift
+  /// layer.parallel(
+  ///   .move(to: point),
+  ///   .opacity(to: 0.5).additive(false)
+  /// )
+  /// ```
+  ///
+  /// All animations add up by default. Colors, paths, whole transforms and `keyPath(_:from:to:)` can't, so they always
+  /// replace. A scale or a rotation does too while the whole transform is animated.
+  ///
+  /// When one animation of a property replaces, all animations of the property in the timeline that you play do, also the
+  /// ones before and after it. To add some of them up, play them as another timeline.
+  ///
+  /// - Parameter isAdditive: Whether the animations add up, if they can.
+  /// - Returns: A new timeline.
+  func additive(_ isAdditive: Bool = true) -> AnimationTimeline {
+    var copy = self
+    copy.defaultIsAdditive = defaultIsAdditive ?? isAdditive
     return copy
   }
 

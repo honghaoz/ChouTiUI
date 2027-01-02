@@ -40,6 +40,17 @@ extension AnimationTimeline {
   /// It depends only on the timeline, not on the layers or the time it plays at.
   struct Schedule {
 
+    /// What the animations of a timeline use when they don't have their own.
+    struct Defaults {
+
+      var timing: AnimationTiming = .spring()
+
+      var layer: WeakBox<CALayer>?
+
+      /// Whether they add up, if they can.
+      var isAdditive = true
+    }
+
     /// Something that happens at a time.
     struct Step {
 
@@ -49,8 +60,8 @@ extension AnimationTimeline {
         /// Animates a change of a layer.
         case change((CALayer) -> [PropertyChange], layer: WeakBox<CALayer>?, timing: AnimationTiming.Timing)
 
-        /// Undoes the changes of an earlier step.
-        case revert(stepIndex: Int)
+        /// Undoes the changes of an earlier step. The way back undoes all steps from the first one.
+        case revert(stepIndex: Int, firstStepIndex: Int)
 
         /// Runs a block.
         case block(() -> Void)
@@ -105,31 +116,29 @@ extension AnimationTimeline {
     ///
     /// - Parameters:
     ///   - timeline: The timeline.
-    ///   - inheritedTiming: The timing of the animations when the timeline doesn't set one.
-    ///   - inheritedLayer: The layer of the animations when the timeline doesn't set one.
-    init(_ timeline: AnimationTimeline, inheritedTiming: AnimationTiming = .spring(), inheritedLayer: WeakBox<CALayer>? = nil) {
-      append(
-        Schedule(contentOf: timeline, inheritedTiming: inheritedTiming, inheritedLayer: inheritedLayer),
-        at: max(0, timeline.beginOffset)
-      )
+    ///   - defaults: What the animations use when the timeline doesn't set it.
+    init(_ timeline: AnimationTimeline, defaults: Defaults = Defaults()) {
+      append(Schedule(contentOf: timeline, defaults: defaults), at: max(0, timeline.beginOffset))
     }
 
     /// Lays out a timeline without its offset, which is up to the enclosing timeline.
     ///
     /// - Parameters:
     ///   - timeline: The timeline.
-    ///   - inheritedTiming: The timing of the animations when the timeline doesn't set one.
-    ///   - inheritedLayer: The layer of the animations when the timeline doesn't set one.
-    private init(contentOf timeline: AnimationTimeline, inheritedTiming: AnimationTiming, inheritedLayer: WeakBox<CALayer>?) {
-      let defaultTiming = timeline.defaultTiming ?? inheritedTiming
-      let defaultLayer = timeline.defaultLayer ?? inheritedLayer
+    ///   - inheritedDefaults: What the animations use when the timeline doesn't set it.
+    private init(contentOf timeline: AnimationTimeline, defaults inheritedDefaults: Defaults) {
+      let defaults = Defaults(
+        timing: timeline.defaultTiming ?? inheritedDefaults.timing,
+        layer: timeline.defaultLayer ?? inheritedDefaults.layer,
+        isAdditive: timeline.defaultIsAdditive ?? inheritedDefaults.isAdditive
+      )
 
       switch timeline.content {
       case .change(let propertyChanges):
-        let timing = defaultTiming.timing.scaled(by: defaultTiming.speed)
+        let timing = defaults.timing.timing.scaled(by: defaults.timing.speed)
         append(
-          .change(propertyChanges, layer: defaultLayer, timing: timing),
-          at: max(0, defaultTiming.delay),
+          .change({ propertyChanges($0).map { $0.additive(defaults.isAdditive) } }, layer: defaults.layer, timing: timing),
+          at: max(0, defaults.timing.delay),
           duration: timing.duration
         )
 
@@ -142,7 +151,7 @@ extension AnimationTimeline {
       case .sequence(let timelines):
         var endTime: TimeInterval = 0
         for timeline in timelines {
-          let schedule = Schedule(contentOf: timeline, inheritedTiming: defaultTiming, inheritedLayer: defaultLayer)
+          let schedule = Schedule(contentOf: timeline, defaults: defaults)
           let beginTime = max(0, endTime + timeline.beginOffset)
           append(schedule, at: beginTime)
           endTime = beginTime + schedule.duration
@@ -150,20 +159,17 @@ extension AnimationTimeline {
 
       case .parallel(let timelines):
         for timeline in timelines {
-          append(
-            Schedule(contentOf: timeline, inheritedTiming: defaultTiming, inheritedLayer: defaultLayer),
-            at: max(0, timeline.beginOffset)
-          )
+          append(Schedule(contentOf: timeline, defaults: defaults), at: max(0, timeline.beginOffset))
         }
 
       case .repeated(let timeline, let count?):
-        let pass = Schedule(timeline, inheritedTiming: defaultTiming, inheritedLayer: defaultLayer)
+        let pass = Schedule(timeline, defaults: defaults)
         for _ in 0 ..< count {
           append(pass, at: duration)
         }
 
       case .repeated(let timeline, count: nil):
-        let pass = Schedule(timeline, inheritedTiming: defaultTiming, inheritedLayer: defaultLayer)
+        let pass = Schedule(timeline, defaults: defaults)
         if pass.duration > 0, pass.duration.isFinite {
           append(.loop(pass), at: 0, duration: .infinity)
         } else {
@@ -172,7 +178,7 @@ extension AnimationTimeline {
         }
 
       case .autoreversed(let timeline):
-        append(Schedule(timeline, inheritedTiming: defaultTiming, inheritedLayer: defaultLayer), at: 0)
+        append(Schedule(timeline, defaults: defaults), at: 0)
         appendReversedSteps()
       }
 
@@ -204,8 +210,8 @@ extension AnimationTimeline {
       for var step in schedule.steps {
         step.beginTime += beginTime
         switch step.action {
-        case .revert(let stepIndex):
-          step.action = .revert(stepIndex: stepIndex + indexOffset)
+        case .revert(let stepIndex, let firstStepIndex):
+          step.action = .revert(stepIndex: stepIndex + indexOffset, firstStepIndex: firstStepIndex + indexOffset)
         case .change,
              .block,
              .loop:
@@ -232,7 +238,7 @@ extension AnimationTimeline {
         switch step.action {
         case .change,
              .revert:
-          append(.revert(stepIndex: index), at: beginTime, duration: step.duration)
+          append(.revert(stepIndex: index, firstStepIndex: 0), at: beginTime, duration: step.duration)
         case .block,
              .loop:
           break

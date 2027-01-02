@@ -35,28 +35,32 @@ import ChouTi
 
 extension AnimationTimeline {
 
+  /// What tells the changes of a playback from the ones of others.
+  final class PlaybackID {}
+
   /// A change that a playback made to a property of a layer, with the animations that show it.
   ///
   /// A layer keeps the changes of all its playbacks, see `CALayer.timelineChanges`. They tell what a playback shows at any
-  /// time, how to undo a change, and what is left of it when its playback stops.
+  /// time, and how to undo a change.
   final class LayerChange {
 
     /// What a change does.
     enum Effect {
 
-      /// Moves the position or the size by a distance, which adds to the other changes.
-      case move(GeometryProperty, by: CGVector)
+      /// Moves a number, a point or a size by a distance, which adds to the other changes.
+      case move(by: AdditiveValue)
 
       /// Shows other values, from one to another. The first one is `nil` when the property had no value.
       case value(from: Any?, to: Any)
     }
 
     /// The playback that made the change.
-    let playbackID: UUID
+    let playbackID: PlaybackID
 
     let keyPath: String
 
-    /// What the change does. Ending the change early limits it to what the layer has shown.
+    /// What the change does. Ending the change early limits it to what the layer has shown, and a move can end at a value that
+    /// the layer can hold.
     private(set) var effect: Effect
 
     let timing: AnimationTiming.Timing
@@ -64,8 +68,8 @@ extension AnimationTimeline {
     /// When the change begins, in the layer's time space.
     let beginTime: TimeInterval
 
-    /// The distance from a move to the explicit start of the playback's next move of the property.
-    var nextJump: CGVector = .zero
+    /// Whether the change is a jump to where the next move starts.
+    let isJump: Bool
 
     /// How long the change shows. It's shorter than the timing's duration when another change ends it early.
     private(set) var shownDuration: TimeInterval
@@ -74,40 +78,22 @@ extension AnimationTimeline {
     var coveredTime: TimeInterval
 
     /// The animations that show the change, in the order they were added.
-    var animations: [(key: String, animation: CABasicAnimation)] = []
+    var animations: [(key: String, animation: CAPropertyAnimation)] = []
 
-    /// The distance of a move that isn't ended early.
-    private let fullDistance: CGVector
-
-    init(playbackID: UUID, keyPath: String, effect: Effect, timing: AnimationTiming.Timing, beginTime: TimeInterval) {
+    init(playbackID: PlaybackID, keyPath: String, effect: Effect, timing: AnimationTiming.Timing, beginTime: TimeInterval, isJump: Bool = false) {
       self.playbackID = playbackID
       self.keyPath = keyPath
       self.effect = effect
       self.timing = timing
       self.beginTime = beginTime
+      self.isJump = isJump
       shownDuration = timing.duration
       coveredTime = beginTime + timing.duration
-      switch effect {
-      case .move(_, let distance):
-        fullDistance = distance
-      case .value:
-        fullDistance = .zero
-      }
     }
 
     /// When the change ends, in the layer's time space.
     var endTime: TimeInterval {
       beginTime + shownDuration
-    }
-
-    /// Whether the change moves the position or size.
-    var isMove: Bool {
-      switch effect {
-      case .move:
-        return true
-      case .value:
-        return false
-      }
     }
 
     /// Whether another change began together with the change and ended it, so that it never showed.
@@ -136,38 +122,23 @@ extension AnimationTimeline {
       endTime <= time + Constants.timeTolerance
     }
 
-    /// The distance that a move has left at a time.
+    /// Lets a move go further, or less far.
     ///
-    /// - Parameter time: The time, in the layer's time space.
-    /// - Returns: The distance, zero for another change.
-    func remainingDistance(at time: TimeInterval) -> CGVector {
-      switch effect {
-      case .move(_, let distance):
-        guard !hasEnded(at: time) else {
-          return .zero
-        }
-        guard time > beginTime, let animation = animations.first?.animation else {
-          return distance
-        }
-        return distance - fullDistance * AnimationCurve(animation).progress(atFraction: (time - beginTime) / animation.duration)
-      case .value:
-        return .zero
+    /// - Parameter extraDistance: The distance to add.
+    func addDistance(_ extraDistance: AdditiveValue) {
+      if case .move(let distance) = effect {
+        effect = .move(by: distance + extraDistance)
       }
     }
 
-    /// Ends the change early.
+    /// Ends a change of a value early.
     ///
     /// - Parameters:
     ///   - time: The time to end at, in the layer's time space.
-    ///   - value: What the property shows then, for a change of a value.
+    ///   - value: What the property shows then.
     func end(at time: TimeInterval, showing value: Any? = nil) {
-      let remainingDistance = remainingDistance(at: time)
-      shownDuration = time - beginTime > Constants.timeTolerance ? time - beginTime : 0
-      switch effect {
-      case .move(let property, let distance):
-        effect = .move(property, by: distance - remainingDistance)
-        coveredTime = endTime
-      case .value(let from, let to):
+      if case .value(let from, let to) = effect {
+        shownDuration = time - beginTime > Constants.timeTolerance ? time - beginTime : 0
         effect = .value(from: from, to: value ?? to)
       }
     }
@@ -186,6 +157,9 @@ extension AnimationTimeline {
 
     /// The changes that haven't ended, in the order they were made.
     var changes: [LayerChange] = []
+
+    /// The angle that the rotations go to, and what the layer gives back for it, which is within half a turn.
+    var rotationEnd: (angle: AdditiveValue, layerValue: AdditiveValue)?
 
     /// The number of animations that were ever added.
     private var animationCount = 0

@@ -64,27 +64,18 @@ class AnimationTimeline_AnimationsTests: XCTestCase {
     ]
 
     // then:
-    for (change, expectedKeyPath, expectedFrom, expectedTo) in changes {
-      let propertyChanges = propertyChanges(change)
-      expect(propertyChanges.count) == 1
-      switch try propertyChanges.first.unwrap() {
-      case .value(let keyPath, let from, let to):
-        expect(keyPath) == expectedKeyPath
-        expect(from as? AnyHashable) == (expectedFrom as? AnyHashable)
-        expect(to as? AnyHashable) == (expectedTo as? AnyHashable)
-      case .geometry:
-        fail("expected a value change for \(expectedKeyPath)")
-      }
+    for (timeline, expectedKeyPath, expectedFrom, expectedTo) in changes {
+      let changes = propertyChanges(timeline)
+      expect(changes.map(\.keyPath)) == [expectedKeyPath]
+      expect(changes.first?.from as? AnyHashable) == (expectedFrom as? AnyHashable)
+      expect(changes.first?.to as? AnyHashable) == (expectedTo as? AnyHashable)
+      expect(changes.first?.isOffset) == false
     }
 
-    switch try propertyChanges(.transform(to: transform)).first.unwrap() {
-    case .value(let keyPath, let from, let to):
-      expect(keyPath) == "transform"
-      expect(from == nil) == true
-      expect((to as? CATransform3D).map { CATransform3DEqualToTransform($0, transform) }) == true
-    case .geometry:
-      fail("expected a value change")
-    }
+    let change = try propertyChanges(.transform(to: transform)).first.unwrap()
+    expect(change.keyPath) == "transform"
+    expect(change.from == nil) == true
+    expect((change.to as? CATransform3D).map { CATransform3DEqualToTransform($0, transform) }) == true
   }
 
   func test_shadow_changesOnlyTheGivenValues() {
@@ -93,9 +84,7 @@ class AnimationTimeline_AnimationsTests: XCTestCase {
 
     func values(_ timeline: AnimationTimeline) -> [String: AnyHashable] {
       propertyChanges(timeline).reduce(into: [:]) { values, change in
-        if case .value(let keyPath, _, let to) = change {
-          values[keyPath] = to as? AnyHashable
-        }
+        values[change.keyPath] = change.to as? AnyHashable
       }
     }
 
@@ -117,30 +106,55 @@ class AnimationTimeline_AnimationsTests: XCTestCase {
     ])
   }
 
-  func test_geometry_isAdditive() {
+  func test_isAdditive() {
     // given:
     func isAdditive(_ timeline: AnimationTimeline) -> [Bool] {
-      propertyChanges(timeline).compactMap { change in
-        switch change {
-        case .geometry(_, _, _, let isAdditive):
-          return isAdditive
-        case .value:
-          return nil
-        }
-      }
+      propertyChanges(timeline).map(\.isAdditive)
+    }
+    let path = CGPath(rect: CGRect(x: 0, y: 0, width: 1, height: 1), transform: nil)
+
+    // then: numbers, points and sizes add up
+    expect(isAdditive(.frame(to: .zero))) == [true, true]
+    for timeline in [
+      .move(to: .zero), .move(by: .zero), .resize(to: .zero), .resize(by: .zero), .anchorPoint(to: .zero), .scale(to: 1), .rotate(to: 1),
+      .opacity(to: 1), .cornerRadius(to: 1), .borderWidth(to: 1), .shadow(opacity: 1), .shadow(radius: 1), .shadow(offset: .zero),
+    ] as [AnimationTimeline] {
+      expect(isAdditive(timeline)) == [true]
     }
 
+    // then: others replace, and so does a key path that isn't known to add up
+    for timeline in [
+      .transform(to: CATransform3DIdentity), .color(to: .red), .borderColor(to: .red), .shadow(color: .red), .shadow(path: path),
+      .keyPath("zPosition", to: 1.0), .keyPath("bounds", to: CGRect.zero),
+    ] as [AnimationTimeline] {
+      expect(isAdditive(timeline)) == [false]
+    }
+  }
+
+  func test_additive_change() {
+    // given:
+    func change(_ isAdditive: Bool) -> AnimationTimeline.PropertyChange {
+      AnimationTimeline.PropertyChange(keyPath: "zPosition", to: 1.0, isAdditive: isAdditive)
+    }
+
+    // then: a change that replaces can't be made to add up
+    expect(change(true).additive(true).isAdditive) == true
+    expect(change(true).additive(false).isAdditive) == false
+    expect(change(false).additive(true).isAdditive) == false
+    expect(AnimationTimeline.PropertyChange(keyPath: "bounds", to: CGRect.zero).isAdditive) == false
+  }
+
+  func test_offsets() throws {
+    // given:
+    let changes = propertyChanges(.move(from: CGPoint(x: 1, y: 2), by: CGVector(dx: 3, dy: 4))) + propertyChanges(.resize(from: CGSize(width: 5, height: 6), by: CGSize(width: 7, height: 8)))
+
     // then:
-    expect(isAdditive(.frame(to: .zero))) == [true, true]
-    expect(isAdditive(.move(to: .zero))) == [true]
-    expect(isAdditive(.move(by: .zero))) == [true]
-    expect(isAdditive(.resize(to: .zero))) == [true]
-    expect(isAdditive(.resize(by: .zero))) == [true]
-    expect(isAdditive(.frame(to: .zero, isAdditive: false))) == [false, false]
-    expect(isAdditive(.move(to: .zero, isAdditive: false))) == [false]
-    expect(isAdditive(.move(by: .zero, isAdditive: false))) == [false]
-    expect(isAdditive(.resize(to: .zero, isAdditive: false))) == [false]
-    expect(isAdditive(.resize(by: .zero, isAdditive: false))) == [false]
+    expect(changes.map(\.keyPath)) == ["position", "bounds.size"]
+    expect(changes.map(\.isOffset)) == [true, true]
+    expect(changes[0].from as? CGPoint) == CGPoint(x: 1, y: 2)
+    expect(changes[0].to as? CGPoint) == CGPoint(x: 3, y: 4)
+    expect(changes[1].from as? CGSize) == CGSize(width: 5, height: 6)
+    expect(changes[1].to as? CGSize) == CGSize(width: 7, height: 8)
   }
 
   func test_frame_usesTheAnchorPoint() {
@@ -152,26 +166,7 @@ class AnimationTimeline_AnimationsTests: XCTestCase {
     let changes = propertyChanges(.frame(to: CGRect(x: 10, y: 20, width: 30, height: 40)), on: layer)
 
     // then:
-    let targets: [CGVector] = changes.compactMap { change in
-      switch change {
-      case .geometry(_, _, .value(let value), _):
-        return value
-      default:
-        return nil
-      }
-    }
-    expect(targets) == [CGVector(dx: 10, dy: 60), CGVector(dx: 30, dy: 40)]
-  }
-
-  func test_geometryProperty_boxing() {
-    // given:
-    let vector = CGVector(dx: 1, dy: 2)
-
-    // then:
-    for property in [AnimationTimeline.GeometryProperty.position, .size] {
-      expect(property.unboxed(property.boxed(vector))) == vector
-      expect(property.unboxed("not a value")) == nil
-      expect(property.unboxed(nil)) == nil
-    }
+    expect(changes.first?.to as? CGPoint) == CGPoint(x: 10, y: 60)
+    expect(changes.last?.to as? CGSize) == CGSize(width: 30, height: 40)
   }
 }
