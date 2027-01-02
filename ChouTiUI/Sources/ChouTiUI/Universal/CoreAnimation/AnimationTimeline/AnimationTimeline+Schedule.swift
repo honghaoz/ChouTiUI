@@ -60,8 +60,8 @@ extension AnimationTimeline {
         /// Animates a change of a layer.
         case change((CALayer) -> [PropertyChange], layer: WeakBox<CALayer>?, timing: AnimationTiming.Timing)
 
-        /// Undoes the changes of an earlier step.
-        case revert(stepIndex: Int)
+        /// Undoes the changes of an earlier step. The way back undoes all steps from the first one.
+        case revert(stepIndex: Int, firstStepIndex: Int)
 
         /// Runs a block.
         case block(() -> Void)
@@ -210,8 +210,8 @@ extension AnimationTimeline {
       for var step in schedule.steps {
         step.beginTime += beginTime
         switch step.action {
-        case .revert(let stepIndex):
-          step.action = .revert(stepIndex: stepIndex + indexOffset)
+        case .revert(let stepIndex, let firstStepIndex):
+          step.action = .revert(stepIndex: stepIndex + indexOffset, firstStepIndex: firstStepIndex + indexOffset)
         case .change,
              .block,
              .loop:
@@ -238,7 +238,7 @@ extension AnimationTimeline {
         switch step.action {
         case .change,
              .revert:
-          append(.revert(stepIndex: index), at: beginTime, duration: step.duration)
+          append(.revert(stepIndex: index, firstStepIndex: 0), at: beginTime, duration: step.duration)
         case .block,
              .loop:
           break

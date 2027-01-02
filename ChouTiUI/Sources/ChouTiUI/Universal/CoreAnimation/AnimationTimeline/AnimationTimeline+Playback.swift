@@ -210,12 +210,17 @@ public extension AnimationTimeline {
         switch step.action {
         case .change(let propertyChanges, let layer, let timing):
           if let layer = layer?.object {
-            stepChanges[task.stepIndex] = propertyChanges(layer).map {
-              StepChange(change: animator.animate($0, on: layer, timing: timing, at: task.beginTime), layer: layer, delay: 0)
-            }
+            stepChanges[task.stepIndex] = propertyChanges(layer)
+              .flatMap { animator.animate($0, on: layer, timing: timing, at: task.beginTime) }
+              .map { StepChange(change: $0, layer: layer, delay: 0) }
           }
-        case .revert(let undoneStepIndex):
+        case .revert(let undoneStepIndex, let firstStepIndex):
           for undoneChange in (stepChanges[undoneStepIndex] ?? []).reversed() where !undoneChange.change.isHidden {
+            if let changeBeforeJump = undoneChange.change.changeBeforeJump,
+               !stepChanges.contains(where: { $0.key >= firstStepIndex && $0.value.contains { $0.change === changeBeforeJump } })
+            {
+              continue
+            }
             // the way back mirrors what showed, so a change that ended early is undone later
             let mirroredTime = Self.rounded(stepBeginTime + step.duration - undoneChange.delay - undoneChange.change.shownDuration)
             // the rounding errors of both ways add up, and changes that begin together have to keep their order

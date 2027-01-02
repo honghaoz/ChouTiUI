@@ -67,11 +67,9 @@ extension AnimationTimeline {
     /// When the change begins, in the layer's time space.
     let beginTime: TimeInterval
 
-    /// The distance from a move to the explicit start of the playback's next move of the property, if there is one.
-    var nextJump: AdditiveValue?
-
-    /// Where the property goes with a move and the ones before it, and what the layer gives back for it.
-    var landing: (value: AdditiveValue, layerValue: AdditiveValue)?
+    /// For a jump to where a move starts, the playback's change of the property before it. A way back that doesn't undo that
+    /// one doesn't jump back either.
+    let changeBeforeJump: LayerChange?
 
     /// How long the change shows. It's shorter than the timing's duration when another change ends it early.
     private(set) var shownDuration: TimeInterval
@@ -82,12 +80,13 @@ extension AnimationTimeline {
     /// The animations that show the change, in the order they were added.
     var animations: [(key: String, animation: CAPropertyAnimation)] = []
 
-    init(playbackID: PlaybackID, keyPath: String, effect: Effect, timing: AnimationTiming.Timing, beginTime: TimeInterval) {
+    init(playbackID: PlaybackID, keyPath: String, effect: Effect, timing: AnimationTiming.Timing, beginTime: TimeInterval, changeBeforeJump: LayerChange? = nil) {
       self.playbackID = playbackID
       self.keyPath = keyPath
       self.effect = effect
       self.timing = timing
       self.beginTime = beginTime
+      self.changeBeforeJump = changeBeforeJump
       shownDuration = timing.duration
       coveredTime = beginTime + timing.duration
     }
@@ -150,6 +149,9 @@ extension AnimationTimeline {
 
     /// The changes that haven't ended, in the order they were made.
     var changes: [LayerChange] = []
+
+    /// The angle that the rotations go to, and what the layer gives back for it, which is within half a turn.
+    var rotationEnd: (angle: AdditiveValue, layerValue: AdditiveValue)?
 
     /// The number of animations that were ever added.
     private var animationCount = 0
