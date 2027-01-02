@@ -1190,6 +1190,88 @@ class AnimationTimelineTests: XCTestCase {
     }
   }
 
+  func test_autoreversed_overlappingChanges_ofAnyValues_returnToTheStart() {
+    for property in RangedProperty.all {
+      for (start, first, second) in [0.2, 1].flatMap({ start in [0, 0.5, 1].flatMap { first in [0, 0.5, 1].map { (start, first, $0) } } }) as [(CGFloat, CGFloat, CGFloat)] {
+        for (firstDuration, secondDuration, delay) in [(1, 3, 0), (3, 1, 0), (1, 3, 0.5), (3, 1, 0.5), (1, 1, 0.5)] as [(TimeInterval, TimeInterval, TimeInterval)] {
+          // given:
+          layer.removeAllAnimations()
+          property.set(layer, start)
+
+          // when:
+          layer.parallel(
+            property.change(first).timing(.linear(duration: firstDuration)),
+            property.change(second).timing(.linear(duration: secondDuration)).delay(delay)
+          )
+          .autoreversed()
+          .play()
+
+          // then:
+          expect(property.value(self.layer), "\(property.name) from \(start) to \(first) in \(firstDuration) s, and to \(second) in \(secondDuration) s after \(delay) s")
+            .to(beApproximatelyEqual(to: start, within: 1e-4))
+        }
+      }
+    }
+  }
+
+  func test_autoreversed_pastTheRange_endsAtTheStart() throws {
+    for property in RangedProperty.all {
+      // the way back undoes the longer change first, which goes past what the layer can hold
+      let there = AnimationTimeline.parallel(
+        property.change(0).timing(.linear(duration: 2)),
+        property.change(1).timing(.linear(duration: 1))
+      )
+      let timelines: KeyValuePairs<String, AnimationTimeline> = [
+        "once": there.autoreversed(),
+        "three times": there.autoreversed().repeated(3),
+        "of two passes": there.repeated(2).autoreversed(),
+        "reversed again": there.autoreversed().autoreversed(),
+      ]
+      for (name, timeline) in timelines {
+        // given:
+        layer.removeAllAnimations()
+        layer.timeOffset = Constants.startTime
+        property.set(layer, 0.2)
+
+        // when:
+        layer.play(timeline)
+
+        // then:
+        expect(property.value(self.layer), "\(property.name) \(name)").to(beApproximatelyEqual(to: 0.2, within: 1e-4))
+        let end = try shown(property.value, at: timeline.duration + 0.1)[0]
+        expect(end, "\(property.name) \(name)").to(beApproximatelyEqual(to: 0.2, within: 1e-4))
+      }
+    }
+  }
+
+  func test_autoreversed_pastTheRange_withAnotherPlayback() {
+    for property in RangedProperty.all {
+      // given: a change of another playback that runs
+      let back = AnimationTimeline.parallel(
+        property.change(0).timing(.linear(duration: 2)),
+        property.change(1).timing(.linear(duration: 1))
+      )
+      .autoreversed()
+      layer.removeAllAnimations()
+      layer.timeOffset = Constants.startTime
+      property.set(layer, 0.2)
+      layer.play(property.change(0.6).timing(.linear(duration: 4)))
+
+      // when: it plays, and again while it plays
+      layer.timeOffset = Constants.startTime + 1
+      let playbacks = [layer.play(back), layer.play(back)]
+
+      // then: it returns to where the other one ends
+      expect(property.value(self.layer), property.name).to(beApproximatelyEqual(to: 0.6, within: 1e-4))
+
+      // when: it stops
+      playbacks.forEach { $0.stop() }
+
+      // then: the value stays
+      expect(property.value(self.layer), property.name).to(beApproximatelyEqual(to: 0.6, within: 1e-4))
+    }
+  }
+
   func test_autoreversed_changeThatNeverShows_isNotUndone() throws {
     // when: another change begins with it
     layer.parallel(
@@ -2157,6 +2239,26 @@ class AnimationTimelineTests: XCTestCase {
     // then:
     try expectShown({ $0.position.x }, [0: 200, 0.5: 250, 1: 300])
     try expectShown({ $0.bounds.width }, [0: 50, 0.5: 55, 1: 60])
+  }
+
+  /// A property with a value from 0 to 1, or from 0 to a greatest one. A position has no range, for comparison.
+  private struct RangedProperty {
+
+    let name: String
+
+    let change: (CGFloat) -> AnimationTimeline
+
+    let value: (CALayer) -> CGFloat
+
+    let set: (CALayer, CGFloat) -> Void
+
+    static let all = [
+      RangedProperty(name: "opacity", change: { .opacity(to: $0) }, value: { CGFloat($0.opacity) }, set: { $0.opacity = Float($1) }),
+      RangedProperty(name: "shadowOpacity", change: { .shadow(opacity: $0) }, value: { CGFloat($0.shadowOpacity) }, set: { $0.shadowOpacity = Float($1) }),
+      RangedProperty(name: "cornerRadius", change: { .cornerRadius(to: $0) }, value: { $0.cornerRadius }, set: { $0.cornerRadius = $1 }),
+      RangedProperty(name: "size", change: { .resize(to: CGSize(width: $0 * 100, height: 100)) }, value: { $0.bounds.width / 100 }, set: { $0.bounds.size.width = $1 * 100 }),
+      RangedProperty(name: "position", change: { .move(to: CGPoint(x: $0 * 100, y: 50)) }, value: { $0.position.x / 100 }, set: { $0.position.x = $1 * 100 }),
+    ]
   }
 
   /// Counts the animations that stop.
